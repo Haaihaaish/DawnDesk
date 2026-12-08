@@ -38,15 +38,16 @@ def requests(items):
 def install(app):
     original=app.run_export
     def run(c):
-        data,items,raw=original(c)
-        commands=requests(items)
-        if not commands:return data,items,raw
         save=Path(c["save"]); tool=Path(c["tool"])
         def sig():
             files=[save]+sorted(save.parent.parent.parent.glob("transfer.*"))
             return [(str(f),f.stat().st_mtime_ns,f.stat().st_size) for f in files if f.is_file()]
         before=sig()
+        data,items,raw=original(c)
+        commands=requests(items)
+        if not commands:return data,items,raw
         try:
+            if before!=sig():raise RuntimeError("Save changed during inventory extraction; retry on next sync.")
             with tempfile.TemporaryDirectory(prefix="DawnDesk-detail-") as d:
                 p=Path(d)/"commands.txt"
                 p.write_text(f'load "{save.as_posix()}"\n'+"\n".join(commands)+"\nexit\n",encoding="utf-8")
