@@ -277,6 +277,26 @@ def artwork_index(app):
         index[key[:-4]+".tex"]="/api/artwork/"+"/".join(parts)
     return index
 
+
+def lookup_game_record(app,c,key):
+    if not re.fullmatch(r"records/items/[a-zA-Z0-9_./@%-]+\.dbr",key) or ".." in key:
+        raise ValueError("Invalid item record path")
+    tool=Path(c["tool"]);save=Path(c["save"])
+    with tempfile.TemporaryDirectory(prefix="DawnDesk-db-") as d:
+        p=Path(d)/"commands.txt"
+        p.write_text(f'load "{save.as_posix()}"\ndb {key}\nexit\n',encoding="utf-8")
+        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=120,encoding="utf-8",errors="replace")
+        raw=app.clean(r.stdout)
+    # Accept only fields beneath the requested record header.
+    m=re.search(r"(?im)^\s*"+re.escape(key)+r"[ \t]*\r?\n((?:[ \t]*[A-Za-z][A-Za-z0-9_]*:[^\r\n]*\r?\n?)+)",raw)
+    if not m:raise RuntimeError("Database output format not recognised; no record was imported.")
+    fields=dict(re.findall(r"(?m)^[ \t]*([A-Za-z][A-Za-z0-9_]*):[ \t]*([^\r\n]*)",m.group(1)))
+    title=fields.get("itemNameTag") or fields.get("description")
+    bitmap=fields.get("bitmap") or fields.get("relicBitmap") or fields.get("shardBitmap")
+    if not title or not bitmap:raise RuntimeError("Record lacks an item name or texture.")
+    level=fields.get("levelRequirement","")
+    return {"record":key.lower(),"name":title,"bitmap":bitmap.replace("\\","/").lower(),"rarity":fields.get("itemClassification","Unknown"),"kind":fields.get("Class",""),"level":int(float(level)) if re.fullmatch(r"\d+(?:\.\d+)?",level) else None,"stats":{k:v for k,v in fields.items() if re.match(r"^(character|defensive|offensive|skill|augmentSkill|augmentMastery|modifiedSkill|modifierSkill|petBonus|itemSkill|conversion|levelRequirement|itemLevel|strengthRequirement|dexterityRequirement|intelligenceRequirement|itemText)",k) and len(v)<2000}}
+
 def live_update_handler(app):
     import threading, update_ui
     from urllib.parse import urlparse
@@ -301,12 +321,25 @@ def live_update_handler(app):
                 content=p.read_bytes();self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(content)));self.end_headers();self.wfile.write(content);return
             return super().do_GET()
         def do_POST(self):
-            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork"):
+            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record"):
                 return super().do_POST()
             if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
                 or self.headers.get("Content-Type") != "application/json"):
                 return self.send_error(403)
+            if urlparse(self.path).path == "/api/db-record":
+                import json
+                try:
+                    length=int(self.headers.get("Content-Length","0"))
+                    if not 0<length<=2048:return self.send_error(400)
+                    payload=json.loads(self.rfile.read(length))
+                    key=payload.get("record","")
+                    if not isinstance(key,str):return self.send_error(400)
+                    if not config:raise RuntimeError("Sync your character first.")
+                    if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Another database report is running; retry."})
+                    try:return self.send({"ok":True,"item":lookup_game_record(app,dict(config),key)})
+                    finally:sheet_lock.release()
+                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
             if self.headers.get("Content-Length") != "2" or self.rfile.read(2) != b"{}":
                 return self.send_error(400)
             if urlparse(self.path).path == "/api/extract-artwork":
