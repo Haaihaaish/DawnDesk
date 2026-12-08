@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.45"
+VERSION = "0.47"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -493,6 +493,63 @@ def resolve_skill_batch(app,c):
     save_json_file(app.ROOT/"skill-failures.json",failed)
     return skill_status(app)
 
+
+def extract_skill_artwork(app):
+    import json, shutil
+    log=(app.ROOT/"sheet-diagnostic.txt").read_text(encoding="utf-8",errors="replace")
+    m=re.search(r"(?im)^game directory:\s*\n\s*([^\r\n]+)",log)
+    if not m:raise RuntimeError("Generate a native report first.")
+    root=Path(m[1].strip());exe=root/"ArchiveTool.exe"
+    if not exe.is_file():raise RuntimeError("ArchiveTool not found.")
+    cache=app.ROOT/"artwork-cache";cache.mkdir(exist_ok=True)
+    if shutil.disk_usage(cache).free<5*1024**3:raise RuntimeError("At least 5 GB free disk space required.")
+    converter=shutil.which("texconv")
+    if (app.ROOT/"texconv.exe").is_file():converter=str(app.ROOT/"texconv.exe")
+    results=[]
+    for folder in [root,*sorted(root.glob("gdx*"))]:
+        for arc in sorted((folder/"resources").glob("*.arc")):
+            if arc.stem.lower() not in ("skills","skill","ui","devotion","devotions"):continue
+            label=("base" if folder==root else folder.name)+"-"+arc.stem.lower()
+            dest=cache/label;dest.mkdir(exist_ok=True)
+            manifest=dest/"manifest.json"
+            stamp=[arc.stat().st_size,arc.stat().st_mtime_ns]
+            old=read_json_file(manifest,{})
+            if old.get("stamp")==stamp and old.get("failed")==0 and old.get("converted",0)>0:
+                results.append(old);continue
+            converted=failed=0;examples=[]
+            with tempfile.TemporaryDirectory(prefix="skill-art-",dir=cache) as d:
+                out=Path(d)
+                r=subprocess.run([str(exe),str(arc),"-extract",str(out)],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=900)
+                if r.returncode:raise RuntimeError("ArchiveTool failed for "+label)
+                for p in out.rglob("*"):
+                    if not p.is_file() or p.suffix.lower()!=".tex":continue
+                    try:
+                        target=dest/p.relative_to(out).with_suffix(".png")
+                        if old.get("stamp")!=stamp or not target.is_file() or not cached_art_ok(target):
+                            im=decode_texture(p.read_bytes(),converter);im.thumbnail((256,256))
+                            target.parent.mkdir(parents=True,exist_ok=True)
+                            temp=target.with_suffix(".repair.png");im.save(temp);temp.replace(target)
+                        converted+=1
+                    except Exception as exc:
+                        failed+=1
+                        if len(examples)<10:examples.append({"file":str(p.relative_to(out)),"reason":str(exc)})
+            record={"archive":label,"stamp":stamp,"converted":converted,"failed":failed,"examples":examples}
+            save_json_file(manifest,record);results.append(record)
+    if not results:raise RuntimeError("No supported skill/UI/devotion archives located.")
+    return {"archives":results,"indexed":len(skill_art_index(app))}
+
+def skill_art_index(app):
+    cache=app.ROOT/"artwork-cache";index={}
+    for folder in sorted(cache.glob("*-*")):
+        prefix=folder.name.rsplit("-",1)[-1]
+        if prefix not in ("skills","skill","ui","devotion","devotions"):continue
+        for p in folder.rglob("*.png"):
+            key="/".join(p.relative_to(folder).parts).lower()[:-4]+".tex"
+            url="/api/artwork/"+"/".join(p.relative_to(cache).parts)
+            for k in {key,prefix+"/"+key}:
+                index[k]=url
+    return index
+
 def live_update_handler(app):
     import threading, update_ui
     from urllib.parse import urlparse
@@ -515,13 +572,14 @@ def live_update_handler(app):
             if path== '/api/bulk-status':return self.send(bulk_status(app))
             if path== '/api/skill-status':return self.send(skill_status(app))
             if path== '/api/skill-index':return self.send(skill_index(app))
+            if path== '/api/skill-art-index':return self.send(skill_art_index(app))
             if path.startswith('/api/artwork/'):
                 root=(app.ROOT/'artwork-cache').resolve();p=(root/unquote(path[len('/api/artwork/'):])).resolve()
                 if not p.is_relative_to(root) or p.suffix.lower()!='.png' or not p.is_file():return self.send_error(404)
                 content=p.read_bytes();self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(content)));self.end_headers();self.wfile.write(content);return
             return super().do_GET()
         def do_POST(self):
-            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry","/api/skill-discover","/api/skill-resolve","/api/skill-retry"):
+            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry","/api/skill-discover","/api/skill-resolve","/api/skill-retry","/api/skill-art-extract"):
                 return super().do_POST()
             if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
@@ -571,6 +629,11 @@ def live_update_handler(app):
                     return self.send({"ok":True,**discover_items(app,dict(config))})
                 except Exception as exc:return self.send({"ok":False,"message":str(exc)})
                 finally:sheet_lock.release()
+            if urlparse(self.path).path == "/api/skill-art-extract":
+                if not art_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Artwork extraction already running."})
+                try:return self.send({"ok":True,**extract_skill_artwork(app)})
+                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
+                finally:art_lock.release()
             if urlparse(self.path).path == "/api/extract-artwork":
                 if not art_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Extraction already running."})
                 try:return self.send({"ok":True,**extract_artwork(app)})
