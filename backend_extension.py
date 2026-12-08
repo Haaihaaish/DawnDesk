@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.31"
+VERSION = "0.32"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -81,7 +81,7 @@ def update_item_index(app, items, detail):
 def read_item_index(app):
     import json
     index={}
-    for name in ("item-index.json","direct-item-index.json"):
+    for name in ("bulk-item-index.json","item-index.json","direct-item-index.json"):
         try:
             data=json.loads((app.ROOT/name).read_text(encoding="utf-8"))
             if isinstance(data,dict):index.update(data)
@@ -365,6 +365,70 @@ def discovered_records(app):
     try:return json.loads((app.ROOT/"discovered-records.json").read_text(encoding="utf-8"))
     except (OSError,ValueError):return []
 
+
+def read_json_file(path,default):
+    import json
+    try:return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError,ValueError):return default
+
+def save_json_file(path,data):
+    import json
+    tmp=path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+    tmp.replace(path)
+
+def base_item_from_fields(key,fields):
+    title=fields.get("itemNameTag") or fields.get("description")
+    bitmap=fields.get("bitmap") or fields.get("relicBitmap") or fields.get("shardBitmap")
+    if not title or not bitmap:raise RuntimeError("Record lacks an item name or texture.")
+    level=fields.get("levelRequirement","")
+    return {"record":key.lower(),"name":title,"bitmap":bitmap.replace("\\","/").lower(),"rarity":fields.get("itemClassification","Unknown"),"kind":fields.get("Class",""),"level":int(float(level)) if re.fullmatch(r"\d+(?:\.\d+)?",level) else None,"stats":{k:v for k,v in fields.items() if re.match(r"^(character|defensive|offensive|skill|augmentSkill|augmentMastery|modifiedSkill|modifierSkill|petBonus|itemSkill|conversion|levelRequirement|itemLevel|strengthRequirement|dexterityRequirement|intelligenceRequirement|itemText)",k) and len(v)<2000}}
+
+
+def parse_batch_records(raw,keys):
+    allowed=set(keys)
+    records={}
+    for m in re.finditer(r"(?im)^[ \t]*(records/[a-z0-9_./@%-]+\.dbr)[ \t]*\r?\n((?:[ \t]*[A-Za-z][A-Za-z0-9_]*:[^\r\n]*\r?\n?)+)",raw):
+        key=m.group(1).lower()
+        if key in allowed:
+            records[key]=dict(re.findall(r"(?m)^[ \t]*([A-Za-z][A-Za-z0-9_]*):[ \t]*([^\r\n]*)",m.group(2)))
+    return records
+
+def bulk_status(app):
+    paths=set(discovered_records(app))
+    index=read_json_file(app.ROOT/"bulk-item-index.json",{})
+    failures=read_json_file(app.ROOT/"bulk-item-failures.json",{})
+    resolved=paths.intersection(index)
+    failed=paths.intersection(failures)-resolved
+    return {"total":len(paths),"resolved":len(resolved),"failed":len(failed),"remaining":len(paths-resolved-failed),"examples":[{"record":k,"error":failures[k]} for k in sorted(failed)[:5]]}
+
+def bulk_resolve(app,c):
+    paths=sorted(set(discovered_records(app)))
+    path=app.ROOT/"bulk-item-index.json"
+    failpath=app.ROOT/"bulk-item-failures.json"
+    index=read_json_file(path,{})
+    failures=read_json_file(failpath,{})
+    keys=[k for k in paths if k not in index and k not in failures and isinstance(k,str) and re.fullmatch(r"records/items/[a-z0-9_./@%-]+\.dbr",k) and ".." not in k][:100]
+    if not keys:return bulk_status(app)
+    tool=Path(c["tool"]);save=Path(c["save"])
+    with tempfile.TemporaryDirectory(prefix="DawnDesk-bulk-") as d:
+        p=Path(d)/"commands.txt";report=Path(d)/"warmup.html"
+        p.write_text(f'load "{save.as_posix()}"\nwrite character-sheet "{report.as_posix()}"\n'+"\n".join("db "+k for k in keys)+"\nexit\n",encoding="utf-8")
+        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=360,encoding="utf-8",errors="replace")
+        raw=app.clean(r.stdout)
+    (app.ROOT/"bulk-diagnostic.txt").write_text(raw,encoding="utf-8")
+    records=parse_batch_records(raw,keys)
+    if not records:raise RuntimeError("No requested record headers parsed. Existing cache retained; see bulk-diagnostic.txt.")
+    for k in keys:
+        if k not in records:
+            failures[k]="Requested record header not found"
+            continue
+        try:index[k]=base_item_from_fields(k,records[k])
+        except ValueError as exc:failures[k]=str(exc)
+        except RuntimeError as exc:failures[k]=str(exc)
+    save_json_file(path,index);save_json_file(failpath,failures)
+    return bulk_status(app)
+
 def live_update_handler(app):
     import threading, update_ui
     from urllib.parse import urlparse
@@ -384,13 +448,14 @@ def live_update_handler(app):
             if path== '/api/artwork-index':return self.send(artwork_index(app))
             if path== '/api/item-index':return self.send(read_item_index(app))
             if path== '/api/discovered-records':return self.send(discovered_records(app))
+            if path== '/api/bulk-status':return self.send(bulk_status(app))
             if path.startswith('/api/artwork/'):
                 root=(app.ROOT/'artwork-cache').resolve();p=(root/unquote(path[len('/api/artwork/'):])).resolve()
                 if not p.is_relative_to(root) or p.suffix.lower()!='.png' or not p.is_file():return self.send_error(404)
                 content=p.read_bytes();self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(content)));self.end_headers();self.wfile.write(content);return
             return super().do_GET()
         def do_POST(self):
-            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items"):
+            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry"):
                 return super().do_POST()
             if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
@@ -411,6 +476,16 @@ def live_update_handler(app):
                 except Exception as exc:return self.send({"ok":False,"message":str(exc)})
             if self.headers.get("Content-Length") != "2" or self.rfile.read(2) != b"{}":
                 return self.send_error(400)
+            if urlparse(self.path).path in ("/api/bulk-resolve","/api/bulk-retry"):
+                if not sheet_lock.acquire(timeout=120):return self.send({"ok":False,"message":"Database busy; resume later."})
+                try:
+                    if not config:raise RuntimeError("Sync your character first.")
+                    if urlparse(self.path).path=="/api/bulk-retry":
+                        save_json_file(app.ROOT/"bulk-item-failures.json",{})
+                        return self.send({"ok":True,**bulk_status(app)})
+                    return self.send({"ok":True,**bulk_resolve(app,dict(config))})
+                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
+                finally:sheet_lock.release()
             if urlparse(self.path).path == "/api/discover-items":
                 if not sheet_lock.acquire(timeout=120):return self.send({"ok":False,"message":"Database remained busy; retry after the active report completes."})
                 try:
