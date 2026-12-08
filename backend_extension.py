@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.24"
+VERSION = "0.28"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -80,8 +80,13 @@ def update_item_index(app, items, detail):
 
 def read_item_index(app):
     import json
-    try:return json.loads((app.ROOT/"item-index.json").read_text(encoding="utf-8"))
-    except (OSError,ValueError):return {}
+    index={}
+    for name in ("item-index.json","direct-item-index.json"):
+        try:
+            data=json.loads((app.ROOT/name).read_text(encoding="utf-8"))
+            if isinstance(data,dict):index.update(data)
+        except (OSError,ValueError):pass
+    return index
 
 def install(app):
     original=app.run_export
@@ -278,8 +283,8 @@ def artwork_index(app):
     return index
 
 
-def lookup_game_record(app,c,key):
-    if not re.fullmatch(r"records/items/[a-zA-Z0-9_./@%-]+\.dbr",key) or ".." in key:
+def query_record_fields(app,c,key):
+    if not re.fullmatch(r"records/[a-zA-Z0-9_./@%-]+\.dbr",key) or ".." in key:
         raise ValueError("Invalid item record path")
     tool=Path(c["tool"]);save=Path(c["save"])
     with tempfile.TemporaryDirectory(prefix="DawnDesk-db-") as d:
@@ -291,11 +296,40 @@ def lookup_game_record(app,c,key):
     m=re.search(r"(?im)^\s*"+re.escape(key)+r"[ \t]*\r?\n((?:[ \t]*[A-Za-z][A-Za-z0-9_]*:[^\r\n]*\r?\n?)+)",raw)
     if not m:raise RuntimeError("Database output format not recognised; no record was imported.")
     fields=dict(re.findall(r"(?m)^[ \t]*([A-Za-z][A-Za-z0-9_]*):[ \t]*([^\r\n]*)",m.group(1)))
+    return fields
+
+def lookup_game_record(app,c,key):
+    if not key.startswith("records/items/"):raise ValueError("Expected an item record")
+    fields=query_record_fields(app,c,key)
     title=fields.get("itemNameTag") or fields.get("description")
     bitmap=fields.get("bitmap") or fields.get("relicBitmap") or fields.get("shardBitmap")
     if not title or not bitmap:raise RuntimeError("Record lacks an item name or texture.")
     level=fields.get("levelRequirement","")
-    return {"record":key.lower(),"name":title,"bitmap":bitmap.replace("\\","/").lower(),"rarity":fields.get("itemClassification","Unknown"),"kind":fields.get("Class",""),"level":int(float(level)) if re.fullmatch(r"\d+(?:\.\d+)?",level) else None,"stats":{k:v for k,v in fields.items() if re.match(r"^(character|defensive|offensive|skill|augmentSkill|augmentMastery|modifiedSkill|modifierSkill|petBonus|itemSkill|conversion|levelRequirement|itemLevel|strengthRequirement|dexterityRequirement|intelligenceRequirement|itemText)",k) and len(v)<2000}}
+    item={"record":key.lower(),"name":title,"bitmap":bitmap.replace("\\","/").lower(),"rarity":fields.get("itemClassification","Unknown"),"kind":fields.get("Class",""),"level":int(float(level)) if re.fullmatch(r"\d+(?:\.\d+)?",level) else None,"stats":{k:v for k,v in fields.items() if re.match(r"^(character|defensive|offensive|skill|augmentSkill|augmentMastery|modifiedSkill|modifierSkill|petBonus|itemSkill|conversion|levelRequirement|itemLevel|strengthRequirement|dexterityRequirement|intelligenceRequirement|itemText)",k) and len(v)<2000}}
+    links=[]
+    for field,value in fields.items():
+        if not re.fullmatch(r"(?:petBonusName|modifierSkillName\d*|itemSkillName\d*|augmentSkillName\d*|modifiedSkillName\d*|augmentMasteryName\d*)",field):continue
+        if not re.fullmatch(r"records/skills/[a-zA-Z0-9_./@%-]+\.dbr",value) or ".." in value:continue
+        links.append({"field":field,"record":value})
+    # Bound work per inspection; resolve references independently and retain errors.
+    for link in links[:12]:
+        try:
+            data=query_record_fields(app,c,link["record"])
+            title=data.get("skillDisplayName") or data.get("skillNameTag") or data.get("skillName")
+            if title:link["name"]=title
+            link["stats"]={k:v for k,v in data.items() if re.match(r"^(character|defensive|offensive|skill|conversion|pet|spawn|summon)",k) and len(v)<2000}
+        except Exception as exc:link["error"]=str(exc)
+    item["linkedEffects"]=links
+    item["linksAttempted"]=True
+    import json
+    # Separate cache avoids racing the sync worker's learned index writes.
+    path=app.ROOT/"direct-item-index.json"
+    try:index=json.loads(path.read_text(encoding="utf-8"))
+    except (OSError,ValueError):index={}
+    if not isinstance(index,dict):index={}
+    index[item["record"]]=item
+    temp=path.with_suffix(".tmp");temp.write_text(json.dumps(index,ensure_ascii=False),encoding="utf-8");temp.replace(path)
+    return item
 
 def live_update_handler(app):
     import threading, update_ui
