@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.74"
+VERSION = "0.77"
 
 def configure_workspace(app):
     import os
@@ -444,6 +444,44 @@ def deferred_blueprint(k):
     return "/crafting/blueprints/" in k.lower()
 
 
+
+def blueprint_status(app):
+    paths={k for k in discovered_records(app) if deferred_blueprint(k)}
+    records=read_json_file(app.ROOT/"blueprint-index.json",{})
+    failures=read_json_file(app.ROOT/"blueprint-failures.json",{})
+    resolved=paths.intersection(records)
+    failed=paths.intersection(failures)-resolved
+    return {"total":len(paths),"resolved":len(resolved),"failed":len(failed),"remaining":len(paths-resolved-failed),"examples":[{"record":k,"error":failures[k]} for k in sorted(failed)[:5]]}
+
+def resolve_blueprints(app,c):
+    path=app.ROOT/"blueprint-index.json"
+    failpath=app.ROOT/"blueprint-failures.json"
+    records=read_json_file(path,{})
+    failures=read_json_file(failpath,{})
+    keys=sorted(k for k in set(discovered_records(app)) if deferred_blueprint(k) and k not in records and k not in failures and re.fullmatch(r"records/items/[a-z0-9_./@%-]+\.dbr",k) and ".." not in k)[:50]
+    if not keys:return blueprint_status(app)
+    raw=skill_batch_command(app,c,"\n".join("db "+k for k in keys),360)
+    (app.ROOT/"blueprint-diagnostic.txt").write_text(raw,encoding="utf-8")
+    parsed=parse_batch_records(raw,keys)
+    classified=classify_skill_responses(raw,keys)
+    ambiguous=[k for k in keys if classified.get(k)=="ambiguous"]
+    if ambiguous:
+        try:parsed.update(recover_skill_records(app,c,ambiguous))
+        except Exception:pass
+    for k in keys:
+        fields=parsed.get(k)
+        if fields and fields.get("Class"):
+            records[k]={"record":k,"kind":"blueprint","class":fields["Class"],"fields":fields}
+        elif classified.get(k) in ("ambiguous","not found"):
+            failures[k]="No unique blueprint fields: "+classified[k]
+        elif fields:
+            failures[k]="Record class unavailable"
+    save_json_file(path,records)
+    save_json_file(failpath,failures)
+    if not any(k in records or k in failures for k in keys):
+        raise RuntimeError("Blueprint response not recognised; checkpoint retained. See blueprint-diagnostic.txt.")
+    return blueprint_status(app)
+
 def auxiliary_kind(key):
     if "/loottables/" in key:return "loot table"
     if "/lootsets/" in key:return "set"
@@ -754,6 +792,8 @@ def live_update_handler(app):
             if path== '/api/skill-index':return self.send(skill_index(app))
             if path== '/api/database-health':return self.send(database_health(app))
             if path== '/api/auxiliary-item-index':return self.send(read_json_file(app.ROOT/'auxiliary-item-index.json',{}))
+            if path== '/api/blueprint-status':return self.send(blueprint_status(app))
+            if path== '/api/blueprint-index':return self.send(read_json_file(app.ROOT/'blueprint-index.json',{}))
             if path== '/api/storage-status':return self.send(storage_status(app))
             if path== '/api/skill-art-index':return self.send(skill_art_index(app))
             if path.startswith('/api/artwork/'):
@@ -762,7 +802,7 @@ def live_update_handler(app):
                 content=p.read_bytes();self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(content)));self.end_headers();self.wfile.write(content);return
             return super().do_GET()
         def do_POST(self):
-            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry","/api/skill-discover","/api/skill-resolve","/api/skill-retry","/api/skill-art-extract"):
+            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry","/api/skill-discover","/api/skill-resolve","/api/skill-retry","/api/skill-art-extract","/api/blueprint-resolve","/api/blueprint-retry"):
                 return super().do_POST()
             if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
@@ -793,6 +833,16 @@ def live_update_handler(app):
                         return self.send({"ok":True,**skill_status(app)})
                     result=discover_skills(app,dict(config)) if path=="/api/skill-discover" else resolve_skill_batch(app,dict(config))
                     return self.send({"ok":True,**result})
+                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
+                finally:sheet_lock.release()
+            if urlparse(self.path).path in ("/api/blueprint-resolve","/api/blueprint-retry"):
+                if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Database busy; retry after active processing."})
+                try:
+                    if not config:raise RuntimeError("Sync your character first.")
+                    if urlparse(self.path).path=="/api/blueprint-retry":
+                        save_json_file(app.ROOT/"blueprint-failures.json",{})
+                        return self.send({"ok":True,**blueprint_status(app)})
+                    return self.send({"ok":True,**resolve_blueprints(app,dict(config))})
                 except Exception as exc:return self.send({"ok":False,"message":str(exc)})
                 finally:sheet_lock.release()
             if urlparse(self.path).path in ("/api/bulk-resolve","/api/bulk-retry"):
