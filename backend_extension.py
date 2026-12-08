@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.58"
+VERSION = "0.59"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -488,9 +488,22 @@ def ambiguous_skill_paths(raw,keys):
             if paths[0] in allowed:out.add(paths[0])
     return out
 
+
+def skill_priority(k):
+    if re.search(r"/(?:playerclass[^/]*|mastery[^/]*|devotion[^/]*)/",k):return 0
+    if re.search(r"skeleton|hellhound|familiar|blightfiend|petbonus|summon|conjure",k):return 1
+    if "/itemskills" in k:return 3
+    return 2
+
+def recover_skill_records(app,c,keys):
+    # Probe exact query output. A name-only match is not a resolved record.
+    raw=skill_batch_command(app,c,"\n".join('q recordname="'+k+'"' for k in keys),360)
+    records=parse_batch_records(raw,keys)
+    return records
+
 def resolve_skill_batch(app,c):
     index=skill_index(app);failed=read_json_file(app.ROOT/"skill-failures.json",{})
-    keys=[k for k in skill_paths(app) if k not in index and k not in failed and re.fullmatch(r"records/skills/[a-z0-9_./@%-]+\.dbr",k) and ".." not in k][:100]
+    keys=sorted([k for k in skill_paths(app) if k not in index and k not in failed and re.fullmatch(r"records/skills/[a-z0-9_./@%-]+\.dbr",k) and ".." not in k],key=lambda k:(skill_priority(k),k))[:100]
     if not keys:return skill_status(app)
     raw=skill_batch_command(app,c,"\n".join("db "+k for k in keys),360)
     records=parse_batch_records(raw,keys)
@@ -501,6 +514,18 @@ def resolve_skill_batch(app,c):
     missing=set(keys)-set(records)
     if missing-ambiguous:
         if not records:raise RuntimeError("Unrecognised skill response; checkpoint retained. See skill-diagnostic.txt.")
+    # Test exact query once per installation; enable only on actual parsed fields.
+    modefile=app.ROOT/"skill-exact-query.json"
+    mode=read_json_file(modefile,{})
+    if ambiguous and mode.get("supported") is not False:
+        probe=sorted(ambiguous)[:100 if mode.get("supported") else 3]
+        try:
+            recovered=recover_skill_records(app,c,probe)
+            records.update(recovered)
+            save_json_file(modefile,{"supported":bool(recovered),"tested":len(probe),"resolved":len(recovered)})
+        except Exception:
+            # Preserve original batch evidence; a failed probe does not prove unsupported.
+            pass
     for k in keys:
         if k not in records:
             if k in ambiguous:failed[k]="Ambiguous gd-edit match; exact record statistics unavailable"
