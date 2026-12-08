@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.72"
+VERSION = "0.73"
 
 def configure_workspace(app):
     import os
@@ -570,7 +570,7 @@ def classify_skill_responses(raw,keys):
         n=int(m.group(2))
         if n==0 and not paths:
             result[key]="not found"
-        elif n>1 and len(paths)==n and key in paths and all(re.fullmatch(r"records/[a-z0-9_./@%-]+\.dbr",p) for p in paths):
+        elif n>1 and len(paths)==n and key in paths and all(re.fullmatch(r"records/[a-z0-9_./@%() -]+\.dbr",p) and ".." not in p for p in paths):
             result[key]="ambiguous"
         else:return {}
     return result
@@ -589,7 +589,8 @@ def resolve_skill_batch(app,c):
     absent={k for k,v in classified.items() if v=="not found"}
     missing=set(keys)-set(records)
     if missing-ambiguous-absent:
-        raise RuntimeError("Unrecognised skill response; checkpoint retained. See skill-diagnostic.txt.")
+        # Do not discard exact records merely because another reply is malformed.
+        if not records:raise RuntimeError("Unrecognised skill response; checkpoint retained. See skill-diagnostic.txt.")
     # Test exact query once per installation; enable only on actual parsed fields.
     modefile=app.ROOT/"skill-exact-query.json"
     mode=read_json_file(modefile,{})
@@ -606,7 +607,7 @@ def resolve_skill_batch(app,c):
         if k not in records:
             if k in ambiguous:failed[k]="Ambiguous gd-edit match; exact record statistics unavailable"
             elif k in absent:failed[k]="gd-edit returned zero matches for this requested record"
-            else:failed[k]="No unique record fields returned"
+            # Unknown replies remain pending, not failed or resolved.
             continue
         fields=records[k]
         title=fields.get("skillDisplayName") or fields.get("skillNameTag") or fields.get("skillName") or fields.get("description")
