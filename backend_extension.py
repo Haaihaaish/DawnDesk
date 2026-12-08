@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.71"
+VERSION = "0.72"
 
 def configure_workspace(app):
     import os
@@ -548,12 +548,15 @@ def classify_skill_responses(raw,keys):
     """Map responses by command order only if every prompt-delimited reply validates."""
     blocks=re.split(r"(?m)^>[ \t]*\r?\n",raw)[1:]
     replies=[]
+    warmed=False
     for block in blocks:
         body=re.split(r"(?m)^Character:\s+",block,maxsplit=1)[0].strip()
+        if not warmed:
+            if "Written " in body and "warmup.html" in body:warmed=True
+            continue
         if not body:continue
-        if "Written " in body and "warmup.html" in body:continue
-        if body.startswith("Reading the database") and "warmup.html" in body:continue
         replies.append(body)
+    if not warmed:return {}
     if len(replies)!=len(keys):return {}
     result={}
     for key,body in zip(keys,replies):
