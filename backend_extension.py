@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.73"
+VERSION = "0.74"
 
 def configure_workspace(app):
     import os
@@ -443,14 +443,34 @@ def parse_batch_records(raw,keys):
 def deferred_blueprint(k):
     return "/crafting/blueprints/" in k.lower()
 
+
+def auxiliary_kind(key):
+    if "/loottables/" in key:return "loot table"
+    if "/lootsets/" in key:return "set"
+    if "/gearrelic/" in key:return "relic"
+    return None
+
+def auxiliary_record(key,fields):
+    kind=auxiliary_kind(key)
+    if not kind or not fields.get("Class"):raise RuntimeError("Auxiliary record type not verified")
+    return {"record":key,"kind":kind,"class":fields["Class"],"fields":fields}
+
+def auxiliary_status(app):
+    a=read_json_file(app.ROOT/"auxiliary-item-index.json",{})
+    counts={}
+    for x in a.values():
+        k=x.get("kind","other");counts[k]=counts.get(k,0)+1
+    return counts
+
 def bulk_status(app):
     paths=set(discovered_records(app))
     index=read_json_file(app.ROOT/"bulk-item-index.json",{})
     failures=read_json_file(app.ROOT/"bulk-item-failures.json",{})
+    auxiliary=paths.intersection(read_json_file(app.ROOT/"auxiliary-item-index.json",{}))-paths.intersection(index)
     resolved=paths.intersection(index)
     deferred={k for k in paths-resolved if deferred_blueprint(k)}
-    failed=paths.intersection(failures)-resolved-deferred
-    return {"total":len(paths),"resolved":len(resolved),"failed":len(failed),"deferred":len(deferred),"remaining":len(paths-resolved-failed-deferred),"examples":[{"record":k,"error":failures[k]} for k in sorted(failed)[:5]]}
+    failed=paths.intersection(failures)-resolved-deferred-auxiliary
+    return {"total":len(paths),"resolved":len(resolved),"failed":len(failed),"deferred":len(deferred),"auxiliary":len(auxiliary),"auxiliaryKinds":auxiliary_status(app),"remaining":len(paths-resolved-failed-deferred-auxiliary),"examples":[{"record":k,"error":failures[k]} for k in sorted(failed)[:5]]}
 
 def bulk_resolve(app,c):
     paths=sorted(set(discovered_records(app)))
@@ -458,7 +478,9 @@ def bulk_resolve(app,c):
     failpath=app.ROOT/"bulk-item-failures.json"
     index=read_json_file(path,{})
     failures=read_json_file(failpath,{})
-    keys=[k for k in paths if k not in index and k not in failures and isinstance(k,str) and not deferred_blueprint(k) and re.fullmatch(r"records/items/[a-z0-9_./@%-]+\.dbr",k) and ".." not in k][:100]
+    auxpath=app.ROOT/"auxiliary-item-index.json"
+    auxiliary=read_json_file(auxpath,{})
+    keys=[k for k in paths if k not in index and k not in auxiliary and k not in failures and isinstance(k,str) and not deferred_blueprint(k) and re.fullmatch(r"records/items/[a-z0-9_./@%-]+\.dbr",k) and ".." not in k][:100]
     if not keys:return bulk_status(app)
     tool=Path(c["tool"]);save=Path(c["save"])
     with tempfile.TemporaryDirectory(prefix="DawnDesk-bulk-") as d:
@@ -468,7 +490,7 @@ def bulk_resolve(app,c):
         raw=app.clean(r.stdout)
     (app.ROOT/"bulk-diagnostic.txt").write_text(raw,encoding="utf-8")
     records=parse_batch_records(raw,keys)
-    if "db not yet loaded" in raw.lower():raise RuntimeError("Database was not ready; batch not committed. Resume to retry.")
+    if r.returncode or "db not yet loaded" in raw.lower():raise RuntimeError("Database was not ready; batch not committed. Resume to retry.")
     if not records:
         # Only advance when output explicitly identifies every requested path.
         # An unknown output or failed startup must not mark records as processed.
@@ -479,10 +501,12 @@ def bulk_resolve(app,c):
         if k not in records:
             failures[k]="No unique record fields returned; retry or inspect exact record"
             continue
-        try:index[k]=base_item_from_fields(k,records[k])
+        try:
+            if auxiliary_kind(k):auxiliary[k]=auxiliary_record(k,records[k])
+            else:index[k]=base_item_from_fields(k,records[k])
         except ValueError as exc:failures[k]=str(exc)
         except RuntimeError as exc:failures[k]=str(exc)
-    save_json_file(path,index);save_json_file(failpath,failures)
+    save_json_file(path,index);save_json_file(auxpath,auxiliary);save_json_file(failpath,failures)
     return bulk_status(app)
 
 
@@ -729,6 +753,7 @@ def live_update_handler(app):
             if path== '/api/skill-status':return self.send(skill_status(app))
             if path== '/api/skill-index':return self.send(skill_index(app))
             if path== '/api/database-health':return self.send(database_health(app))
+            if path== '/api/auxiliary-item-index':return self.send(read_json_file(app.ROOT/'auxiliary-item-index.json',{}))
             if path== '/api/storage-status':return self.send(storage_status(app))
             if path== '/api/skill-art-index':return self.send(skill_art_index(app))
             if path.startswith('/api/artwork/'):
