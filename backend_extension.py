@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.47"
+VERSION = "0.51"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -72,7 +72,7 @@ def update_item_index(app, items, detail):
         bitmap=b.get("bitmap") or b.get("relicBitmap") or b.get("shardBitmap")
         if not title or not bitmap:continue
         level=b.get("levelRequirement","")
-        index[key]={"stats":{k:v for k,v in b.items() if re.match(r"^(character|defensive|offensive|skill|augmentSkill|augmentMastery|modifiedSkill|modifierSkill|petBonus|itemSkill|conversion|levelRequirement|itemLevel|strengthRequirement|dexterityRequirement|intelligenceRequirement|itemText)",k) and len(v)<2000},"record":key,"name":title,"bitmap":bitmap.replace("\\","/").lower(),"rarity":b.get("itemClassification","Unknown"),"level":int(float(level)) if re.fullmatch(r"\d+(?:\.\d+)?",level) else None,"kind":b.get("Class","")}
+        index[key]={"stats":{k:v for k,v in b.items() if re.match(r"^(character|defensive|offensive|skill|augmentSkill|augmentMastery|modifiedSkill|modifierSkill|petBonus|itemSkill|conversion|levelRequirement|itemLevel|strengthRequirement|dexterityRequirement|intelligenceRequirement|itemText|itemSet|setName)",k) and len(v)<2000},"record":key,"name":title,"bitmap":bitmap.replace("\\","/").lower(),"rarity":b.get("itemClassification","Unknown"),"level":int(float(level)) if re.fullmatch(r"\d+(?:\.\d+)?",level) else None,"kind":b.get("Class","")}
     temp=path.with_suffix(".tmp")
     temp.write_text(json.dumps(index,ensure_ascii=False),encoding="utf-8")
     temp.replace(path)
@@ -90,7 +90,7 @@ def read_item_index(app):
                     prior=index.get(key,{})
                     index[key]={**prior,**value,"stats":{**(prior.get("stats") or {}),**(value.get("stats") or {})}}
         except (OSError,ValueError):pass
-    return index
+    return enrich_item_links(index,skill_index(app))
 
 def install(app):
     original=app.run_export
@@ -550,6 +550,38 @@ def skill_art_index(app):
                 index[k]=url
     return index
 
+
+def enrich_item_links(index,skills):
+    for item in index.values():
+        stats=item.get("stats") or {}
+        links={ (l.get("field"),str(l.get("record","")).lower()):dict(l) for l in item.get("linkedEffects",[]) if isinstance(l,dict)}
+        for field,value in stats.items():
+            if not re.fullmatch(r"(?:petBonusName|modifierSkillName\d*|itemSkillName\d*|augmentSkillName\d*|modifiedSkillName\d*|augmentMasteryName\d*)",field):continue
+            if not isinstance(value,str):continue
+            key=value.replace("\\","/").lower()
+            if not re.fullmatch(r"records/skills/[a-z0-9_./@%-]+\.dbr",key) or ".." in key:continue
+            skill=skills.get(key)
+            if not isinstance(skill,dict):continue
+            link=links.get((field,key),{"field":field,"record":key})
+            if skill.get("named") and not link.get("name"):link["name"]=skill.get("name")
+            fields=skill.get("fields") or {}
+            if fields:
+                link["stats"]={**fields,**(link.get("stats") or {})}
+                link.pop("error",None)
+                link["source"]="Local skill index"
+            links[(field,key)]=link
+        if links:item["linkedEffects"]=list(links.values())
+    return index
+
+def database_health(app):
+    items=read_item_index(app)
+    linked=0;resolved=0
+    for item in items.values():
+        for l in item.get("linkedEffects",[]):
+            linked+=1
+            if l.get("stats") and not l.get("error"):resolved+=1
+    return {"items":len(items),"skills":len(skill_index(app)),"linked":linked,"resolvedLinks":resolved,"itemStatus":bulk_status(app),"skillStatus":skill_status(app)}
+
 def live_update_handler(app):
     import threading, update_ui
     from urllib.parse import urlparse
@@ -572,6 +604,7 @@ def live_update_handler(app):
             if path== '/api/bulk-status':return self.send(bulk_status(app))
             if path== '/api/skill-status':return self.send(skill_status(app))
             if path== '/api/skill-index':return self.send(skill_index(app))
+            if path== '/api/database-health':return self.send(database_health(app))
             if path== '/api/skill-art-index':return self.send(skill_art_index(app))
             if path.startswith('/api/artwork/'):
                 root=(app.ROOT/'artwork-cache').resolve();p=(root/unquote(path[len('/api/artwork/'):])).resolve()
