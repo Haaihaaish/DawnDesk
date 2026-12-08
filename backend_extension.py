@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.30"
+VERSION = "0.31"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -339,12 +339,16 @@ def discover_items(app,c):
     """Bounded database discovery, not a claim of exhaustive coverage."""
     import json
     tool=Path(c["tool"]);save=Path(c["save"])
+    # The native character-text export forces the database to be available
+    # in the same JVM before querying. No save-writing command is issued.
     with tempfile.TemporaryDirectory(prefix="DawnDesk-discovery-") as d:
         p=Path(d)/"commands.txt"
-        p.write_text(f'load "{save.as_posix()}"\nq recordname~\"records/items/\"\n'+"qn\n"*99+"exit\n",encoding="utf-8")
-        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240,encoding="utf-8",errors="replace")
+        report=Path(d)/"warmup.html"
+        p.write_text(f'load "{save.as_posix()}"\nwrite character-sheet "{report.as_posix()}"\nq recordname~"records/items/"\n'+"qn\n"*99+"exit\n",encoding="utf-8")
+        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=360,encoding="utf-8",errors="replace")
         raw=app.clean(r.stdout)
     (app.ROOT/"discovery-diagnostic.txt").write_text(raw,encoding="utf-8")
+    if "db not yet loaded" in raw.lower():raise RuntimeError("Database still loading after warmup; see discovery-diagnostic.txt. Existing index retained.")
     paths=sorted(set(re.findall(r"(?i)records[\\/]items[\\/][a-z0-9_./@%\\-]+\.dbr",raw)))
     paths=[p.replace("\\","/") for p in paths]
     paths=[x.lower() for x in paths if ".." not in x and "/lootaffixes/" not in x.lower()]
