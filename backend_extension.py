@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.33"
+VERSION = "0.40"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -398,13 +398,17 @@ def parse_batch_records(raw,keys):
             records[key]=dict(re.findall(r"(?m)^[ \t]*([A-Za-z][A-Za-z0-9_]*):[ \t]*([^\r\n]*)",m.group(2)))
     return records
 
+def deferred_blueprint(k):
+    return "/crafting/blueprints/" in k.lower()
+
 def bulk_status(app):
     paths=set(discovered_records(app))
     index=read_json_file(app.ROOT/"bulk-item-index.json",{})
     failures=read_json_file(app.ROOT/"bulk-item-failures.json",{})
     resolved=paths.intersection(index)
-    failed=paths.intersection(failures)-resolved
-    return {"total":len(paths),"resolved":len(resolved),"failed":len(failed),"remaining":len(paths-resolved-failed),"examples":[{"record":k,"error":failures[k]} for k in sorted(failed)[:5]]}
+    deferred={k for k in paths-resolved if deferred_blueprint(k)}
+    failed=paths.intersection(failures)-resolved-deferred
+    return {"total":len(paths),"resolved":len(resolved),"failed":len(failed),"deferred":len(deferred),"remaining":len(paths-resolved-failed-deferred),"examples":[{"record":k,"error":failures[k]} for k in sorted(failed)[:5]]}
 
 def bulk_resolve(app,c):
     paths=sorted(set(discovered_records(app)))
@@ -412,7 +416,7 @@ def bulk_resolve(app,c):
     failpath=app.ROOT/"bulk-item-failures.json"
     index=read_json_file(path,{})
     failures=read_json_file(failpath,{})
-    keys=[k for k in paths if k not in index and k not in failures and isinstance(k,str) and re.fullmatch(r"records/items/[a-z0-9_./@%-]+\.dbr",k) and ".." not in k][:100]
+    keys=[k for k in paths if k not in index and k not in failures and isinstance(k,str) and not deferred_blueprint(k) and re.fullmatch(r"records/items/[a-z0-9_./@%-]+\.dbr",k) and ".." not in k][:100]
     if not keys:return bulk_status(app)
     tool=Path(c["tool"]);save=Path(c["save"])
     with tempfile.TemporaryDirectory(prefix="DawnDesk-bulk-") as d:
@@ -423,10 +427,15 @@ def bulk_resolve(app,c):
     (app.ROOT/"bulk-diagnostic.txt").write_text(raw,encoding="utf-8")
     records=parse_batch_records(raw,keys)
     if "db not yet loaded" in raw.lower():raise RuntimeError("Database was not ready; batch not committed. Resume to retry.")
-    if not records:raise RuntimeError("No requested record headers parsed. Existing cache retained; see bulk-diagnostic.txt.")
+    if not records:
+        # Only advance when output explicitly identifies every requested path.
+        # An unknown output or failed startup must not mark records as processed.
+        listed=set(re.findall(r"(?im)^[ \t]*(records/[a-z0-9_./@%-]+\.dbr)[ \t]*$",raw.lower()))
+        if not set(keys).issubset(listed) or not re.search(r"(?m)^\s*\d+\s+matches\s*$",raw):
+            raise RuntimeError("No requested record headers parsed. Existing cache retained; see bulk-diagnostic.txt.")
     for k in keys:
         if k not in records:
-            failures[k]="Requested record header not found"
+            failures[k]="No unique record fields returned; retry or inspect exact record"
             continue
         try:index[k]=base_item_from_fields(k,records[k])
         except ValueError as exc:failures[k]=str(exc)
