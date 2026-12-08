@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.28"
+VERSION = "0.29"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -312,9 +312,12 @@ def lookup_game_record(app,c,key):
         if not re.fullmatch(r"records/skills/[a-zA-Z0-9_./@%-]+\.dbr",value) or ".." in value:continue
         links.append({"field":field,"record":value})
     # Bound work per inspection; resolve references independently and retain errors.
+    resolved={}
     for link in links[:12]:
         try:
-            data=query_record_fields(app,c,link["record"])
+            key=link["record"].lower()
+            if key not in resolved:resolved[key]=query_record_fields(app,c,link["record"])
+            data=resolved[key]
             title=data.get("skillDisplayName") or data.get("skillNameTag") or data.get("skillName")
             if title:link["name"]=title
             link["stats"]={k:v for k,v in data.items() if re.match(r"^(character|defensive|offensive|skill|conversion|pet|spawn|summon)",k) and len(v)<2000}
@@ -330,6 +333,31 @@ def lookup_game_record(app,c,key):
     index[item["record"]]=item
     temp=path.with_suffix(".tmp");temp.write_text(json.dumps(index,ensure_ascii=False),encoding="utf-8");temp.replace(path)
     return item
+
+
+def discover_items(app,c):
+    """Bounded database discovery, not a claim of exhaustive coverage."""
+    import json
+    tool=Path(c["tool"]);save=Path(c["save"])
+    with tempfile.TemporaryDirectory(prefix="DawnDesk-discovery-") as d:
+        p=Path(d)/"commands.txt"
+        p.write_text(f'load "{save.as_posix()}"\nq recordname~records/items key~itemNameTag\n'+"qn\n"*99+"exit\n",encoding="utf-8")
+        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240,encoding="utf-8",errors="replace")
+        raw=app.clean(r.stdout)
+    paths=sorted(set(re.findall(r"(?i)records/items/[a-z0-9_./@%-]+\.dbr",raw)))
+    paths=[x.lower() for x in paths if ".." not in x and "/lootaffixes/" not in x.lower()]
+    if not paths:raise RuntimeError("No item paths recognised in query output. Discovery did not modify the index.")
+    path=app.ROOT/"discovered-records.json"
+    try:old=json.loads(path.read_text(encoding="utf-8"))
+    except (OSError,ValueError):old=[]
+    paths=sorted(set(paths+old))
+    temp=path.with_suffix(".tmp");temp.write_text(json.dumps(paths),encoding="utf-8");temp.replace(path)
+    return {"paths":paths,"count":len(paths),"note":"Bounded first 100 query pages; paths are not yet validated item metadata."}
+
+def discovered_records(app):
+    import json
+    try:return json.loads((app.ROOT/"discovered-records.json").read_text(encoding="utf-8"))
+    except (OSError,ValueError):return []
 
 def live_update_handler(app):
     import threading, update_ui
@@ -349,13 +377,14 @@ def live_update_handler(app):
             path=urlparse(self.path).path
             if path== '/api/artwork-index':return self.send(artwork_index(app))
             if path== '/api/item-index':return self.send(read_item_index(app))
+            if path== '/api/discovered-records':return self.send(discovered_records(app))
             if path.startswith('/api/artwork/'):
                 root=(app.ROOT/'artwork-cache').resolve();p=(root/unquote(path[len('/api/artwork/'):])).resolve()
                 if not p.is_relative_to(root) or p.suffix.lower()!='.png' or not p.is_file():return self.send_error(404)
                 content=p.read_bytes();self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(content)));self.end_headers();self.wfile.write(content);return
             return super().do_GET()
         def do_POST(self):
-            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record"):
+            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items"):
                 return super().do_POST()
             if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
@@ -376,6 +405,13 @@ def live_update_handler(app):
                 except Exception as exc:return self.send({"ok":False,"message":str(exc)})
             if self.headers.get("Content-Length") != "2" or self.rfile.read(2) != b"{}":
                 return self.send_error(400)
+            if urlparse(self.path).path == "/api/discover-items":
+                if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Another database report is running."})
+                try:
+                    if not config:raise RuntimeError("Sync your character first.")
+                    return self.send({"ok":True,**discover_items(app,dict(config))})
+                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
+                finally:sheet_lock.release()
             if urlparse(self.path).path == "/api/extract-artwork":
                 if not art_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Extraction already running."})
                 try:return self.send({"ok":True,**extract_artwork(app)})
