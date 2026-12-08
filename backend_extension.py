@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.8"
+VERSION = "0.12"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -68,13 +68,42 @@ def install(app):
     app.run_export=run
 
 
+
+def character_sheet(app, c, data):
+    """Generate the native gd-edit report on demand; never write game saves."""
+    import base64
+    tool=Path(c["tool"])
+    save=Path(c["save"])
+    with tempfile.TemporaryDirectory(prefix="DawnDesk-sheet-") as d:
+        root=Path(d)
+        report=root/"character.html"
+        batch=root/"commands.txt"
+        batch.write_text(f'load "{save.as_posix()}"\ndiag\nwrite character-sheet "{report.as_posix()}"\nexit\n',encoding="utf-8")
+        before=save.stat().st_mtime_ns
+        result=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(batch)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240,encoding="utf-8",errors="replace")
+        log=app.clean(result.stdout)
+        (app.ROOT/"sheet-diagnostic.txt").write_text(log,encoding="utf-8")
+        if save.stat().st_mtime_ns!=before:raise RuntimeError("Save changed during report generation. Save and retry.")
+        if not report.is_file():raise RuntimeError("gd-edit did not create a character sheet. See sheet-diagnostic.txt.")
+        if report.stat().st_size>64*1024*1024:raise RuntimeError("Report exceeds 64 MB limit.")
+        html=report.read_text(encoding="utf-8",errors="replace")
+        if "<html" not in html.lower() and "<!doctype" not in html.lower():raise RuntimeError("Unexpected report format.")
+        return {"html":html,"embeddedImages":len(re.findall(r'data:image/[^;]+;base64,',html,re.I)),"wardenPresent":"warden" in html.casefold()}
+
 def live_update_handler(app):
     import threading, update_ui
     from urllib.parse import urlparse
     update_lock = threading.Lock()
+    sheet_lock = threading.Lock()
+    config = {}
+    original_export = app.run_export
+    def remember_config(c):
+        config.update({"tool":c["tool"],"save":c["save"]})
+        return original_export(c)
+    app.run_export = remember_config
     class LiveHandler(app.Handler):
         def do_POST(self):
-            if urlparse(self.path).path != "/api/update-ui":
+            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet"):
                 return super().do_POST()
             if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
@@ -82,6 +111,17 @@ def live_update_handler(app):
                 return self.send_error(403)
             if self.headers.get("Content-Length") != "2" or self.rfile.read(2) != b"{}":
                 return self.send_error(400)
+            if urlparse(self.path).path == "/api/character-sheet":
+                if not sheet_lock.acquire(blocking=False):
+                    return self.send({"ok":False,"message":"Report already running."})
+                try:
+                    if not config:raise RuntimeError("Sync the character first.")
+                    report=character_sheet(app,dict(config),None)
+                    return self.send({"ok":True,**report})
+                except Exception as exc:
+                    return self.send({"ok":False,"message":str(exc)})
+                finally:
+                    sheet_lock.release()
             if not update_lock.acquire(blocking=False):
                 return self.send({"ok":False,"message":"An update is already running."})
             try:
