@@ -35,3 +35,9 @@ for(let k=0;k<250;k++){
 const reduction={map:new Map([['r',{scope:'player',label:'Attribute requirements',value:-15}]])};
 assert.equal(risk(reduction,{map:new Map([['r',{scope:'player',label:'Attribute requirements',value:-5}]])}).length,1);
 console.log('Passed: 250 exhaustive matching comparisons and signed requirement reduction protection.');
+
+const mechanics=new Function(extract('conversionConflicts','conversionPanel')+'return {conversionConflicts,rrMatches,rrSummary}')();
+const conv=mechanics.conversionConflicts([{scope:'All pets',from:'Physical',to:'Aether',amount:99},{scope:'All pets',from:'Physical',to:'Vitality',amount:30},{scope:'Player',from:'Physical',to:'Aether',amount:50}]);
+assert.equal(conv.length,2);assert.equal(conv[0].total,129);assert.equal(conv[0].competing,true);assert.equal(conv[0].overBudget,true);assert.equal(conv[1].competing,false);
+assert.equal(mechanics.rrMatches('Poison & Acid','Acid'),true);assert.equal(mechanics.rrMatches('Elemental','Aether'),false);assert.equal(mechanics.rrMatches('Elemental','Cold'),true);
+console.log('Passed: conversion scope conflicts and resistance type matching.');
