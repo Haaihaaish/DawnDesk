@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.16"
+VERSION = "0.17"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -141,11 +141,67 @@ def texture_diagnostic(app):
             if "item" in p.name.lower():archives.append({"path":str(p.relative_to(root)),"bytes":p.stat().st_size})
     return {"gameFound":root.is_dir(),"archiveTool":(root/"ArchiveTool.exe").is_file(),"archives":archives}
 
+
+def extract_artwork(app):
+    import io, json, shutil
+    try:from PIL import Image
+    except ImportError:raise RuntimeError("Pillow is required. Run python -m pip install Pillow using DawnDesk's Python, then retry.")
+    log=(app.ROOT/"sheet-diagnostic.txt").read_text(encoding="utf-8",errors="replace")
+    m=re.search(r"(?im)^game directory:\s*\n\s*([^\r\n]+)",log)
+    if not m:raise RuntimeError("Generate a native report first.")
+    root=Path(m[1].strip()); exe=root/"ArchiveTool.exe"
+    if not exe.is_file():raise RuntimeError("ArchiveTool not found.")
+    cache=app.ROOT/"artwork-cache";cache.mkdir(exist_ok=True)
+    if shutil.disk_usage(cache).free<5*1024**3:raise RuntimeError("At least 5 GB free disk space required.")
+    results=[]
+    for folder in [root,*sorted(root.glob("gdx*"))]:
+        arc=folder/"resources"/"Items.arc"
+        if not arc.is_file():continue
+        label="base" if folder==root else folder.name
+        dest=cache/label;dest.mkdir(exist_ok=True)
+        stamp=[arc.stat().st_size,arc.stat().st_mtime_ns]
+        manifest=dest/"manifest.json"
+        if manifest.is_file():
+            try:
+                old=json.loads(manifest.read_text())
+                if old["stamp"]==stamp and old["failed"]==0 and old["converted"]>0:
+                    results.append(old);continue
+            except Exception:pass
+        converted=failed=0
+        with tempfile.TemporaryDirectory(prefix="extract-",dir=cache) as d:
+            out=Path(d)
+            r=subprocess.run([str(exe),str(arc),"-extract",str(out)],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=900)
+            if r.returncode:raise RuntimeError("ArchiveTool failed for "+label+": "+r.stdout[-1000:].decode(errors="replace"))
+            for p in out.rglob("*"):
+                if not p.is_file() or p.suffix.lower()!=".tex":continue
+                try:
+                    raw=p.read_bytes();offset=next((n for n in (0,12) if raw[n:n+4] in (b"DDS ",b"DDSR")),None)
+                    if offset is None:raise ValueError("Unsupported texture")
+                    with Image.open(io.BytesIO(b"DDS "+raw[offset+4:])) as im:
+                        im.thumbnail((256,256));target=dest/p.relative_to(out).with_suffix(".png")
+                        target.parent.mkdir(parents=True,exist_ok=True);im.convert("RGBA").save(target)
+                    converted+=1
+                except Exception:failed+=1
+        record={"archive":label,"stamp":stamp,"converted":converted,"failed":failed}
+        manifest.write_text(json.dumps(record),encoding="utf-8");results.append(record)
+    return {"archives":results,"folder":str(cache)}
+
+def artwork_index(app):
+    cache=app.ROOT/"artwork-cache"; index={}
+    for p in cache.glob("*" + "/**/*.png"):
+        parts=p.relative_to(cache).parts
+        if len(parts)<2:continue
+        key="/".join(parts[1:]).lower()
+        if not key.startswith("items/"):key="items/"+key
+        index[key[:-4]+".tex"]="/api/artwork/"+"/".join(parts)
+    return index
+
 def live_update_handler(app):
     import threading, update_ui
     from urllib.parse import urlparse
     update_lock = threading.Lock()
     sheet_lock = threading.Lock()
+    art_lock = threading.Lock()
     config = {}
     original_export = app.run_export
     def remember_config(c):
@@ -153,8 +209,17 @@ def live_update_handler(app):
         return original_export(c)
     app.run_export = remember_config
     class LiveHandler(app.Handler):
+        def do_GET(self):
+            from urllib.parse import unquote
+            path=urlparse(self.path).path
+            if path== '/api/artwork-index':return self.send(artwork_index(app))
+            if path.startswith('/api/artwork/'):
+                root=(app.ROOT/'artwork-cache').resolve();p=(root/unquote(path[len('/api/artwork/'):])).resolve()
+                if not p.is_relative_to(root) or p.suffix.lower()!='.png' or not p.is_file():return self.send_error(404)
+                content=p.read_bytes();self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(content)));self.end_headers();self.wfile.write(content);return
+            return super().do_GET()
         def do_POST(self):
-            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic"):
+            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork"):
                 return super().do_POST()
             if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
@@ -162,6 +227,11 @@ def live_update_handler(app):
                 return self.send_error(403)
             if self.headers.get("Content-Length") != "2" or self.rfile.read(2) != b"{}":
                 return self.send_error(400)
+            if urlparse(self.path).path == "/api/extract-artwork":
+                if not art_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Extraction already running."})
+                try:return self.send({"ok":True,**extract_artwork(app)})
+                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
+                finally:art_lock.release()
             if urlparse(self.path).path == "/api/texture-diagnostic":
                 try:return self.send({"ok":True,**texture_diagnostic(app)})
                 except Exception as exc:return self.send({"ok":False,"message":str(exc)})
