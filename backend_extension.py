@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.29"
+VERSION = "0.30"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -341,12 +341,14 @@ def discover_items(app,c):
     tool=Path(c["tool"]);save=Path(c["save"])
     with tempfile.TemporaryDirectory(prefix="DawnDesk-discovery-") as d:
         p=Path(d)/"commands.txt"
-        p.write_text(f'load "{save.as_posix()}"\nq recordname~records/items key~itemNameTag\n'+"qn\n"*99+"exit\n",encoding="utf-8")
+        p.write_text(f'load "{save.as_posix()}"\nq recordname~\"records/items/\"\n'+"qn\n"*99+"exit\n",encoding="utf-8")
         r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240,encoding="utf-8",errors="replace")
         raw=app.clean(r.stdout)
-    paths=sorted(set(re.findall(r"(?i)records/items/[a-z0-9_./@%-]+\.dbr",raw)))
+    (app.ROOT/"discovery-diagnostic.txt").write_text(raw,encoding="utf-8")
+    paths=sorted(set(re.findall(r"(?i)records[\\/]items[\\/][a-z0-9_./@%\\-]+\.dbr",raw)))
+    paths=[p.replace("\\","/") for p in paths]
     paths=[x.lower() for x in paths if ".." not in x and "/lootaffixes/" not in x.lower()]
-    if not paths:raise RuntimeError("No item paths recognised in query output. Discovery did not modify the index.")
+    if not paths:raise RuntimeError("No item paths recognised. See discovery-diagnostic.txt in the DawnDesk folder. Existing index retained.")
     path=app.ROOT/"discovered-records.json"
     try:old=json.loads(path.read_text(encoding="utf-8"))
     except (OSError,ValueError):old=[]
@@ -406,7 +408,7 @@ def live_update_handler(app):
             if self.headers.get("Content-Length") != "2" or self.rfile.read(2) != b"{}":
                 return self.send_error(400)
             if urlparse(self.path).path == "/api/discover-items":
-                if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Another database report is running."})
+                if not sheet_lock.acquire(timeout=120):return self.send({"ok":False,"message":"Database remained busy; retry after the active report completes."})
                 try:
                     if not config:raise RuntimeError("Sync your character first.")
                     return self.send({"ok":True,**discover_items(app,dict(config))})
