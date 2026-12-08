@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.51"
+VERSION = "0.54"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -707,12 +707,54 @@ def live_update_handler(app):
                 update_lock.release()
     return LiveHandler
 
+
+def mobile_handler():
+    from http.server import BaseHTTPRequestHandler
+    from urllib.request import urlopen
+    from urllib.parse import urlsplit
+    import json
+    allowed={"/","/index.html","/api/state","/api/item-index","/api/artwork-index","/api/discovered-records","/api/bulk-status","/api/skill-status","/api/skill-index","/api/skill-art-index","/api/database-health"}
+    class MobileHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            path=urlsplit(self.path).path
+            if path not in allowed and not path.startswith("/api/artwork/"):
+                return self.send_error(404)
+            try:
+                with urlopen("http://127.0.0.1:8765"+path,timeout=60) as r:
+                    content=r.read()
+                    mime=r.headers.get("Content-Type","application/octet-stream")
+                if path=="/api/state":
+                    data=json.loads(content)
+                    data["raw"]=""
+                    data["error"]=""
+                    data["config"]={"save":str(data.get("data",{}).get("character",{}).get("name","character")),"tool":"","interval":20}
+                    data["mobileReadOnly"]=True
+                    content=json.dumps(data,ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type",mime)
+                self.send_header("Content-Length",str(len(content)))
+                self.send_header("Cache-Control","no-store")
+                self.send_header("X-Content-Type-Options","nosniff")
+                self.end_headers()
+                self.wfile.write(content)
+            except Exception:
+                self.send_error(502,"Local DawnDesk unavailable")
+        def do_POST(self):
+            self.send_error(403,"Phone access is read-only; use the desktop for maintenance.")
+    return MobileHandler
+
 def main():
     import app
     install(app)
     server=app.ThreadingHTTPServer(("127.0.0.1",8765),live_update_handler(app))
     app.threading.Thread(target=app.worker,daemon=True).start()
     app.webbrowser.open("http://127.0.0.1:8765")
+    try:
+        mobile=app.ThreadingHTTPServer(("127.0.0.1",8766),mobile_handler())
+        app.threading.Thread(target=mobile.serve_forever,daemon=True).start()
+        print("Read-only phone gateway available on localhost:8766. Optional Tailscale Serve setup in Guide.")
+    except OSError:
+        print("Phone gateway unavailable: port 8766 is busy.")
     print("DawnDesk backend "+VERSION+" running. Ctrl+C to stop.")
     server.serve_forever()
 
