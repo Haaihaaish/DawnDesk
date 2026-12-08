@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.17"
+VERSION = "0.19"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -142,6 +142,44 @@ def texture_diagnostic(app):
     return {"gameFound":root.is_dir(),"archiveTool":(root/"ArchiveTool.exe").is_file(),"archives":archives}
 
 
+
+def decode_texture(raw, texconv=None):
+    import struct, io
+    from PIL import Image
+    offset=next((n for n in (0,12) if raw[n:n+4] in (b"DDS ",b"DDSR")),None)
+    if offset is None:raise ValueError("Unsupported texture header")
+    dds=b"DDS "+raw[offset+4:]
+    h,w=struct.unpack_from("<II",dds,12)
+    if not (0<w<=16384 and 0<h<=16384 and w*h<=16777216):raise ValueError("Invalid dimensions")
+    fourcc=dds[84:88]
+    bits=struct.unpack_from("<I",dds,88)[0]
+    masks=struct.unpack_from("<IIII",dds,92)
+    if fourcc==b"\0"*4 and bits==32 and not any(masks) and len(dds)>=128+w*h*4:
+        im=Image.frombytes("RGBA",(w,h),dds[128:128+w*h*4],"raw","BGRA")
+    else:
+        with Image.open(io.BytesIO(dds)) as src:im=src.convert("RGBA")
+    if usable_art(im):return im
+    if texconv:
+        with tempfile.TemporaryDirectory(prefix="DawnDesk-dds-") as d:
+            p=Path(d)/"item.dds";p.write_bytes(dds)
+            r=subprocess.run([str(texconv),"-ft","png","-y","-o",d,str(p)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
+            if r.returncode==0 and p.with_suffix(".png").is_file():
+                with Image.open(p.with_suffix(".png")) as src:im=src.convert("RGBA")
+                if usable_art(im):return im
+    raise ValueError("Blank or black texture after decoding")
+
+def usable_art(im):
+    from PIL import Image
+    rgba=im.convert("RGBA")
+    extrema=rgba.getextrema()
+    return extrema[3][1]>0 and max(x[1] for x in extrema[:3])>0
+
+def cached_art_ok(path):
+    from PIL import Image
+    try:
+        with Image.open(path) as im:return usable_art(im)
+    except Exception:return False
+
 def extract_artwork(app):
     import io, json, shutil
     try:from PIL import Image
@@ -153,6 +191,9 @@ def extract_artwork(app):
     if not exe.is_file():raise RuntimeError("ArchiveTool not found.")
     cache=app.ROOT/"artwork-cache";cache.mkdir(exist_ok=True)
     if shutil.disk_usage(cache).free<5*1024**3:raise RuntimeError("At least 5 GB free disk space required.")
+    texconv=shutil.which('texconv')
+    local_converter=app.ROOT/'texconv.exe'
+    if local_converter.is_file():texconv=str(local_converter)
     results=[]
     for folder in [root,*sorted(root.glob("gdx*"))]:
         arc=folder/"resources"/"Items.arc"
@@ -164,10 +205,14 @@ def extract_artwork(app):
         if manifest.is_file():
             try:
                 old=json.loads(manifest.read_text())
-                if old["stamp"]==stamp and old["failed"]==0 and old["converted"]>0:
+                if old.get("decoder")==2 and old["stamp"]==stamp and old["failed"]==0 and old["converted"]>0:
                     results.append(old);continue
             except Exception:pass
-        converted=failed=0
+        converted=failed=reused=0
+        errors=[]
+        same_archive=False
+        try:same_archive=json.loads(manifest.read_text()).get('stamp')==stamp
+        except Exception:pass
         with tempfile.TemporaryDirectory(prefix="extract-",dir=cache) as d:
             out=Path(d)
             r=subprocess.run([str(exe),str(arc),"-extract",str(out)],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=900)
@@ -175,16 +220,21 @@ def extract_artwork(app):
             for p in out.rglob("*"):
                 if not p.is_file() or p.suffix.lower()!=".tex":continue
                 try:
-                    raw=p.read_bytes();offset=next((n for n in (0,12) if raw[n:n+4] in (b"DDS ",b"DDSR")),None)
-                    if offset is None:raise ValueError("Unsupported texture")
-                    with Image.open(io.BytesIO(b"DDS "+raw[offset+4:])) as im:
-                        im.thumbnail((256,256));target=dest/p.relative_to(out).with_suffix(".png")
-                        target.parent.mkdir(parents=True,exist_ok=True);im.convert("RGBA").save(target)
+                    target=dest/p.relative_to(out).with_suffix(".png")
+                    if same_archive and target.is_file() and cached_art_ok(target):
+                        reused+=1;continue
+                    im=decode_texture(p.read_bytes(),texconv)
+                    im.thumbnail((256,256))
+                    target.parent.mkdir(parents=True,exist_ok=True)
+                    temp=target.with_suffix(".repair.png")
+                    im.save(temp);temp.replace(target)
                     converted+=1
-                except Exception:failed+=1
-        record={"archive":label,"stamp":stamp,"converted":converted,"failed":failed}
+                except Exception as exc:
+                    failed+=1
+                    if len(errors)<20:errors.append({"file":str(p.relative_to(out)),"reason":str(exc)})
+        record={"archive":label,"stamp":stamp,"decoder":2,"converted":converted+reused,"repaired":converted,"reused":reused,"failed":failed,"examples":errors}
         manifest.write_text(json.dumps(record),encoding="utf-8");results.append(record)
-    return {"archives":results,"folder":str(cache)}
+    return {"archives":results,"folder":str(cache),"texconvAvailable":bool(texconv)}
 
 def artwork_index(app):
     cache=app.ROOT/"artwork-cache"; index={}
