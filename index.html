@@ -6,7 +6,7 @@
 body{background:radial-gradient(ellipse at 50% -20%,#302b23 0%,#15191e 42%,#101419 80%);color:#e8e5df}main{max-width:1440px;padding:30px}header{padding:24px;background:linear-gradient(125deg,#242a31,#171c23);border:1px solid #454139;border-radius:14px}h1{font-size:34px;letter-spacing:-1px;color:#e9bc77}nav{position:sticky;top:0;z-index:4;background:#15191eee;padding:10px 0;backdrop-filter:blur(12px);border-bottom:1px solid #3c3934}nav button{background:transparent;border-color:transparent;padding:10px 14px}nav button.active{background:#30291f;border-color:#997348;color:#f2cc92}button{transition:background .15s,border-color .15s}button:hover{background:#303945} .card,.compare-item{background:linear-gradient(145deg,#222931,#1a2027);border-color:#353e49;box-shadow:0 4px 14px #0002}.card h3{margin:9px 0}.item-art{display:inline-flex;align-items:center;justify-content:center;flex:none;width:52px;height:52px;border:1px solid #6b5840;border-radius:9px;background:radial-gradient(#34312a,#15191e);color:#d9b77f;font-size:26px;vertical-align:middle;overflow:hidden}.item-art img{max-width:94%;max-height:94%;object-fit:contain}.card>.item-art,.compare-item>.item-art{float:right;margin:0 0 8px 12px;width:68px;height:68px}.item-line{display:flex;align-items:flex-start;gap:12px}.item-line>div{min-width:0;overflow-wrap:anywhere}.scroll th{position:sticky;top:0;background:#202831;color:#b7b9bd;font-size:12px;text-transform:uppercase;letter-spacing:.06em}.scroll tr:hover td{background:#ffffff04}.filters{background:#14191f;padding:12px;border-radius:10px}.compare-item h3{min-height:45px}.requirements{clear:both}.big{color:#f0ddbc}.pill{background:#151d24}.stat-table tr:nth-child(odd){background:#ffffff03}@media(max-width:700px){main{padding:12px}header{padding:15px}nav{position:static}.item-art{width:40px;height:40px}}
 .page-heading{display:flex;align-items:center;justify-content:space-between;margin:12px 0}.loadout{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}.gear-tile,.loot-tile{display:flex;flex-direction:column;gap:7px;background:linear-gradient(145deg,#242b32,#171d24);border:1px solid #41403a;border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}.gear-tile>.item-art{width:76px;height:76px;align-self:center}.gear-tile strong{font-size:15px}.gear-tile.empty{opacity:.55}.loot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px}.loot-tile>.item-art{width:72px;height:72px;align-self:center}.loot-tile strong{font-size:14px;flex:1}.loot-tile button{font-size:12px;margin-top:auto}.loot-tile details,.gear-tile details{font-size:12px}.loot-tile:hover,.gear-tile:hover{border-color:#a28153}@media(max-width:700px){.loadout{grid-template-columns:repeat(2,minmax(0,1fr))}.loot-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
 .equipment-workspace{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}.equipment-workspace .loadout{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.select-gear{text-align:left;cursor:pointer;min-height:150px;align-items:stretch}.select-gear strong{font-size:13px;line-height:1.35}.selected-gear{border-color:#d6aa69!important;box-shadow:inset 0 0 0 1px #d6aa69;background:#302a22}.inspector{min-width:0;position:sticky;top:78px}.inspector-head{display:flex;gap:14px;align-items:flex-start;margin:10px 0 16px}.inspector-head>.item-art{width:76px;height:76px}.inspector-head>div{min-width:0;overflow-wrap:anywhere}.inspector-head h3{font-size:20px;line-height:1.3;margin:5px 0 10px}.bonus-chips{display:flex;flex-wrap:wrap;gap:6px}.bonus-chip{display:inline-block;border:1px solid #404b58;background:#19212a;border-radius:6px;padding:5px 8px;font-size:12px;color:#dce2e8;overflow-wrap:anywhere}.pet-chip{color:#b1dfb1;background:#20342c;border-color:#385b49}.skill-chip{color:#ebcb95;background:#352d22;border-color:#65523a}.warning-chip{color:#f5aa94}.select-gear .bonus-chip{font-size:10px;padding:3px 5px}.item-group{margin:15px 0}.item-group h4{font-size:12px;text-transform:uppercase;letter-spacing:.065em;color:#aebac8;border-bottom:1px solid #38424d;padding-bottom:7px;margin:0 0 9px}.data-note{font-size:12px;color:#adb8c4;background:#151b22;border-left:2px solid #b49463;padding:9px 12px}.technical{margin-top:18px;border-top:1px solid #38424d;padding-top:10px}.technical pre{max-height:320px;overflow:auto}.compare-item .inspector-head h3{min-height:0}.loot-tile .item-group h4{font-size:10px}.loot-tile .bonus-chip{font-size:11px}@media(max-width:1000px){.equipment-workspace{grid-template-columns:1fr}.inspector{position:static}}@media(max-width:550px){.equipment-workspace .loadout{grid-template-columns:repeat(2,minmax(0,1fr))}.inspector-head>.item-art{width:52px;height:52px}}
-</style></head><body><main><header><div><small>LOCAL CHARACTER COMPANION · v0.12</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><nav id="nav"></nav><section id="view"></section></main><script>
+.native-line{padding:4px 0;border-bottom:1px solid #ffffff09;font-size:13px}.native-indent{padding-left:15px;color:#b6d9bb}.native-space{height:8px}</style></head><body><main><header><div><small>LOCAL CHARACTER COMPANION · v0.13</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><nav id="nav"></nav><section id="view"></section></main><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Compare','Skills & devotions','Build advice','Settings'];
@@ -59,6 +59,7 @@ async function loadArt(){try{artDB=await openArt();let keys=await artRequest('re
 async function importArt(files){let msg=el('artStatus');if(!artDB){msg.textContent='Artwork storage unavailable';return}let n=0;for(let file of files){if(!/\.png$/i.test(file.name)||file.size>4*1024*1024)continue;let k=artKey(file.name.replace(/\.png$/i,''));if(!k)continue;try{await artRequest('readwrite',o=>o.put(file,k));if(artURLs.has(k)){URL.revokeObjectURL(artURLs.get(k));artURLs.delete(k)}n++;if(n%50===0)msg.textContent='Imported '+n+' images…'}catch(e){msg.textContent='Import stopped: '+n+' images saved. Browser storage may be full.';return}}artStatus='Imported '+n+' PNG files into local browser storage';msg.textContent=artStatus}
 async function clearArt(){if(!artDB)return;await artRequest('readwrite',o=>o.clear());for(let u of artURLs.values())URL.revokeObjectURL(u);artURLs.clear();artStatus='Local artwork cleared';el('artStatus').textContent=artStatus}
 function artwork(i){
+ const native=nativeImage(i);if(native)return '<span class="item-art"><img alt="Original game artwork" src="'+esc(native)+'"></span>';
  let base=i.tooltip?candidateInfo(i).base?.fields?.itemNameTag:null;
  let path=i.fields?.basename||i.basename||'';let keys=[artKey(path.replace(/\.dbr$/i,'')),artKey(path.split('/').pop()?.replace(/\.dbr$/i,'')),artKey(i.name),artKey(base)].filter(Boolean);
  let type=i.slot||slot(i), glyph={Weapon:'⚔', 'Off-hand':'◈',Head:'♜',Chest:'⬡',Shoulders:'◒',Hands:'✦',Legs:'Ⅱ',Feet:'⌑',Ring:'○',Amulet:'◇',Belt:'═',Medal:'✧',Relic:'✹',Component:'◆',Blueprint:'▤',Augment:'✴'}[type]||'•';
@@ -98,7 +99,7 @@ function equippedModel(i){
 }
 function chips(values,cls=''){return '<div class="bonus-chips">'+values.map(v=>'<span class="bonus-chip '+cls+'">'+esc(v)+'</span>').join('')+'</div>'}
 function statGroup(title,values,cls=''){return values.length?'<section class="item-group"><h4>'+title+'</h4>'+chips(values,cls)+'</section>':''}
-function equippedPanel(i){let m=equippedModel(i),g=m.groups;
+function equippedPanel(i){let m=equippedModel(i),g=m.groups;const native=nativeMatch(i);if(native)return '<div class="inspector-head">'+artwork(i)+'<div><small>'+esc(i.slot)+'</small><h3 class="rarity-'+esc(rarityClass(native.rarity))+'">'+esc(i.name)+'</h3></div></div>'+nativePanel(native);
  return '<div class="inspector-head">'+artwork(i)+'<div><small>'+esc(i.slot)+' · '+esc(i.rarity||'Unknown rarity')+'</small><h3 class="rarity-'+esc(String(i.rarity||'').toLowerCase())+'">'+esc(i.name)+'</h3>'+chips([i.component?'Component: '+i.component:'No component',...(i.augment?['Augment: '+i.augment]:[])])+'</div></div>'+
  (!m.matched?'<p class="data-note">Partial JSON export — pet and skill modifiers may be missing.</p>':'<p class="data-note">Matching text export · repeated lines are deduplicated, not added together.</p>')+
  statGroup('Pet bonuses',g.pet,'pet-chip')+statGroup('Skill bonuses',g.skills,'skill-chip')+statGroup('Defense & resistances',g.defense)+statGroup('Attributes & recovery',g.core)+statGroup('Damage & combat',g.offense)+statGroup('Granted effects',g.effects)+statGroup('Requirements',g.requirements)+statGroup('Other reported bonuses',g.other)+
@@ -127,7 +128,7 @@ function gridItems(list){return '<div class="loot-grid">'+list.map(({i,n})=>{
 
 function render(){if(!S)return;let d=S.data,c=d.character;el('who').textContent=c.name+' · Level '+c.level+' · '+c.masteries.map(m=>m.name).join(' / ');el('status').textContent=S.status;el('err').textContent=S.error||'';el('nav').innerHTML=tabs.map(t=>'<button class="'+(tab===t?'active':'')+'" onclick="switchTab(\''+t+'\')">'+t+'</button>').join('');let h='';
 if(tab==='Overview'){h=grid([['Health',d.attributes.health],['Armour',d.combat.armour.rating],['Defensive ability',d.combat.defensiveAbility],['Offensive ability',d.combat.offensiveAbility],['Inventory entries',S.inventory.filter(i=>i.location.startsWith('Inventory')).length],['Shared stash entries',S.inventory.filter(i=>i.location.startsWith('Shared')).length]].map(([k,v])=>card('<small>'+k+'</small><div class="big">'+v+'</div>')).join(''))+'<h2>Resistances</h2>'+grid(d.resistances.map(r=>card(esc(r.name)+' <b class="'+(r.name!=='Physical'&&r.shown<r.cap?'bad':'good')+'">'+r.shown+'%</b><div class="bar"><i style="width:'+Math.max(0,Math.min(100,r.shown/r.cap*100))+'%;background:'+(r.shown<r.cap?'#d48c69':'#63af91')+'"></i></div><small>'+(r.name==='Physical'?'Not an ordinary cap target':'Cap '+r.cap+'% · before cap '+r.beforeCap+'%')+'</small>')).join(''))+card('<small>Last successful sync: '+esc(S.updated||'not yet synced')+'</small>')}
-if(tab==='Equipment'){h=card('<div class="page-heading"><div><h2>Native character report</h2><small>Original game artwork and rolled statistics, when supported by gd-edit.</small></div><button id="sheetBtn" onclick="nativeSheet()">Generate report</button></div><p id="sheetStatus" role="status"></p><div id="sheetActions"></div>')+equipmentView(d)}
+if(tab==='Equipment'){h=card('<div class="page-heading"><div><h2>Native character report</h2><small>Load original game artwork and structured stats into matching equipment cards.</small></div><button id="sheetBtn" onclick="nativeSheet()">Generate report</button></div><p id="sheetStatus" role="status"></p><div id="sheetActions"></div>')+equipmentView(d)}
 if(tab==='Inventory & stash'){h=card('<h2>Inventory browser</h2><div class="filters"><input id="search" placeholder="Search item names" value="'+esc(query)+'" oninput="query=this.value;items()"><select aria-label="Location" onchange="locationFilter=this.value;items()">'+opts(['All',...new Set(S.inventory.map(i=>i.location))],locationFilter)+'</select><select aria-label="Item type" onchange="slotFilter=this.value;items()">'+opts(['All',...new Set(S.inventory.map(slot))],slotFilter)+'</select></div><button onclick="gridMode=!gridMode;render()">'+(gridMode?'List view':'Grid view')+'</button> <button onclick="gearOnly=!gearOnly;render()">'+(gearOnly?'Show all items':'Equipment only')+'</button><p class="muted">Owned items are indexed by game record. Database records are available for inspection. Final rolled values are not yet verified.</p><div id="items"></div>')+card('<details><summary>Raw inventory / stash output</summary>'+pre(S.raw||'No live inventory export yet.')+'</details>')}
 if(tab==='Compare'){h=compareView(d)}
 if(tab==='Skills & devotions'){h=grid(Object.entries(d.sections||{}).filter(([k])=>!k.includes(':')&&!/Permanent|Activated/.test(k)).map(([k,v])=>card('<h3>'+esc(k)+'</h3>'+pre(v))).join(''));if(!h)h=pre(JSON.stringify({skills:d.skills,devotions:d.devotions},null,2))}
@@ -139,6 +140,29 @@ function compare(n){chosen=n;switchTab('Compare')}function switchTab(t){tab=t;re
 async function post(path,body){let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error(await r.text())}
 
 
+
+let nativeGear=null;
+function readNative(html){
+ const match=html.match(/<script>\s*window\.DATA=([\s\S]*?);<\/script>/);
+ if(!match)throw Error('Native data not found.');
+ const d=JSON.parse(match[1]);
+ if(!Array.isArray(d.sheet?.equipment))throw Error('Equipment data missing.');
+ return d;
+}
+const cleanNative=s=>String(s??'').replace(/\x1b\[[0-9;]*m/g,'');
+function nativeMatch(i){
+ if(!nativeGear||nativeGear.sheet.character.name!==S.data.character.name)return null;
+ return nativeGear.sheet.equipment.find(e=>e.name===i.name&&e.slot===i.slot)||null;
+}
+function nativePanel(e){
+ return '<p class="data-note">Native report snapshot · calculated by gd-edit. Not a live roll verification.</p>'+statGroup('Item type',[e.kind,'Item level '+e.itemLevel])+statGroup('Primary stats',(e.primary||[]).map(cleanNative))+(e.groups||[]).map(g=>'<section class="item-group"><h4>'+esc(g.heading||'Item bonuses')+'</h4>'+ (g.lines||[]).map(l=>{let t=cleanNative(l);return t.trim()?'<div class="native-line '+(/^\s/.test(t)?'native-indent':'')+'">'+esc(t.trim())+'</div>':'<div class="native-space"></div>'}).join('')+'</section>').join('')+statGroup('Requirements',(e.requires||[]).map(cleanNative));
+}
+function nativeImage(i){
+ if(!nativeGear||nativeGear.sheet.character.name!==S.data.character.name)return null;
+ const u=nativeGear.icons?.[i.name];
+ return typeof u==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(u)?u:null;
+}
+
 async function nativeSheet(){
  const b=el('sheetBtn'),msg=el('sheetStatus'),actions=el('sheetActions');
  b.disabled=true;msg.textContent='Generating the local gd-edit character report…';
@@ -147,16 +171,12 @@ async function nativeSheet(){
  if(!r.ok)throw Error('Native report unavailable. Restart DawnDesk and approve the v0.12 backend.');
  const result=await r.json();
  if(!result.ok)throw Error(result.message);
- msg.textContent='Report generated · '+result.embeddedImages+' embedded image references · Warden record '+(result.wardenPresent?'mentioned':'not detected')+'. Values still need checking against the game.';
- const iframe=document.createElement('iframe');
- iframe.title='Local gd-edit character report';iframe.setAttribute('sandbox','');
- iframe.style.cssText='width:100%;height:800px;border:1px solid #454139;border-radius:10px;background:#171b21';
- const doc=new DOMParser().parseFromString(result.html,'text/html');
- const csp=doc.createElement('meta');csp.httpEquiv='Content-Security-Policy';csp.content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'";
- doc.head.prepend(csp);
- for(const node of doc.querySelectorAll('script,iframe,object,embed,link,base,meta[http-equiv="refresh"]'))node.remove();
- iframe.srcdoc='<!doctype html>'+doc.documentElement.outerHTML;
- actions.replaceChildren(iframe);
+ nativeGear=readNative(result.html);
+ if(nativeGear.sheet.character.name!==S.data.character.name){nativeGear=null;throw Error('Report belongs to another character.')}
+ const count=Object.keys(nativeGear.icons||{}).length;
+ const weapons=nativeGear.sheet.equipment.filter(e=>/weapon|off.hand/i.test(e.slot)).map(e=>e.name);
+ render();
+ el('sheetStatus').textContent='Parsed '+nativeGear.sheet.equipment.length+' equipped items and '+count+' artwork records. Report weapons: '+(weapons.join(', ')||'none')+'. Exact-name matches only; unmatched gear is not replaced.';
  }catch(e){msg.textContent=e.message}
  finally{b.disabled=false}
 }
