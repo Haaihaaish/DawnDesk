@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.40"
+VERSION = "0.45"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -443,6 +443,56 @@ def bulk_resolve(app,c):
     save_json_file(path,index);save_json_file(failpath,failures)
     return bulk_status(app)
 
+
+def skill_paths(app):
+    return read_json_file(app.ROOT/"skill-paths.json",[])
+
+def skill_index(app):
+    return read_json_file(app.ROOT/"skill-index.json",{})
+
+def skill_status(app):
+    paths=set(skill_paths(app))
+    index=skill_index(app)
+    failed=read_json_file(app.ROOT/"skill-failures.json",{})
+    return {"total":len(paths),"resolved":len(paths.intersection(index)),"failed":len(paths.intersection(failed)-set(index)),"remaining":len(paths-set(index)-set(failed))}
+
+def skill_batch_command(app,c,commands,timeout):
+    tool=Path(c["tool"]);save=Path(c["save"])
+    with tempfile.TemporaryDirectory(prefix="DawnDesk-skills-") as d:
+        p=Path(d)/"commands.txt";report=Path(d)/"warmup.html"
+        p.write_text(f'load "{save.as_posix()}"\nwrite character-sheet "{report.as_posix()}"\n'+commands+"\nexit\n",encoding="utf-8")
+        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout,encoding="utf-8",errors="replace")
+        raw=app.clean(r.stdout)
+    (app.ROOT/"skill-diagnostic.txt").write_text(raw,encoding="utf-8")
+    if r.returncode or "db not yet loaded" in raw.lower():raise RuntimeError("Skill query failed; existing checkpoints retained. See skill-diagnostic.txt.")
+    return raw
+
+def discover_skills(app,c):
+    raw=skill_batch_command(app,c,'q recordname~"records/skills/"\n'+"qn\n"*799,600)
+    paths={k.lower().replace("\\","/") for k in re.findall(r"(?i)records[\\/]skills[\\/][a-z0-9_./@%\\-]+\.dbr",raw)}
+    paths={k for k in paths if ".." not in k and re.fullmatch(r"records/skills/[a-z0-9_./@%-]+\.dbr",k)}
+    if not paths:raise RuntimeError("No skill paths recognised. See skill-diagnostic.txt.")
+    save_json_file(app.ROOT/"skill-paths.json",sorted(paths|set(skill_paths(app))))
+    return skill_status(app)
+
+def resolve_skill_batch(app,c):
+    index=skill_index(app);failed=read_json_file(app.ROOT/"skill-failures.json",{})
+    keys=[k for k in skill_paths(app) if k not in index and k not in failed and re.fullmatch(r"records/skills/[a-z0-9_./@%-]+\.dbr",k) and ".." not in k][:100]
+    if not keys:return skill_status(app)
+    raw=skill_batch_command(app,c,"\n".join("db "+k for k in keys),360)
+    records=parse_batch_records(raw,keys)
+    if not records:raise RuntimeError("No skill record headers parsed; checkpoint retained. See skill-diagnostic.txt.")
+    for k in keys:
+        if k not in records:
+            failed[k]="No unique record fields returned"
+            continue
+        fields=records[k]
+        title=fields.get("skillDisplayName") or fields.get("skillNameTag") or fields.get("skillName") or fields.get("description")
+        index[k]={"record":k,"name":title or k.rsplit("/",1)[-1],"named":bool(title),"kind":fields.get("Class",""),"fields":{a:b for a,b in fields.items() if re.match(r"^(skill|character|defensive|offensive|conversion|pet|spawn|summon|bitmap|description|Class)",a) and len(b)<2000}}
+    save_json_file(app.ROOT/"skill-index.json",index)
+    save_json_file(app.ROOT/"skill-failures.json",failed)
+    return skill_status(app)
+
 def live_update_handler(app):
     import threading, update_ui
     from urllib.parse import urlparse
@@ -463,13 +513,15 @@ def live_update_handler(app):
             if path== '/api/item-index':return self.send(read_item_index(app))
             if path== '/api/discovered-records':return self.send(discovered_records(app))
             if path== '/api/bulk-status':return self.send(bulk_status(app))
+            if path== '/api/skill-status':return self.send(skill_status(app))
+            if path== '/api/skill-index':return self.send(skill_index(app))
             if path.startswith('/api/artwork/'):
                 root=(app.ROOT/'artwork-cache').resolve();p=(root/unquote(path[len('/api/artwork/'):])).resolve()
                 if not p.is_relative_to(root) or p.suffix.lower()!='.png' or not p.is_file():return self.send_error(404)
                 content=p.read_bytes();self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(content)));self.end_headers();self.wfile.write(content);return
             return super().do_GET()
         def do_POST(self):
-            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry"):
+            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry","/api/skill-discover","/api/skill-resolve","/api/skill-retry"):
                 return super().do_POST()
             if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
@@ -490,6 +542,18 @@ def live_update_handler(app):
                 except Exception as exc:return self.send({"ok":False,"message":str(exc)})
             if self.headers.get("Content-Length") != "2" or self.rfile.read(2) != b"{}":
                 return self.send_error(400)
+            if urlparse(self.path).path in ("/api/skill-discover","/api/skill-resolve","/api/skill-retry"):
+                if not sheet_lock.acquire(timeout=120):return self.send({"ok":False,"message":"Database busy; pause item indexing and retry."})
+                try:
+                    if not config:raise RuntimeError("Sync your character first.")
+                    path=urlparse(self.path).path
+                    if path=="/api/skill-retry":
+                        save_json_file(app.ROOT/"skill-failures.json",{})
+                        return self.send({"ok":True,**skill_status(app)})
+                    result=discover_skills(app,dict(config)) if path=="/api/skill-discover" else resolve_skill_batch(app,dict(config))
+                    return self.send({"ok":True,**result})
+                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
+                finally:sheet_lock.release()
             if urlparse(self.path).path in ("/api/bulk-resolve","/api/bulk-retry"):
                 if not sheet_lock.acquire(timeout=120):return self.send({"ok":False,"message":"Database busy; resume later."})
                 try:
