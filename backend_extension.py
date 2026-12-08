@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.19"
+VERSION = "0.23"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -27,7 +27,7 @@ def requests(items):
     result=[]
     for item in items:
         p=item.get("fields",{}).get("basename","").lower()
-        if not any(x in p for x in ("/gearhead/","/geartorso/","/gearlegs/","/gearfeet/","/gearhands/","/gearshoulders/","/gearaccessories/","/gearweapons/","/gearrelic/")):continue
+        if not p.startswith("records/items/"):continue
         for key,label in LOC.items():
             m=re.fullmatch(re.escape(label)+r" (\d+)",item["location"])
             if m:
@@ -54,6 +54,35 @@ def parse_weapons(raw):
         result["items"].append({"set":int(m.group(1)),"hand":int(m.group(2)),"name":name,"tooltip":tip,"fields":fields,"bitmap":bitmap.group(1).strip() if bitmap else None})
     return result
 
+
+def update_item_index(app, items, detail):
+    """Persist observed base records, never character names, rolls or locations."""
+    import json
+    path=app.ROOT/"item-index.json"
+    try: index=json.loads(path.read_text(encoding="utf-8"))
+    except (OSError,ValueError): index={}
+    if not isinstance(index,dict):index={}
+    records={}
+    for m in re.finditer(r"(?m)^(records/[^\r\n]+\.dbr)[ \t]*\r?\n((?:[ \t]+[A-Za-z][A-Za-z0-9_]*:[^\r\n]*\r?\n?)+)",detail):
+        fields=dict(re.findall(r"(?m)^[ \t]+([A-Za-z][A-Za-z0-9_]*):[ \t]*([^\r\n]*)",m.group(2)))
+        records[m.group(1).lower()]=fields
+    for key,b in records.items():
+        if not key.startswith("records/items/") or "/lootaffixes/" in key:continue
+        title=b.get("itemNameTag") or b.get("description")
+        bitmap=b.get("bitmap") or b.get("relicBitmap") or b.get("shardBitmap")
+        if not title or not bitmap:continue
+        level=b.get("levelRequirement","")
+        index[key]={"record":key,"name":title,"bitmap":bitmap.replace("\\","/").lower(),"rarity":b.get("itemClassification","Unknown"),"level":int(float(level)) if re.fullmatch(r"\d+(?:\.\d+)?",level) else None,"kind":b.get("Class","")}
+    temp=path.with_suffix(".tmp")
+    temp.write_text(json.dumps(index,ensure_ascii=False),encoding="utf-8")
+    temp.replace(path)
+    return len(index)
+
+def read_item_index(app):
+    import json
+    try:return json.loads((app.ROOT/"item-index.json").read_text(encoding="utf-8"))
+    except (OSError,ValueError):return {}
+
 def install(app):
     original=app.run_export
     def run(c):
@@ -74,6 +103,8 @@ def install(app):
             (app.ROOT/"last-details.txt").write_text(detail,encoding="utf-8")
             if before!=sig():raise RuntimeError("Save changed during tooltip extraction; retry on next sync.")
             data['weaponSets']=parse_weapons(detail)
+            try:data["indexedItemCount"]=update_item_index(app,items,detail)
+            except Exception as exc:data["itemIndexError"]=str(exc)
             parsed=parse_details(detail)
             for item in items:
                 t=parsed.get((item["location"],item["index"]))
@@ -263,6 +294,7 @@ def live_update_handler(app):
             from urllib.parse import unquote
             path=urlparse(self.path).path
             if path== '/api/artwork-index':return self.send(artwork_index(app))
+            if path== '/api/item-index':return self.send(read_item_index(app))
             if path.startswith('/api/artwork/'):
                 root=(app.ROOT/'artwork-cache').resolve();p=(root/unquote(path[len('/api/artwork/'):])).resolve()
                 if not p.is_relative_to(root) or p.suffix.lower()!='.png' or not p.is_file():return self.send_error(404)
