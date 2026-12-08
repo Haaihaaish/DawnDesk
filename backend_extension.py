@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.15"
+VERSION = "0.16"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -35,6 +35,25 @@ def requests(items):
                 break
     return result
 
+
+def parse_weapons(raw):
+    flag=re.search(r"(?m)^\s*use-alt-weaponset\s*:\s*(true|false)\s*$",raw)
+    result={"activeSet":int(flag.group(1)=="true") if flag else None,"items":[]}
+    for m in re.finditer(r"(?m)^weapon-sets/([01])/items/([01])\s*\n([^\r\n]+)\n([\s\S]*?)(?=^Character:|\Z)",raw):
+        name=m.group(3).strip()
+        if "not a valid item" in name or "isn't a valid item" in name:continue
+        body=m.group(4)
+        marker=re.search(r"(?m)^"+re.escape(name)+r"\s*$",body)
+        if not marker:continue
+        tip=body[marker.end():].strip("\r\n")
+        if not re.search(r"Required Player Level|Item Level",tip):continue
+        fields=dict(re.findall(r"(?m)^\s*(basename|seed|prefix-name|suffix-name|relic-name|relic-seed|augment-name|augment-seed|transmute-name)\s*:\s*([^\r\n]+)",body[:marker.start()]))
+        base=fields.get("basename","").strip()
+        record=re.search(r"(?m)^"+re.escape(base)+r"\s*\n([\s\S]*?)(?=^records/|^"+re.escape(name)+r"$|\Z)",body)
+        bitmap=re.search(r"(?m)^\s*bitmap:\s*([^\r\n]+)",record.group(1)) if record else None
+        result["items"].append({"set":int(m.group(1)),"hand":int(m.group(2)),"name":name,"tooltip":tip,"fields":fields,"bitmap":bitmap.group(1).strip() if bitmap else None})
+    return result
+
 def install(app):
     original=app.run_export
     def run(c):
@@ -44,8 +63,7 @@ def install(app):
             return [(str(f),f.stat().st_mtime_ns,f.stat().st_size) for f in files if f.is_file()]
         before=sig()
         data,items,raw=original(c)
-        commands=requests(items)
-        if not commands:return data,items,raw
+        commands=['show']+[f'show weapon-sets/{a}/items/{b}' for a in range(2) for b in range(2)]+requests(items)
         try:
             if before!=sig():raise RuntimeError("Save changed during inventory extraction; retry on next sync.")
             with tempfile.TemporaryDirectory(prefix="DawnDesk-detail-") as d:
@@ -55,12 +73,17 @@ def install(app):
                 detail=app.clean(r.stdout)
             (app.ROOT/"last-details.txt").write_text(detail,encoding="utf-8")
             if before!=sig():raise RuntimeError("Save changed during tooltip extraction; retry on next sync.")
+            data['weaponSets']=parse_weapons(detail)
             parsed=parse_details(detail)
             for item in items:
                 t=parsed.get((item["location"],item["index"]))
                 # Require the item name to be present to avoid mismatched records.
                 if t and item["name"].casefold() in t.casefold():
                     item["tooltip"]=t
+                    marker=re.search(r"(?m)^"+re.escape(item["name"])+r"\s*$",t)
+                    if marker:
+                        tail=t[marker.end():].strip("\r\n")
+                        if re.search(r"Required Player Level|Item Level",tail):item["rolledTooltip"]=tail
             data["detailStatus"]={"requested":len(commands),"matched":sum(bool(i.get("tooltip")) for i in items),"note":"Unmatched items are not scored."}
         except Exception as exc:
             data["detailStatus"]={"requested":len(commands),"matched":0,"note":str(exc)}
