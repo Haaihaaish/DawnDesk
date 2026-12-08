@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.6"
+VERSION = "0.8"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -67,10 +67,39 @@ def install(app):
         return data,items,raw
     app.run_export=run
 
+
+def live_update_handler(app):
+    import threading, update_ui
+    from urllib.parse import urlparse
+    update_lock = threading.Lock()
+    class LiveHandler(app.Handler):
+        def do_POST(self):
+            if urlparse(self.path).path != "/api/update-ui":
+                return super().do_POST()
+            if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
+                or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
+                or self.headers.get("Content-Type") != "application/json"):
+                return self.send_error(403)
+            if self.headers.get("Content-Length") != "2" or self.rfile.read(2) != b"{}":
+                return self.send_error(400)
+            if not update_lock.acquire(blocking=False):
+                return self.send({"ok":False,"message":"An update is already running."})
+            try:
+                target=app.ROOT/"index.html"
+                before=target.read_bytes()
+                update_ui.update()
+                changed=before!=target.read_bytes()
+                return self.send({"ok":True,"changed":changed,"message":"Interface updated." if changed else "Interface is already up to date."})
+            except Exception:
+                return self.send({"ok":False,"message":"Update failed. Your existing interface has been retained. Check your connection and try again."})
+            finally:
+                update_lock.release()
+    return LiveHandler
+
 def main():
     import app
     install(app)
-    server=app.ThreadingHTTPServer(("127.0.0.1",8765),app.Handler)
+    server=app.ThreadingHTTPServer(("127.0.0.1",8765),live_update_handler(app))
     app.threading.Thread(target=app.worker,daemon=True).start()
     app.webbrowser.open("http://127.0.0.1:8765")
     print("DawnDesk backend "+VERSION+" running. Ctrl+C to stop.")
