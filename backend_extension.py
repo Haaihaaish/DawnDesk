@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.12"
+VERSION = "0.15"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -90,6 +90,34 @@ def character_sheet(app, c, data):
         if "<html" not in html.lower() and "<!doctype" not in html.lower():raise RuntimeError("Unexpected report format.")
         return {"html":html,"embeddedImages":len(re.findall(r'data:image/[^;]+;base64,',html,re.I)),"wardenPresent":"warden" in html.casefold()}
 
+
+def weapon_diagnostic(app,c):
+    """Read both saved weapon sets without changing any character fields."""
+    tool=Path(c["tool"]); save=Path(c["save"])
+    with tempfile.TemporaryDirectory(prefix="DawnDesk-weapons-") as d:
+        p=Path(d)/"commands.txt"
+        commands=["show","show weapon-sets","show weapon-sets/0/items/0","show weapon-sets/0/items/1","show weapon-sets/1/items/0","show weapon-sets/1/items/1"]
+        p.write_text(f'load "{save.as_posix()}"\n'+"\n".join(commands)+"\nexit\n",encoding="utf-8")
+        before=save.stat().st_mtime_ns
+        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240,encoding="utf-8",errors="replace")
+        raw=app.clean(r.stdout)
+        if before!=save.stat().st_mtime_ns:raise RuntimeError("Save changed. Retry after saving.")
+        (app.ROOT/"weapon-diagnostic.txt").write_text(raw,encoding="utf-8")
+        return {"log":raw,"wardenMentioned":"warden" in raw.casefold(),"grimoireMentioned":"og'napesh" in raw.casefold()}
+
+def texture_diagnostic(app):
+    """Locate game archives; do not run extractors or modify installation."""
+    log=app.ROOT/"sheet-diagnostic.txt"
+    if not log.is_file():raise RuntimeError("Generate a native character report first.")
+    m=re.search(r"(?im)^game directory:\s*\n\s*([^\r\n]+)",log.read_text(encoding="utf-8",errors="replace"))
+    if not m:raise RuntimeError("Game directory not found in sheet diagnostic.")
+    root=Path(m[1].strip())
+    archives=[]
+    for folder in [root,*sorted(root.glob("gdx*"))]:
+        for p in sorted((folder/"resources").glob("*.arc")):
+            if "item" in p.name.lower():archives.append({"path":str(p.relative_to(root)),"bytes":p.stat().st_size})
+    return {"gameFound":root.is_dir(),"archiveTool":(root/"ArchiveTool.exe").is_file(),"archives":archives}
+
 def live_update_handler(app):
     import threading, update_ui
     from urllib.parse import urlparse
@@ -103,7 +131,7 @@ def live_update_handler(app):
     app.run_export = remember_config
     class LiveHandler(app.Handler):
         def do_POST(self):
-            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet"):
+            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic"):
                 return super().do_POST()
             if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
@@ -111,6 +139,16 @@ def live_update_handler(app):
                 return self.send_error(403)
             if self.headers.get("Content-Length") != "2" or self.rfile.read(2) != b"{}":
                 return self.send_error(400)
+            if urlparse(self.path).path == "/api/texture-diagnostic":
+                try:return self.send({"ok":True,**texture_diagnostic(app)})
+                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
+            if urlparse(self.path).path == "/api/weapon-diagnostic":
+                if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Report already running."})
+                try:
+                    if not config:raise RuntimeError("Sync the character first.")
+                    return self.send({"ok":True,**weapon_diagnostic(app,dict(config))})
+                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
+                finally:sheet_lock.release()
             if urlparse(self.path).path == "/api/character-sheet":
                 if not sheet_lock.acquire(blocking=False):
                     return self.send({"ok":False,"message":"Report already running."})
