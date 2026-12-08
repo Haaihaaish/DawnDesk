@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.69"
+VERSION = "0.71"
 
 def configure_workspace(app):
     import os
@@ -543,6 +543,35 @@ def recover_skill_records(app,c,keys):
     records=parse_batch_records(raw,keys)
     return records
 
+
+def classify_skill_responses(raw,keys):
+    """Map responses by command order only if every prompt-delimited reply validates."""
+    blocks=re.split(r"(?m)^>[ \t]*\r?\n",raw)[1:]
+    replies=[]
+    for block in blocks:
+        body=re.split(r"(?m)^Character:\s+",block,maxsplit=1)[0].strip()
+        if not body:continue
+        if "Written " in body and "warmup.html" in body:continue
+        if body.startswith("Reading the database") and "warmup.html" in body:continue
+        replies.append(body)
+    if len(replies)!=len(keys):return {}
+    result={}
+    for key,body in zip(keys,replies):
+        fields=parse_batch_records(body,[key])
+        if key in fields:
+            result[key]="resolved"
+            continue
+        m=re.fullmatch(r"(?is)(.*?)\s*(\d+)\s+matches\s*",body)
+        if not m:return {}
+        paths=[x.strip().lower() for x in m.group(1).splitlines() if x.strip()]
+        n=int(m.group(2))
+        if n==0 and not paths:
+            result[key]="not found"
+        elif n>1 and len(paths)==n and key in paths and all(re.fullmatch(r"records/[a-z0-9_./@%-]+\.dbr",p) for p in paths):
+            result[key]="ambiguous"
+        else:return {}
+    return result
+
 def resolve_skill_batch(app,c):
     index=skill_index(app);failed=read_json_file(app.ROOT/"skill-failures.json",{})
     keys=sorted([k for k in skill_paths(app) if k not in index and k not in failed and re.fullmatch(r"records/skills/[a-z0-9_./@%-]+\.dbr",k) and ".." not in k],key=lambda k:(skill_priority(k),k))[:100]
@@ -552,10 +581,12 @@ def resolve_skill_batch(app,c):
     # gd-edit fuzzy matching can return unrelated expansion records for every
     # request in a batch. Advance only if every missing requested path occurs
     # in an explicitly ambiguous response. Never import fields from a match list.
-    ambiguous=ambiguous_skill_paths(raw,keys)
+    classified=classify_skill_responses(raw,keys)
+    ambiguous={k for k,v in classified.items() if v=="ambiguous"}
+    absent={k for k,v in classified.items() if v=="not found"}
     missing=set(keys)-set(records)
-    if missing-ambiguous:
-        if not records:raise RuntimeError("Unrecognised skill response; checkpoint retained. See skill-diagnostic.txt.")
+    if missing-ambiguous-absent:
+        raise RuntimeError("Unrecognised skill response; checkpoint retained. See skill-diagnostic.txt.")
     # Test exact query once per installation; enable only on actual parsed fields.
     modefile=app.ROOT/"skill-exact-query.json"
     mode=read_json_file(modefile,{})
@@ -571,6 +602,7 @@ def resolve_skill_batch(app,c):
     for k in keys:
         if k not in records:
             if k in ambiguous:failed[k]="Ambiguous gd-edit match; exact record statistics unavailable"
+            elif k in absent:failed[k]="gd-edit returned zero matches for this requested record"
             else:failed[k]="No unique record fields returned"
             continue
         fields=records[k]
