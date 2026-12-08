@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.54"
+VERSION = "0.58"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -475,16 +475,36 @@ def discover_skills(app,c):
     save_json_file(app.ROOT/"skill-paths.json",sorted(paths|set(skill_paths(app))))
     return skill_status(app)
 
+
+def ambiguous_skill_paths(raw,keys):
+    allowed=set(keys)
+    out=set()
+    # Consecutive paths followed by an explicit match count are not records.
+    for m in re.finditer(r"(?im)((?:^[ \t]*records/[a-z0-9_./@%-]+\.dbr[ \t]*\r?\n)+)[ \t]*\r?\n?[ \t]*(\d+)[ \t]+matches[ \t]*$",raw):
+        paths=[p.strip().lower() for p in m.group(1).splitlines()]
+        if int(m.group(2))>1 and len(paths)==int(m.group(2)):
+            # The requested path is first in the observed gd-edit format.
+            # Other paths may be unrelated fuzzy matches.
+            if paths[0] in allowed:out.add(paths[0])
+    return out
+
 def resolve_skill_batch(app,c):
     index=skill_index(app);failed=read_json_file(app.ROOT/"skill-failures.json",{})
     keys=[k for k in skill_paths(app) if k not in index and k not in failed and re.fullmatch(r"records/skills/[a-z0-9_./@%-]+\.dbr",k) and ".." not in k][:100]
     if not keys:return skill_status(app)
     raw=skill_batch_command(app,c,"\n".join("db "+k for k in keys),360)
     records=parse_batch_records(raw,keys)
-    if not records:raise RuntimeError("No skill record headers parsed; checkpoint retained. See skill-diagnostic.txt.")
+    # gd-edit fuzzy matching can return unrelated expansion records for every
+    # request in a batch. Advance only if every missing requested path occurs
+    # in an explicitly ambiguous response. Never import fields from a match list.
+    ambiguous=ambiguous_skill_paths(raw,keys)
+    missing=set(keys)-set(records)
+    if missing-ambiguous:
+        if not records:raise RuntimeError("Unrecognised skill response; checkpoint retained. See skill-diagnostic.txt.")
     for k in keys:
         if k not in records:
-            failed[k]="No unique record fields returned"
+            if k in ambiguous:failed[k]="Ambiguous gd-edit match; exact record statistics unavailable"
+            else:failed[k]="No unique record fields returned"
             continue
         fields=records[k]
         title=fields.get("skillDisplayName") or fields.get("skillNameTag") or fields.get("skillName") or fields.get("description")
