@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.32"
+VERSION = "0.33"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -84,7 +84,11 @@ def read_item_index(app):
     for name in ("bulk-item-index.json","item-index.json","direct-item-index.json"):
         try:
             data=json.loads((app.ROOT/name).read_text(encoding="utf-8"))
-            if isinstance(data,dict):index.update(data)
+            if isinstance(data,dict):
+                for key,value in data.items():
+                    if not isinstance(value,dict):continue
+                    prior=index.get(key,{})
+                    index[key]={**prior,**value,"stats":{**(prior.get("stats") or {}),**(value.get("stats") or {})}}
         except (OSError,ValueError):pass
     return index
 
@@ -344,8 +348,8 @@ def discover_items(app,c):
     with tempfile.TemporaryDirectory(prefix="DawnDesk-discovery-") as d:
         p=Path(d)/"commands.txt"
         report=Path(d)/"warmup.html"
-        p.write_text(f'load "{save.as_posix()}"\nwrite character-sheet "{report.as_posix()}"\nq recordname~"records/items/"\n'+"qn\n"*99+"exit\n",encoding="utf-8")
-        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=360,encoding="utf-8",errors="replace")
+        p.write_text(f'load "{save.as_posix()}"\nwrite character-sheet "{report.as_posix()}"\nq recordname~"records/items/"\n'+"qn\n"*799+"exit\n",encoding="utf-8")
+        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=600,encoding="utf-8",errors="replace")
         raw=app.clean(r.stdout)
     (app.ROOT/"discovery-diagnostic.txt").write_text(raw,encoding="utf-8")
     if "db not yet loaded" in raw.lower():raise RuntimeError("Database still loading after warmup; see discovery-diagnostic.txt. Existing index retained.")
@@ -358,7 +362,7 @@ def discover_items(app,c):
     except (OSError,ValueError):old=[]
     paths=sorted(set(paths+old))
     temp=path.with_suffix(".tmp");temp.write_text(json.dumps(paths),encoding="utf-8");temp.replace(path)
-    return {"paths":paths,"count":len(paths),"note":"Bounded first 100 query pages; paths are not yet validated item metadata."}
+    return {"paths":paths,"count":len(paths),"note":"Up to 800 query pages; paths are not yet validated item metadata. Existing checkpoints retained."}
 
 def discovered_records(app):
     import json
@@ -418,6 +422,7 @@ def bulk_resolve(app,c):
         raw=app.clean(r.stdout)
     (app.ROOT/"bulk-diagnostic.txt").write_text(raw,encoding="utf-8")
     records=parse_batch_records(raw,keys)
+    if "db not yet loaded" in raw.lower():raise RuntimeError("Database was not ready; batch not committed. Resume to retry.")
     if not records:raise RuntimeError("No requested record headers parsed. Existing cache retained; see bulk-diagnostic.txt.")
     for k in keys:
         if k not in records:
