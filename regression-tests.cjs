@@ -14,3 +14,24 @@ assert.equal(picks.length,2);assert.equal(new Set(picks.map(p=>p.n)).size,2);ass
 const aux=new Function(extract('auxReferences','auxLabel')+'return auxReferences')();
 assert.equal(aux({fields:{a:'records/items/foo.dbr',b:'records/skills/copy (5) of _blank.dbr'}}).length,2);
 console.log('Passed: syntax, portable profile validation, attribute protection, unique loadout selection, record reference parsing.');
+
+
+const conflict=[{j:0,options:[{n:0,diff:10},{n:1,diff:9}]},{j:1,options:[{n:0,diff:9}]}];
+assert.equal(pick(conflict).reduce((a,b)=>a+b.diff,0),18);
+let seed=123;
+const rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
+function brute(g,i=0,used=new Set()){
+ if(i===g.length)return 0;
+ let best=brute(g,i+1,used);
+ for(const o of g[i].options)if(!used.has(o.n)&&o.diff>0){
+ used.add(o.n);best=Math.max(best,o.diff+brute(g,i+1,used));used.delete(o.n);
+ }
+ return best;
+}
+for(let k=0;k<250;k++){
+ const g=Array.from({length:1+Math.floor(rand()*5)},(_,j)=>({j,options:Array.from({length:7},(_,n)=>({n,diff:Math.floor(rand()*20)-4})).filter(()=>rand()>.45)}));
+ const p=pick(g);assert.equal(p.reduce((a,b)=>a+b.diff,0),brute(g));assert.equal(new Set(p.map(x=>x.n)).size,p.length);
+}
+const reduction={map:new Map([['r',{scope:'player',label:'Attribute requirements',value:-15}]])};
+assert.equal(risk(reduction,{map:new Map([['r',{scope:'player',label:'Attribute requirements',value:-5}]])}).length,1);
+console.log('Passed: 250 exhaustive matching comparisons and signed requirement reduction protection.');
