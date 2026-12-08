@@ -2,7 +2,48 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.59"
+VERSION = "0.69"
+
+def configure_workspace(app):
+    import os
+    root=(app.ROOT/"work-temp").resolve()
+    root.mkdir(parents=True,exist_ok=True)
+    # Process-local only: do not alter Windows account or system settings.
+    for key in ("TEMP","TMP","TMPDIR"):os.environ[key]=str(root)
+    tempfile.tempdir=str(root)
+    return root
+
+def check_storage(path,minimum=2*1024**3):
+    import shutil
+    free=shutil.disk_usage(path).free
+    if free<minimum:
+        raise RuntimeError("DawnDesk workspace needs at least %.1f GiB free; %.2f GiB available. Existing indexes retained."%(minimum/1024**3,free/1024**3))
+
+def storage_status(app):
+    import os,shutil
+    root=app.ROOT
+    def size(folder):
+        total=0
+        for base,dirs,files in os.walk(folder,followlinks=False):
+            for name in files:
+                try:total+=(Path(base)/name).stat().st_size
+                except OSError:pass
+        return total
+    system=Path(os.environ.get("SystemDrive","C:")+"/") if os.name=="nt" else root
+    disk=shutil.disk_usage(root)
+    try:system_free=shutil.disk_usage(system).free
+    except OSError:system_free=None
+    return {"workspaceFree":disk.free,"workspaceTotal":disk.total,"systemFree":system_free,"artworkBytes":size(root/"artwork-cache"),"temporaryBytes":size(root/"work-temp"),"backendVersion":VERSION}
+
+def checked_run(*args,**kwargs):
+    import os
+    root=Path(tempfile.gettempdir())
+    check_storage(root)
+    if os.name=="nt":
+        system=Path(os.environ.get("SystemDrive","C:")+"/")
+        check_storage(system,1024**3)
+    return subprocess.run(*args,**kwargs)
+
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -107,7 +148,7 @@ def install(app):
             with tempfile.TemporaryDirectory(prefix="DawnDesk-detail-") as d:
                 p=Path(d)/"commands.txt"
                 p.write_text(f'load "{save.as_posix()}"\n'+"\n".join(commands)+"\nexit\n",encoding="utf-8")
-                r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240,encoding="utf-8",errors="replace")
+                r=checked_run([app.java_path(),"-Xms128m","-Djava.io.tmpdir="+tempfile.gettempdir(),"-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240,encoding="utf-8",errors="replace")
                 detail=app.clean(r.stdout)
             (app.ROOT/"last-details.txt").write_text(detail,encoding="utf-8")
             if before!=sig():raise RuntimeError("Save changed during tooltip extraction; retry on next sync.")
@@ -143,7 +184,7 @@ def character_sheet(app, c, data):
         batch=root/"commands.txt"
         batch.write_text(f'load "{save.as_posix()}"\ndiag\nwrite character-sheet "{report.as_posix()}"\nexit\n',encoding="utf-8")
         before=save.stat().st_mtime_ns
-        result=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(batch)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240,encoding="utf-8",errors="replace")
+        result=checked_run([app.java_path(),"-Xms128m","-Djava.io.tmpdir="+tempfile.gettempdir(),"-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(batch)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240,encoding="utf-8",errors="replace")
         log=app.clean(result.stdout)
         (app.ROOT/"sheet-diagnostic.txt").write_text(log,encoding="utf-8")
         if save.stat().st_mtime_ns!=before:raise RuntimeError("Save changed during report generation. Save and retry.")
@@ -162,7 +203,7 @@ def weapon_diagnostic(app,c):
         commands=["show","show weapon-sets","show weapon-sets/0/items/0","show weapon-sets/0/items/1","show weapon-sets/1/items/0","show weapon-sets/1/items/1"]
         p.write_text(f'load "{save.as_posix()}"\n'+"\n".join(commands)+"\nexit\n",encoding="utf-8")
         before=save.stat().st_mtime_ns
-        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240,encoding="utf-8",errors="replace")
+        r=checked_run([app.java_path(),"-Xms128m","-Djava.io.tmpdir="+tempfile.gettempdir(),"-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240,encoding="utf-8",errors="replace")
         raw=app.clean(r.stdout)
         if before!=save.stat().st_mtime_ns:raise RuntimeError("Save changed. Retry after saving.")
         (app.ROOT/"weapon-diagnostic.txt").write_text(raw,encoding="utf-8")
@@ -202,7 +243,7 @@ def decode_texture(raw, texconv=None):
     if texconv:
         with tempfile.TemporaryDirectory(prefix="DawnDesk-dds-") as d:
             p=Path(d)/"item.dds";p.write_bytes(dds)
-            r=subprocess.run([str(texconv),"-ft","png","-y","-o",d,str(p)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
+            r=checked_run([str(texconv),"-ft","png","-y","-o",d,str(p)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
             if r.returncode==0 and p.with_suffix(".png").is_file():
                 with Image.open(p.with_suffix(".png")) as src:im=src.convert("RGBA")
                 if usable_art(im):return im
@@ -230,7 +271,7 @@ def extract_artwork(app):
     root=Path(m[1].strip()); exe=root/"ArchiveTool.exe"
     if not exe.is_file():raise RuntimeError("ArchiveTool not found.")
     cache=app.ROOT/"artwork-cache";cache.mkdir(exist_ok=True)
-    if shutil.disk_usage(cache).free<5*1024**3:raise RuntimeError("At least 5 GB free disk space required.")
+    check_storage(cache,5*1024**3)
     texconv=shutil.which('texconv')
     local_converter=app.ROOT/'texconv.exe'
     if local_converter.is_file():texconv=str(local_converter)
@@ -238,6 +279,7 @@ def extract_artwork(app):
     for folder in [root,*sorted(root.glob("gdx*"))]:
         arc=folder/"resources"/"Items.arc"
         if not arc.is_file():continue
+        check_storage(cache,max(5*1024**3,arc.stat().st_size*3))
         label="base" if folder==root else folder.name
         dest=cache/label;dest.mkdir(exist_ok=True)
         stamp=[arc.stat().st_size,arc.stat().st_mtime_ns]
@@ -255,7 +297,7 @@ def extract_artwork(app):
         except Exception:pass
         with tempfile.TemporaryDirectory(prefix="extract-",dir=cache) as d:
             out=Path(d)
-            r=subprocess.run([str(exe),str(arc),"-extract",str(out)],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=900)
+            r=checked_run([str(exe),str(arc),"-extract",str(out)],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=900)
             if r.returncode:raise RuntimeError("ArchiveTool failed for "+label+": "+r.stdout[-1000:].decode(errors="replace"))
             for p in out.rglob("*"):
                 if not p.is_file() or p.suffix.lower()!=".tex":continue
@@ -280,7 +322,7 @@ def artwork_index(app):
     cache=app.ROOT/"artwork-cache"; index={}
     for p in cache.glob("*" + "/**/*.png"):
         parts=p.relative_to(cache).parts
-        if len(parts)<2:continue
+        if len(parts)<2 or not re.fullmatch(r"base|gdx\d+",parts[0]):continue
         key="/".join(parts[1:]).lower()
         if not key.startswith("items/"):key="items/"+key
         index[key[:-4]+".tex"]="/api/artwork/"+"/".join(parts)
@@ -294,7 +336,7 @@ def query_record_fields(app,c,key):
     with tempfile.TemporaryDirectory(prefix="DawnDesk-db-") as d:
         p=Path(d)/"commands.txt"
         p.write_text(f'load "{save.as_posix()}"\ndb {key}\nexit\n',encoding="utf-8")
-        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=120,encoding="utf-8",errors="replace")
+        r=checked_run([app.java_path(),"-Xms128m","-Djava.io.tmpdir="+tempfile.gettempdir(),"-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=120,encoding="utf-8",errors="replace")
         raw=app.clean(r.stdout)
     # Accept only fields beneath the requested record header.
     m=re.search(r"(?im)^\s*"+re.escape(key)+r"[ \t]*\r?\n((?:[ \t]*[A-Za-z][A-Za-z0-9_]*:[^\r\n]*\r?\n?)+)",raw)
@@ -349,7 +391,7 @@ def discover_items(app,c):
         p=Path(d)/"commands.txt"
         report=Path(d)/"warmup.html"
         p.write_text(f'load "{save.as_posix()}"\nwrite character-sheet "{report.as_posix()}"\nq recordname~"records/items/"\n'+"qn\n"*799+"exit\n",encoding="utf-8")
-        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=600,encoding="utf-8",errors="replace")
+        r=checked_run([app.java_path(),"-Xms128m","-Djava.io.tmpdir="+tempfile.gettempdir(),"-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=600,encoding="utf-8",errors="replace")
         raw=app.clean(r.stdout)
     (app.ROOT/"discovery-diagnostic.txt").write_text(raw,encoding="utf-8")
     if "db not yet loaded" in raw.lower():raise RuntimeError("Database still loading after warmup; see discovery-diagnostic.txt. Existing index retained.")
@@ -422,7 +464,7 @@ def bulk_resolve(app,c):
     with tempfile.TemporaryDirectory(prefix="DawnDesk-bulk-") as d:
         p=Path(d)/"commands.txt";report=Path(d)/"warmup.html"
         p.write_text(f'load "{save.as_posix()}"\nwrite character-sheet "{report.as_posix()}"\n'+"\n".join("db "+k for k in keys)+"\nexit\n",encoding="utf-8")
-        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=360,encoding="utf-8",errors="replace")
+        r=checked_run([app.java_path(),"-Xms128m","-Djava.io.tmpdir="+tempfile.gettempdir(),"-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=360,encoding="utf-8",errors="replace")
         raw=app.clean(r.stdout)
     (app.ROOT/"bulk-diagnostic.txt").write_text(raw,encoding="utf-8")
     records=parse_batch_records(raw,keys)
@@ -461,7 +503,7 @@ def skill_batch_command(app,c,commands,timeout):
     with tempfile.TemporaryDirectory(prefix="DawnDesk-skills-") as d:
         p=Path(d)/"commands.txt";report=Path(d)/"warmup.html"
         p.write_text(f'load "{save.as_posix()}"\nwrite character-sheet "{report.as_posix()}"\n'+commands+"\nexit\n",encoding="utf-8")
-        r=subprocess.run([app.java_path(),"-Xms128m","-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout,encoding="utf-8",errors="replace")
+        r=checked_run([app.java_path(),"-Xms128m","-Djava.io.tmpdir="+tempfile.gettempdir(),"-Djna.nosys=true","-jar",str(tool/"gd-edit-standalone.jar"),"-b",str(p)],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout,encoding="utf-8",errors="replace")
         raw=app.clean(r.stdout)
     (app.ROOT/"skill-diagnostic.txt").write_text(raw,encoding="utf-8")
     if r.returncode or "db not yet loaded" in raw.lower():raise RuntimeError("Skill query failed; existing checkpoints retained. See skill-diagnostic.txt.")
@@ -554,6 +596,7 @@ def extract_skill_artwork(app):
     for folder in [root,*sorted(root.glob("gdx*"))]:
         for arc in sorted((folder/"resources").glob("*.arc")):
             if arc.stem.lower() not in ("skills","skill","ui","devotion","devotions"):continue
+            check_storage(cache,max(5*1024**3,arc.stat().st_size*3))
             label=("base" if folder==root else folder.name)+"-"+arc.stem.lower()
             dest=cache/label;dest.mkdir(exist_ok=True)
             manifest=dest/"manifest.json"
@@ -564,7 +607,7 @@ def extract_skill_artwork(app):
             converted=failed=0;examples=[]
             with tempfile.TemporaryDirectory(prefix="skill-art-",dir=cache) as d:
                 out=Path(d)
-                r=subprocess.run([str(exe),str(arc),"-extract",str(out)],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=900)
+                r=checked_run([str(exe),str(arc),"-extract",str(out)],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=900)
                 if r.returncode:raise RuntimeError("ArchiveTool failed for "+label)
                 for p in out.rglob("*"):
                     if not p.is_file() or p.suffix.lower()!=".tex":continue
@@ -650,6 +693,7 @@ def live_update_handler(app):
             if path== '/api/skill-status':return self.send(skill_status(app))
             if path== '/api/skill-index':return self.send(skill_index(app))
             if path== '/api/database-health':return self.send(database_health(app))
+            if path== '/api/storage-status':return self.send(storage_status(app))
             if path== '/api/skill-art-index':return self.send(skill_art_index(app))
             if path.startswith('/api/artwork/'):
                 root=(app.ROOT/'artwork-cache').resolve();p=(root/unquote(path[len('/api/artwork/'):])).resolve()
@@ -790,6 +834,7 @@ def mobile_handler():
 
 def main():
     import app
+    configure_workspace(app)
     install(app)
     server=app.ThreadingHTTPServer(("127.0.0.1",8765),live_update_handler(app))
     app.threading.Thread(target=app.worker,daemon=True).start()
