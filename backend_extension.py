@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.23"
+VERSION = "0.24"
 PATH = re.compile(r"^\s*(inventory-sacks|transfer-stashes|stash-sacks)/(\d+)/inventory-items/(\d+)\s*$")
 LOC = {"inventory-sacks":"Inventory bag","transfer-stashes":"Shared stash tab","stash-sacks":"Personal stash tab"}
 def parse_details(raw):
@@ -72,7 +72,7 @@ def update_item_index(app, items, detail):
         bitmap=b.get("bitmap") or b.get("relicBitmap") or b.get("shardBitmap")
         if not title or not bitmap:continue
         level=b.get("levelRequirement","")
-        index[key]={"record":key,"name":title,"bitmap":bitmap.replace("\\","/").lower(),"rarity":b.get("itemClassification","Unknown"),"level":int(float(level)) if re.fullmatch(r"\d+(?:\.\d+)?",level) else None,"kind":b.get("Class","")}
+        index[key]={"stats":{k:v for k,v in b.items() if re.match(r"^(character|defensive|offensive|skill|augmentSkill|augmentMastery|modifiedSkill|modifierSkill|petBonus|itemSkill|conversion|levelRequirement|itemLevel|strengthRequirement|dexterityRequirement|intelligenceRequirement|itemText)",k) and len(v)<2000},"record":key,"name":title,"bitmap":bitmap.replace("\\","/").lower(),"rarity":b.get("itemClassification","Unknown"),"level":int(float(level)) if re.fullmatch(r"\d+(?:\.\d+)?",level) else None,"kind":b.get("Class","")}
     temp=path.with_suffix(".tmp")
     temp.write_text(json.dumps(index,ensure_ascii=False),encoding="utf-8")
     temp.replace(path)
