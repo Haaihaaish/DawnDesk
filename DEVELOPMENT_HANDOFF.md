@@ -119,3 +119,7 @@ New bounded pet record traversal follows candidate summon, creature, skill and a
 ## v0.90 automatic pet extraction
 
 Windows screenshot confirmed v0.79 routing and checkpoint: 501 seed records, 36 resolved, 490 pending, zero unresolved. Frontend now supports sequential automatic extraction, pause after active request, resume from checkpoint, progress during rerenders, stop on errors or no progress, suppress automatic native report during extraction. Backend unchanged. 802 JS adapter assertions passed. Windows automatic loop not yet verified. User must keep browser tab and backend open. No claim of full combat data coverage.
+
+## v0.91 full-kit evidence coverage
+
+Automatic paired-report roster includes detected summons, supported player attacks, invested skill entries and reported devotion constellations. Ambiguous summons retained in readiness view rather than silently dropped. Additional effects are not counted as independent attacks. No whole-kit DPS claim. Manual calculator remains available. 811 JS adapter assertions passed; Windows rendering pending. Backend v0.79 unchanged. Actual pet-combat-index.json still needed to verify attack records and timing.
