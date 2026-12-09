@@ -146,3 +146,37 @@ assert.deepEqual(changes(direct(['  12 Physical Damage']),direct(['  9 Physical 
 for(const lines of [['Ability:','  9 Physical Damage'],['  9 Physical Damage','  4 Physical Damage'],['  9-12 Physical Damage'],[]]){
  assert.deepEqual(changes(direct(['  12 Physical Damage']),direct(lines)),[]);
 }
+
+
+const hardening=new Function(js.slice(0,start+1)+'return {armySnapshot,grantedDetails,abilityEvidence,weaponMatch,setup(d){S={data:d,inventory:[]}}}')();
+const buffOnly=cabalist(12,false);
+buffOnly.equipment[0].rolledTooltip='Rare Ring\nGranted Skills\n  Battle Cry\n    Scales with your pet bonuses\n    +20% Fire Damage';
+const buffSnapshot=hardening.armySnapshot(buffOnly);
+assert.ok(!buffSnapshot.rows.has('grant|battle cry'));
+assert.ok(buffSnapshot.notes.some(n=>n.includes('Unclassified granted ability')));
+const granted=hardening.grantedDetails('Rare Ring\nGranted Skills\n  Summon Ember\n    1 Summon Limit\n    +50 Health\n    +12 Defensive Ability\n    20 Armor')[0];
+assert.ok(granted.lines.some(l=>l.includes('+50 Health')));
+assert.ok(granted.lines.some(l=>l.includes('+12 Defensive Ability')));
+assert.ok(granted.lines.some(l=>l.includes('20 Armor')));
+assert.ok(granted.lines.every(l=>l.startsWith('    ')));
+const conditionalCapacity='Rare Ring\nTriggered Effects\n  Raise Skeletons\n    +1 Summon Limit';
+assert.ok(!hardening.abilityEvidence(conditionalCapacity,'Raise Skeletons','Aether','Pet & summon').some(m=>m.kind==='Summon capacity'));
+const directCapacity='Rare Ring\nRaise Skeletons\n  +1 Summon Limit';
+assert.ok(hardening.abilityEvidence(directCapacity,'Raise Skeletons','Aether','Pet & summon').some(m=>m.kind==='Summon capacity'&&m.value===1));
+const nestedGrant='Rare Ring\nGranted Skills\n  Battle Cry\n    Summon Ember\n      1 Summon Limit';
+assert.ok(!hardening.abilityEvidence(nestedGrant,'Raise Skeletons','Aether','Pet & summon').some(m=>m.kind==='Granted summon'));
+const ambiguous=cabalist(12,false);
+ambiguous.equipment=[{name:'Fixture weapon',slot:'Weapon',rolledTooltip:'Rare Sword\nBonus to All Pets\n  +10% Fire Damage'}];
+const activeWeapon={name:'Fixture weapon',set:0,hand:0,tooltip:'Rare Sword\nBonus to All Pets\n  +20% Fire Damage'};
+ambiguous.weaponSets={activeSet:0,items:[activeWeapon,{...activeWeapon}]};
+hardening.setup(ambiguous);
+assert.equal(hardening.weaponMatch(ambiguous.equipment[0]),null);
+const ambiguousSnapshot=hardening.armySnapshot(ambiguous);
+assert.ok(ambiguousSnapshot.notes.some(n=>n.includes('ambiguous active weapon')));
+assert.equal(ambiguousSnapshot.offense.length,0);
+ambiguous.weaponSets.items=[activeWeapon];
+assert.equal(hardening.weaponMatch(ambiguous.equipment[0]),activeWeapon);
+assert.match(hardening.armySnapshot(ambiguous).offense[0],/20% Fire Damage/);
+const malformed=cabalist(12,false);malformed.resistances={Fire:60};
+assert.ok(hardening.armySnapshot(malformed).notes.some(n=>n.includes('unsupported format')));
+console.log('Passed: grant classification, conditional summon scope, protection fields, active weapon ambiguity and malformed defenses.');
