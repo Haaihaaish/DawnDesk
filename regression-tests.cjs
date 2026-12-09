@@ -428,4 +428,18 @@ console.log('Passed: safe scenario draft restoration, coverage changes, reconfir
 assert.match(js,/\/api\/pet-combat-status/);
 assert.match(js,/\/api\/pet-combat-resolve/);
 assert.match(js,/petCombatPanel\(\)/);
-assert.match(js,/Requires backend v0\.78/);
+assert.match(js,/Verify backend v0\.79/);
+
+{
+const progress=new Function(extract('petCombatProgress','petCombatMarkup')+'return petCombatProgress')();
+const base={schema:1,seeds:501,resolved:36,remaining:490,failed:0};
+assert.equal(progress(base,{...base,resolved:76,remaining:510}),'continue');
+assert.equal(progress(base,{...base,failed:1,remaining:489}),'continue');
+assert.equal(progress(base,{...base}),'stalled');
+assert.equal(progress(base,{...base,remaining:0}),'complete');
+assert.equal(progress(base,{...base,resolved:-1}),'invalid');
+assert.equal(progress(null,{...base,schema:2}),'invalid');
+assert.match(js,/Start \/ resume automatic extraction/);
+assert.match(js,/!petCombatBusy&&attemptedStamp/);
+assert.match(js,/Requires backend v0\.78|Verify backend v0\.79/);
+}
