@@ -251,3 +251,7 @@ Connect hypothetical priority rotation event starts to the existing army damage 
 ## v1.0.0-rc.1 multi-actor hypothetical integration candidate
 
 Multiple independent actor groups with per-actor shared-lock priority rotations, bounded total event budget, synchronized identical copies, target mitigation and pooled simultaneous overkill attribution. Per-actor and per-attack contributions. Diagnostic manual player/summon scenario only; automatic effective stats, actual game AI and boss scaling still unverified. 1244 JS adapter assertions passed; inline syntax checked. Release candidate, not stable. Browser, Windows and updater validation pending. Backend v0.86 unchanged.
+
+## v1.0.0-rc.2 auto-filled raw pet subset scenario
+
+Connect resolved single-variant pet attack candidates with unique positive raw cooldowns and reported population limits to hypothetical multi-actor engine. Reject incomplete groups, duplicates, mixed variants, missing ranges or cooldowns. Explicit assumed lock, uniform resistance, zero armour/reduction, target HP and time window; record-order priority, synchronized copies, first hit at action start. No effective gear, player, granted pets, buffs, procs or actual boss prediction. 1263 JS adapter assertions passed; integrated syntax checked. Updater and launcher files unavailable at expected repo paths; version compatibility, browser and Windows checks pending. Backend v0.86 unchanged.
