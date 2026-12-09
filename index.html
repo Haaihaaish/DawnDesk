@@ -824,17 +824,55 @@ function attributeSwapRisk(current,next){
  }
  return losses;
 }
+function cabalistPointAction(d){
+ const budget=pointBudget(d);
+ if(budget===null)return 'Skill-point budget unknown. Sync the character before planning.';
+ if(budget===0)return 'No unspent skill points reported.';
+ const plan=cleanPointPlan(d),used=Object.values(plan).reduce((a,b)=>a+b,0);
+ if(used>=budget)return 'All '+budget+' reported skill points already have a plan. Review the queued allocations.';
+ const rows=pointRows(d),next=rows.find(r=>r.known&&r.room>(plan[r.name]||0));
+ if(!next){
+ const blocked=rows.find(r=>r.issue);
+ return blocked?'No eligible invested skill has room. '+blocked.name+': '+blocked.issue+'.':'All eligible invested skills are at their normal cap or fully planned.';
+ }
+ const rank=next.level+(plan[next.name]||0);
+ return 'Plan +1 '+next.name+' ('+rank+' → '+(rank+1)+' of '+next.cap+'). '+next.reason+'.';
+}
+function cabalistGearAction(group){
+ const {current,pick}=group,benefits=[],losses=[];
+ for(const [key,r] of pick.next.map){
+ if(!buildRelevant(r,buildFocus,buildDamage,buildSkill)||r.value<=0)continue;
+ const old=current.map.get(key),label=(r.scope==='pet'?'Pet ':'')+r.label;
+ if(old&&r.value>old.value)benefits.push(label+' '+old.value+old.unit+' → '+r.value+r.unit);
+ else if(!old)benefits.push(label+' '+r.value+r.unit+' on candidate');
+ }
+ for(const [key,r] of current.map){
+ if(!/resistance|health|defensive ability/i.test(r.label)||r.value<=0)continue;
+ const alt=pick.next.map.get(key);
+ if(!alt||alt.value<r.value)losses.push((r.scope==='pet'?'pet ':'player ')+r.label+' '+r.value+r.unit+' → '+(alt?alt.value+alt.unit:'unmatched'));
+ }
+ for(const m of current.mechanics){
+ if(m.kind==='Granted summon'&&!pick.next.mechanics.some(x=>x.kind===m.kind&&x.key===m.key))losses.push('unmatched summon grant: '+m.name);
+ }
+ for(const m of pick.next.mechanics)if(m.points>0&&!current.mechanics.some(x=>mechanicPreserved(m,x)))benefits.push(m.name+' · '+m.line);
+ return (benefits.slice(0,2).join(' · ')||'Higher weighted relevance on readable gear')+'. '+(losses.length?'Review tradeoffs: '+losses.slice(0,2).join(' · ')+'.':'Check pet composition and survivability in Compare before equipping.');
+}
 function buildRoadmap(d,rows){
  const gaps=(d.resistances||[]).filter(r=>r.name!=='Physical'&&r.shown!=null&&r.cap!=null&&Number.isFinite(Number(r.shown))&&Number.isFinite(Number(r.cap))&&Number(r.shown)<Number(r.cap)).sort((a,b)=>(b.cap-b.shown)-(a.cap-a.shown));
  const plan=loadoutPlan(d,rows),swaps=plan.filter(g=>g.pick);
  const skill=pointBudget(d),dev=devotionBudget(d),sp=Object.values(cleanPointPlan(d)).reduce((a,b)=>a+b,0),dp=Object.values(cleanDevotionPlan(d)).reduce((a,b)=>a+b,0);
  const farms=buildFocus==='Pet & summon'?farmRows(d):[],ready=farms.filter(r=>r.status==='Review route'),unknown=farms.filter(r=>r.status==='Access unconfirmed');
+ const classes=(d.character.masteries||[]).map(m=>String(m.name).toLowerCase()).sort();
+ const cabalist=classes.join('/')==='necromancer/occultist'&&buildFocus==='Pet & summon';
+ const summons=cabalist?[...new Set(armyRoster(d).map(r=>r.name))]:[];
+ const lead=ready[0],difficulty=farmAccess().difficulty||'Normal';
+ const route=lead?'Needs review · '+difficulty+' · '+lead.x.name+' (equip level '+lead.base.level+'). '+lead.x.enemy+' · '+lead.x.area+'. Area access marked; exact drop tier unverified.':'Needs review · '+difficulty+'. No accessible route with a unique eligible tier. Review area access and indexed item tiers.';
  const incomplete=plan.filter(g=>!g.current.readable).length;
- return card('<h2>Unified build roadmap</h2><p>Level '+esc(d.character.level)+' · '+esc(buildFocus)+' · '+esc(buildDamage)+' · '+esc(buildSkill)+'</p>'+
+ return card('<h2>'+(cabalist?'Cabalist next actions':'Unified build roadmap')+'</h2><p>Level '+esc(d.character.level)+' · '+esc(buildFocus)+' · '+esc(buildDamage)+' · '+esc(buildSkill)+'</p>'+(cabalist?'<p>Reported summons: '+esc(summons.join(', ')||'No named sources resolved')+'</p>':'')+
  '<div class="farm-card"><strong>1. Resolve defensive weaknesses</strong><p>'+esc(gaps.length?gaps.slice(0,4).map(r=>r.name+' '+r.shown+'/'+r.cap+'%').join(' · '):'No known non-physical resistance deficits.')+'</p><button onclick="switchTab(\'Equipment\')">Review equipped gear</button></div>'+
- '<div class="farm-card"><strong>2. Review owned upgrades</strong><p>'+esc(swaps.length+' conservative candidates · '+incomplete+' slots with incomplete evidence')+'</p>'+swaps.slice(0,4).map(g=>'<div class="planner-option">'+artwork(g.pick.i)+'<div><strong>'+esc(g.pick.i.name)+'</strong><small>'+esc(g.e.slot+' · compare with '+g.e.name)+'</small></div><button onclick="compare('+g.pick.n+');compareTarget='+d.equipment.filter((v,k)=>v.slot===g.e.slot&&k<g.j).length+';render()">Compare</button></div>').join('')+'</div>'+
- '<div class="farm-card"><strong>3. Allocate available points</strong><p>Skills: '+esc(sp)+' planned / '+esc(skill??'Unknown')+' available · Devotions: '+esc(dp)+' planned / '+esc(dev??'Unknown')+' available</p><button onclick="switchTab(\'Skills & devotions\')">Open point planners</button></div>'+
- '<div class="farm-card"><strong>4. Plan acquisition</strong><p>'+esc(ready.length?ready.slice(0,3).map(r=>'Route lead: '+r.x.name+' — '+r.x.area).join(' · '):unknown.length?unknown.length+' targets need area access confirmation.':'No accessible route with a resolved equip tier.')+'</p><p>'+wishes().length+' tracked targets</p><button onclick="document.getElementById(\'farmJump\')?.scrollIntoView({block:\'start\'})" '+(buildFocus!=='Pet & summon'?'disabled':'')+'>Review farming</button></div>'+
+ '<div class="farm-card"><strong>2. Review owned upgrades</strong><p>'+esc(cabalist?(swaps.length?'Compare one owned candidate.':'Keep current gear for now. '+(incomplete?incomplete+' equipped slots lack complete tooltips.':'No eligible owned swap passed the available gear checks.')):swaps.length+' conservative candidates · '+incomplete+' slots with incomplete evidence')+'</p>'+swaps.slice(0,cabalist?1:4).map(g=>'<div class="planner-option">'+artwork(g.pick.i)+'<div><strong>'+esc(g.pick.i.name)+'</strong><small>'+esc(g.e.slot+' · compare with '+g.e.name)+(cabalist?'<br>'+esc(cabalistGearAction(g)):'')+'</small></div><button onclick="compare('+g.pick.n+');compareTarget='+d.equipment.filter((v,k)=>v.slot===g.e.slot&&k<g.j).length+';render()">Compare</button></div>').join('')+'</div>'+
+ '<div class="farm-card"><strong>3. Allocate available points</strong>'+(cabalist?'<p>'+esc(cabalistPointAction(d))+'</p>':'')+'<p>Skills: '+esc(sp)+' planned / '+esc(skill??'Unknown')+' available · Devotions: '+esc(dp)+' planned / '+esc(dev??'Unknown')+' available</p><button onclick="switchTab(\'Skills & devotions\')">Open point planners</button></div>'+
+ '<div class="farm-card"><strong>4. Plan acquisition</strong><p>'+esc(cabalist?route:ready.length?ready.slice(0,3).map(r=>'Route lead: '+r.x.name+' — '+r.x.area).join(' · '):unknown.length?unknown.length+' targets need area access confirmation.':'No accessible route with a resolved equip tier.')+'</p><p>'+wishes().length+' tracked targets</p><button onclick="document.getElementById(\'farmJump\')?.scrollIntoView({block:\'start\'})" '+(buildFocus!=='Pet & summon'?'disabled':'')+'>Review farming</button></div>'+
  '<p class="muted">Review each change in game. This is an evidence-based workflow, not a simulated DPS prediction or a verified simultaneous gear swap.</p>');
 }
 

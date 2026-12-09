@@ -337,3 +337,17 @@ spell.skills.push({name:'Blood of Dreeg',level:1});
 assert.equal(room(spell),2);
 assert.equal(mastery.pointRows(spell).find(r=>r.name==='Blood of Dreeg').room,0);
 console.log('Passed: independent mastery investment, invalid or duplicate bars, blocked first ranks and plan cleaning.');
+
+const nextPoint=new Function('pointBudget','cleanPointPlan','pointRows',extract('cabalistPointAction','cabalistGearAction')+'return cabalistPointAction')(
+ d=>d.budget,d=>d.plan||{},d=>d.rows||[]);
+const invested={name:'Raise Skeletons',level:3,cap:16,room:13,known:true,reason:'Core army damage and summon strength'};
+assert.match(nextPoint({budget:2,plan:{'Raise Skeletons':1},rows:[invested]}),/4 → 5 of 16/);
+assert.match(nextPoint({budget:1,plan:{'Raise Skeletons':1}}),/already have a plan/);
+assert.match(nextPoint({budget:0}),/No unspent/);
+assert.match(nextPoint({budget:null}),/unknown/);
+assert.match(nextPoint({budget:1,rows:[{name:'Raise Skeletons',issue:'No points reported in the mastery bar'}]}),/No points reported/);
+const gearAction=new Function('buildRelevant','buildFocus','buildDamage','buildSkill',extract('cabalistGearAction','buildRoadmap')+'return cabalistGearAction')(()=>true,'Pet & summon','Aether','Raise Skeletons');
+const bonus=(label,value)=>({label,value,unit:'%',scope:'pet'});
+const recommendation=gearAction({current:{map:new Map([['damage',bonus('Aether Damage',4)],['health',bonus('Health',5)]]),mechanics:[{kind:'Granted summon',key:'pet',name:'Summon Ember'}]},pick:{next:{map:new Map([['damage',bonus('Aether Damage',12)]]),mechanics:[]}}});
+assert.match(recommendation,/4% → 12%/);assert.match(recommendation,/Health 5% → unmatched/);assert.match(recommendation,/unmatched summon grant/);
+console.log('Passed: Cabalist next point, budget and lock reasons, compared gear fields and unmatched protection.');
