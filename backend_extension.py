@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.78"
+VERSION = "0.79"
 
 def configure_workspace(app):
     import os
@@ -865,7 +865,8 @@ def live_update_handler(app):
             if path== '/api/item-index':return self.send(read_item_index(app))
             if path== '/api/discovered-records':return self.send(discovered_records(app))
             if path== '/api/bulk-status':return self.send(bulk_status(app))
-            if path== '/api/pet-combat-status':return self.send(pet_combat_status(app))
+            if path== '/api/pet-combat-status':return self.send({**pet_combat_status(app),"backendVersion":VERSION})
+            if path== '/api/backend-identity':return self.send({"backendVersion":VERSION,"petCombat":True,"desktop":True})
             if path== '/api/skill-status':return self.send(skill_status(app))
             if path== '/api/skill-index':return self.send(skill_index(app))
             if path== '/api/database-health':return self.send(database_health(app))
@@ -1041,7 +1042,8 @@ def main():
         print("Read-only phone gateway available on localhost:8766. Optional Tailscale Serve setup in Guide.")
     except OSError:
         print("Phone gateway unavailable: port 8766 is busy.")
-    print("DawnDesk backend "+VERSION+" running. Ctrl+C to stop.")
+    print("DawnDesk backend "+VERSION+" running on 127.0.0.1:8765. Ctrl+C to stop.",flush=True)
+    print("Pet combat API: http://127.0.0.1:8765/api/pet-combat-status",flush=True)
     server.serve_forever()
 
 if __name__=="__main__":
@@ -1053,5 +1055,31 @@ if __name__=="__main__":
         assert pet_record_key("records/../test.dbr") is None
         assert pet_record_links({"spawnObjects":"records/creatures/pets/test.dbr","skillName1":"records/skills/pets/hit.dbr","description":"records/skills/no.dbr"})==[{"field":"skillName1","record":"records/skills/pets/hit.dbr"},{"field":"spawnObjects","record":"records/creatures/pets/test.dbr"}]
         assert pet_seed_records({"records/skills/test.dbr":{"name":"Raise Skeletons","fields":{}},"records/skills/other.dbr":{"name":"Other","fields":{}}})=={"records/skills/test.dbr"}
-        print("Backend self-test passed")
+        import json, threading, types
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from urllib.request import build_opener, ProxyHandler
+        class TestHandler(BaseHTTPRequestHandler):
+            def send(self,data):
+                self.send_response(200)
+                self.send_header("Content-Type","application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(data).encode())
+            def do_GET(self):self.send_error(404)
+            def log_message(self,*args):pass
+        with tempfile.TemporaryDirectory() as root:
+            test_app=types.SimpleNamespace(ROOT=Path(root),Handler=TestHandler,run_export=lambda c:None)
+            server=ThreadingHTTPServer(("127.0.0.1",0),live_update_handler(test_app))
+            worker=threading.Thread(target=server.serve_forever,daemon=True)
+            worker.start()
+            try:
+                opener=build_opener(ProxyHandler({}))
+                for path in ("/api/pet-combat-status","/api/pet-combat-status?test=1","/api/backend-identity"):
+                    with opener.open("http://127.0.0.1:"+str(server.server_port)+path,timeout=5) as response:
+                        assert response.status==200
+                        assert json.loads(response.read())["backendVersion"]==VERSION
+            finally:
+                server.shutdown()
+                server.server_close()
+                worker.join(timeout=5)
+        print("Backend self-test passed (including HTTP routing)")
     else:main()
