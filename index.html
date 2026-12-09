@@ -23,7 +23,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 
 .beta-decision{min-width:0;overflow-wrap:anywhere;padding:.55rem 0;border-top:1px solid #544831}.beta-decision h3,.beta-decision p{margin:.25rem 0}.beta-decision details>summary,details[data-beta]>summary{cursor:pointer;padding:.45rem 0}.beta-decision details{max-width:100%}
 .boss-share{height:8px;background:#3b382e;border-radius:4px;overflow:hidden;margin-top:8px}.boss-share span{display:block;height:100%;background:#aaa79e}.boss-share.alt span{background:#c5a66a}.boss-draft-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.89</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.90</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Guide','Settings'];
@@ -1277,29 +1277,60 @@ async function runSkillDB(mode){
  await refreshSkillDB(true);await loadItemIndex();
  }catch(e){skillMessage=e.message}finally{skillBusy=false;paintSkills()}
 }
-let petCombatBusy=false,petCombatState=null,petCombatMessage='';
-function paintPetCombat(){
- const node=el('petCombatStatus'),button=el('petCombatResolve');
- if(button)button.disabled=petCombatBusy||mobileMode();
- if(!node)return;
- const x=petCombatState;
- node.innerHTML='<p>'+esc(petCombatMessage||'Load status or extract a bounded batch of linked records.')+'</p>'+(x?'<p>Seed records: '+esc(x.seeds)+' · Resolved: '+esc(x.resolved)+' · Pending: '+esc(x.remaining)+' · Unresolved: '+esc(x.failed)+'</p><details><summary>Example record evidence</summary>'+((x.examples||[]).map(v=>'<p>'+esc(v.record)+' · '+esc(v.class)+' · '+esc(v.links)+' links</p>').join('')||'<p>No resolved records yet.</p>')+'</details>':'');
+let petCombatBusy=false,petCombatPause=false,petCombatState=null,petCombatMessage='',petCombatBatches=0;
+function petCombatProgress(before,after){
+ if(!after||after.schema!==1||!['seeds','resolved','remaining','failed'].every(k=>Number.isSafeInteger(after[k])&&after[k]>=0))return 'invalid';
+ if(after.remaining===0)return 'complete';
+ if(before&&after.resolved<=before.resolved&&after.failed<=before.failed)return 'stalled';
+ return 'continue';
 }
-async function petCombatRequest(resolve=false){
- if(petCombatBusy||mobileMode())return;
- petCombatBusy=true;petCombatMessage=resolve?'Reading up to 40 linked game records. Existing indexes are retained.':'Checking local extraction status.';paintPetCombat();
- try{
- const r=await fetch(resolve?'/api/pet-combat-resolve':'/api/pet-combat-status',resolve?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{});
- if(!r.ok)throw Error('Install backend v0.78 and restart DawnDesk (HTTP '+r.status+').');
+function petCombatMarkup(){
+ const x=petCombatState,total=x?x.resolved+x.remaining+x.failed:0;
+ return '<p>'+esc(petCombatMessage||'Start automatic extraction or check the saved checkpoint.')+'</p>'+(x?'<progress max="'+Math.max(1,total)+'" value="'+x.resolved+'"></progress><p>Seed records: '+esc(x.seeds)+' · Resolved: '+esc(x.resolved)+' · Pending: '+esc(x.remaining)+' · Unresolved: '+esc(x.failed)+'</p><p>Completed requests this session: '+petCombatBatches+' · Total may grow as new references are discovered.</p><details><summary>Example record evidence</summary>'+((x.examples||[]).map(v=>'<p>'+esc(v.record)+' · '+esc(v.class)+' · '+esc(v.links)+' links</p>').join('')||'<p>No resolved records yet.</p>')+'</details>':'');
+}
+function paintPetCombat(){
+ const node=el('petCombatStatus');
+ for(const id of ['petCombatResolve','petCombatAuto','petCombatCheck']){const button=el(id);if(button)button.disabled=petCombatBusy||mobileMode()}
+ const pause=el('petCombatPause');if(pause)pause.disabled=!petCombatBusy||petCombatPause;
+ if(node)node.innerHTML=petCombatMarkup();
+}
+async function petCombatFetch(resolve){
+ const r=await fetch(resolve?'/api/pet-combat-resolve':'/api/pet-combat-status',resolve?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{cache:'no-store'});
+ if(!r.ok)throw Error('Pet combat API unavailable (HTTP '+r.status+'). Verify backend v0.79 is running.');
  const x=await r.json();
  if(x.ok===false)throw Error(x.message||'Extraction failed.');
- if(x.schema!==1)throw Error('Unexpected pet combat index response. Install backend v0.78.');
- petCombatState=x;petCombatMessage=resolve?'Batch finished. Check pending and unresolved records.':'Local status loaded.';
- }catch(e){petCombatMessage=e.message}finally{petCombatBusy=false;paintPetCombat()}
+ if(petCombatProgress(null,x)==='invalid')throw Error('Unexpected pet combat index response.');
+ return x;
+}
+function pausePetCombat(){petCombatPause=true;petCombatMessage='Pausing after the current request. Checkpoints are retained.';paintPetCombat()}
+async function petCombatRequest(mode='status'){
+ if(petCombatBusy||mobileMode())return;
+ if(mode!=='status'&&(bulkRunning||skillBusy||recipeBusy||nativeBusy)){petCombatMessage='Another database task is active. Pause it before starting pet extraction.';paintPetCombat();return}
+ petCombatBusy=true;petCombatPause=false;petCombatMessage='Checking saved pet database checkpoint.';paintPetCombat();
+ try{
+ petCombatState=await petCombatFetch(false);
+ if(mode==='status'){petCombatMessage='Local status loaded.';return}
+ do{
+ if(petCombatPause){petCombatMessage='Paused. Resume from the saved checkpoint.';break}
+ const before=petCombatState;
+ petCombatMessage='Reading next batch of up to 40 records. Keep DawnDesk and this browser tab open.';paintPetCombat();
+ const next=await petCombatFetch(true);
+ petCombatBatches++;petCombatState=next;
+ const progress=petCombatProgress(before,next);
+ if(progress==='complete'){petCombatMessage='Extraction queue finished. Review unresolved records; complete combat coverage is not established.';break}
+ if(progress==='stalled'){petCombatMessage='No progress in the last batch. Stopped safely; inspect skill-diagnostic.txt before retrying.';break}
+ if(petCombatPause){petCombatMessage='Paused. Resume from the saved checkpoint.';break}
+ petCombatMessage='Checkpoint saved.';paintPetCombat();
+ if(mode!=='auto')break;
+ await new Promise(resolve=>setTimeout(resolve,300));
+ }while(!petCombatPause);
+ if(petCombatPause&&petCombatMessage==='Checkpoint saved.')petCombatMessage='Paused. Resume from the saved checkpoint.';
+ }catch(e){petCombatMessage=e.message+' Automatic extraction stopped; existing checkpoints retained.'}finally{petCombatBusy=false;paintPetCombat()}
 }
 function petCombatPanel(){
  if(mobileMode())return '';
- return card('<h2>Pet combat database · experimental</h2><p>Discover summon, creature and linked attack records using the existing local skill index. Pause other indexing first and sync your character. This is raw evidence, not a DPS estimate.</p><button onclick="petCombatRequest(false)">Check status</button> <button id="petCombatResolve" onclick="petCombatRequest(true)" '+(petCombatBusy?'disabled':'')+'>Extract next batch</button><div id="petCombatStatus" role="status">'+esc(petCombatMessage||'Requires backend v0.78. Records are saved locally in pet-combat-index.json.')+'</div>');
+ const disabled=petCombatBusy?' disabled':'';
+ return card('<h2>Pet combat database · experimental</h2><p>Extract linked game records automatically in sequential batches. Pause other indexing first and sync your character. Keep this browser tab and DawnDesk open. Progress is saved after each successful batch.</p><div class="filters"><button id="petCombatAuto" onclick="petCombatRequest(\'auto\')"'+disabled+'>Start / resume automatic extraction</button><button id="petCombatPause" onclick="pausePetCombat()"'+(!petCombatBusy||petCombatPause?' disabled':'')+'>Pause</button><button id="petCombatCheck" onclick="petCombatRequest(\'status\')"'+disabled+'>Check status</button><button id="petCombatResolve" onclick="petCombatRequest(\'single\')"'+disabled+'>Extract one batch</button></div><div id="petCombatStatus" role="status">'+petCombatMarkup()+'</div>');
 }
 function skillDatabasePanel(){return card('<h2>Local skill database</h2><p class="muted">Discover and index game skill records. Pause item indexing first. Records include internal effects and are not necessarily selectable mastery skills.</p><div class="filters"><button id="skillDiscover" onclick="runSkillDB(\'discover\')">Discover skills</button><button id="skillBuild" onclick="runSkillDB(\'build\')">Build / resume</button><button id="skillPause" onclick="skillStop=true;skillMessage=\'Pausing after current batch…\';paintSkills()">Pause</button><button id="skillRetry" onclick="runSkillDB(\'retry\')">Retry failed</button></div><div id="skillDbProgress"></div><input id="skillDbSearch" value="'+esc(skillSearch)+'" placeholder="Search skill names and records" oninput="skillSearch=this.value;skillPage=0;paintSkills()"><div id="skillDbResults"></div>')}
 function lootStorageKey(who){return 'dawndesk-loot-v1:'+who}
@@ -2648,5 +2679,5 @@ async function refresh(){try{await post('/api/refresh',{});el('status').textCont
 async function configure(){try{await post('/api/config',{tool:el('tool').value,save:el('save').value,interval:el('interval').value});tab='Overview';await poll(true)}catch(e){alert(e)}}
 async function detect(){let a=await(await fetch('/api/saves')).json();el('found').replaceChildren();for(let p of a){let b=document.createElement('button');b.textContent=p;b.onclick=()=>el('save').value=p;el('found').append(b,document.createElement('br'))}if(!a.length)el('found').textContent='No saves found. Paste your player.gdc path.'}
 function download(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({data:S.data,inventory:S.inventory,raw:S.raw,updated:S.updated},null,2)],{type:'application/json'}));a.download='DawnDesk-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-async function poll(force=false){try{let n=await(await fetch('/api/state')).json();let changed=!S||n.updated!==S.updated||n.status!==S.status||n.error!==S.error;if(S&&n.updated!==S.updated){loadItemIndex();chosen=-1;const dlg=el('lootDialog');if(dlg?.open)dlg.close();}trackLoot(n);captureProgress(n);S=n;if(n.updated&&n.config?.save&&!n.mobileReadOnly&&!nativeBusy&&!bulkRunning&&!skillBusy&&!recipeBusy&&attemptedStamp!==equipmentStamp()&&/sync|ready|loaded/i.test(String(n.status||''))&&!/reading|error|failed|requested/i.test(String(n.status||'')))nativeSheet(false);if(force||first){first=false;if(!S.config.save)tab='Settings';render()}else if(changed&&!(tab==='Equipment'&&(el('sheetBtn')?.disabled||el('sheetActions')?.childElementCount))&&tab!=='Settings'&&!(tab==='Inventory & stash'&&document.activeElement?.id==='search')&&!(tab==='Catalogue'&&['catalogueSearch','librarySearch','auxSearch','recipeSearch'].includes(document.activeElement?.id))&&!(tab==='Skills & devotions'&&['skillDbSearch','journalSkillSearch'].includes(document.activeElement?.id)))render();else{el('status').textContent=S.status;el('err').textContent=S.error||''}}catch(e){el('status').textContent='Local server disconnected'}}restoreBuildProfile();loadSkillArt();loadArt();loadGameArtwork();loadItemIndex();loadDiscovery();loadBulkStatus();poll();setInterval(poll,4000);
+async function poll(force=false){try{let n=await(await fetch('/api/state')).json();let changed=!S||n.updated!==S.updated||n.status!==S.status||n.error!==S.error;if(S&&n.updated!==S.updated){loadItemIndex();chosen=-1;const dlg=el('lootDialog');if(dlg?.open)dlg.close();}trackLoot(n);captureProgress(n);S=n;if(n.updated&&n.config?.save&&!n.mobileReadOnly&&!nativeBusy&&!bulkRunning&&!skillBusy&&!recipeBusy&&!petCombatBusy&&attemptedStamp!==equipmentStamp()&&/sync|ready|loaded/i.test(String(n.status||''))&&!/reading|error|failed|requested/i.test(String(n.status||'')))nativeSheet(false);if(force||first){first=false;if(!S.config.save)tab='Settings';render()}else if(changed&&!(tab==='Equipment'&&(el('sheetBtn')?.disabled||el('sheetActions')?.childElementCount))&&tab!=='Settings'&&!(tab==='Inventory & stash'&&document.activeElement?.id==='search')&&!(tab==='Catalogue'&&['catalogueSearch','librarySearch','auxSearch','recipeSearch'].includes(document.activeElement?.id))&&!(tab==='Skills & devotions'&&['skillDbSearch','journalSkillSearch'].includes(document.activeElement?.id)))render();else{el('status').textContent=S.status;el('err').textContent=S.error||''}}catch(e){el('status').textContent='Local server disconnected'}}restoreBuildProfile();loadSkillArt();loadArt();loadGameArtwork();loadItemIndex();loadDiscovery();loadBulkStatus();poll();setInterval(poll,4000);
 </script></body></html>
