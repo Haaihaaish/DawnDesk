@@ -215,3 +215,7 @@ Reuse one report evidence snapshot during rank-panel construction rather than re
 ## v0.99.1 Smart farming stability and navigation
 
 Verified Smart farming remains in full Pet & summon Build advice. Add clickable status counts, validate stored difficulty/area access schema and prevent overwrites on unreadable storage. Preserve manual access, exact ownership rules and guide-based route caveats. 1120 JS adapter assertions passed; inline syntax checked. No new farming sources or drop-rate claims; browser/Windows testing pending. Backend v0.86 unchanged.
+
+## v0.99.2 Smart farming tier identity hardening
+
+Deduplicate indexed variants by normalized exact record path. Conflicting levels for a path and unknown levels block automatic tier selection rather than recommending a potentially wrong tier. Preserve unique eligible tiers, tie handling, manual area access, and name-only ownership caveats. 1130 JS adapter assertions passed; inline syntax checked. No new enemy/drop sources verified; Windows/browser testing pending. Backend v0.86 unchanged.
