@@ -513,3 +513,15 @@ assert.equal(api.petGearScenario({type:'Fire',min:10,max:null},gear,'Pet'),null)
 assert.equal(api.petGearScenario({type:'Fire',min:10,max:5},gear,'Pet'),null);
 assert.match(js,/hypothetical additive scenario/);
 }
+
+{
+const api=new Function(js.slice(js.indexOf('function cleanRolledText('),js.indexOf('function normalizedBonusLines('))+extract('petExtraTooltipEvidence','petExtraEvidenceMarkup')+extract('petRawNumber','petBaseDamage')+'return {petExtraTooltipEvidence,petRawExtraFields}')();
+const x=api.petExtraTooltipEvidence('Rare Item\nBonus to All Pets\n  10-20 Fire Damage\n  30% Physical Damage Converted to Fire Damage\n  60 Burning Damage over 3 Seconds\n  20% Fire Damage\n  200% Physical Damage Converted to Fire Damage\nGranted Skill\n  Bonus to All Pets\n    999 Fire Damage');
+assert.equal(x.length,3);assert.equal(x[0].min,10);assert.equal(x[0].max,20);assert.equal(x[1].percent,30);assert.equal(x[2].seconds,3);
+assert.equal(api.petExtraTooltipEvidence('Rare Item\nBonus to All Pets\n  20-10 Fire Damage').length,0);
+assert.equal(api.petExtraTooltipEvidence('Rare Item\nBonus to All Pets\n  50 Poison Damage over 0 Seconds').length,0);
+const fields={offensiveBurnMin:'[10 20]',offensiveBurnDuration:'3',offensiveFireMin:'[50 60]',skillWeaponDamage:'[10 20]'};
+assert.deepEqual(api.petRawExtraFields({resolved:true,rankExpressions:[{expression:'2'}],fields}).map(x=>x.value),[20,3,20]);
+assert.equal(api.petRawExtraFields({resolved:true,rankExpressions:[{expression:'0'}],fields}).length,0);
+assert.match(js,/Additional equipment evidence/);
+}
