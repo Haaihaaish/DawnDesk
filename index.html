@@ -22,7 +22,8 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .army-bonus-value{display:block;font-size:1.3rem;line-height:1.4;color:#e5c892}.army-bonus-evidence{display:block;margin-top:4px;line-height:1.5}.army-card+.army-card{margin-top:8px}
 
 .beta-decision{min-width:0;overflow-wrap:anywhere;padding:.55rem 0;border-top:1px solid #544831}.beta-decision h3,.beta-decision p{margin:.25rem 0}.beta-decision details>summary,details[data-beta]>summary{cursor:pointer;padding:.45rem 0}.beta-decision details{max-width:100%}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.87</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+.boss-share{height:8px;background:#3b382e;border-radius:4px;overflow:hidden;margin-top:8px}.boss-share span{display:block;height:100%;background:#aaa79e}.boss-share.alt span{background:#c5a66a}.boss-draft-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.88</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Guide','Settings'];
@@ -2160,6 +2161,60 @@ function bossSources(a,b){
  for(const name of new Set([...(a.playerSkills||[]),...(b.playerSkills||[])]))options.push({key:'player|'+name,name:name+' (player skill)',current:!!a.playerSkills?.includes(name),alternative:!!b.playerSkills?.includes(name)});
  return options;
 }
+function bossDraftClean(raw,options){
+ const lookup=new Map(options.map(o=>[o.key,o]));
+ if(!raw||typeof raw!=='object'||!Array.isArray(raw.rows)||raw.rows.length>32)return null;
+ const duration=Number(raw.duration);
+ if(!Number.isFinite(duration)||duration<5||duration>300)return null;
+ const fields=['Hit','Hits','Count'],numeric=v=>typeof v==='string'&&v.length<=40&&/^(?:\d+(?:\.\d*)?|\.\d+)?$/.test(v)?v:'';
+ const rows=[];
+ for(const item of raw.rows){
+ if(!item||typeof item!=='object')return null;
+ const source=lookup.get(item.source);
+ if(!source)continue;
+ const row={source:source.key,attack:typeof item.attack==='string'?item.attack.slice(0,80):'',type:['Fire','Cold','Lightning','Aether','Chaos','Vitality','Acid'].includes(item.type)?item.type:'',resistance:'20',confirmed:false};
+ if(typeof item.resistance==='string'&&item.resistance.length<=10&&/^-?\d+(?:\.\d+)?$/.test(item.resistance)&&Number(item.resistance)>=-100&&Number(item.resistance)<=100)row.resistance=item.resistance;
+ for(const side of ['current','alternative']){
+ const sameCoverage=item[side+'Available']===source[side];
+ for(const field of fields)row[side+field]=sameCoverage&&source[side]?numeric(item[side+field]):'';
+ }
+ rows.push(row);
+ }
+ return {duration:String(duration),rows};
+}
+function bossDraftStorageKey(form){return 'dawndesk-boss-draft-v1:'+form.dataset.bossContext}
+function bossDraftRead(form){
+ return {duration:form.elements.duration.value,rows:[...form.querySelectorAll('[data-boss-row]')].map(row=>{
+ const values={};for(const el of row.querySelectorAll('[data-field]'))if(el.dataset.field!=='confirmed')values[el.dataset.field]=el.value;
+ const opt=row.querySelector('[data-field="source"]').selectedOptions[0];
+ values.currentAvailable=opt?.dataset.current==='yes';values.alternativeAvailable=opt?.dataset.alternative==='yes';
+ return values;
+ })};
+}
+function bossDraftStatus(form,message){form.querySelector('[data-boss-draft-status]').textContent=message}
+function bossSaveDraft(button){
+ const form=button.form,raw=bossDraftRead(form);
+ if(!raw.rows.some(r=>r.source)){bossDraftStatus(form,'Choose at least one source first.');return}
+ try{localStorage.setItem(bossDraftStorageKey(form),JSON.stringify(raw));bossDraftStatus(form,'Draft saved locally. Reconfirm every component after loading.')}catch(e){bossDraftStatus(form,'Could not save this draft.')}
+}
+function bossLoadDraft(button){
+ const form=button.form,optionList=[...form.querySelector('template').content.querySelector('[data-field="source"]').options].filter(o=>o.value).map(o=>({key:o.value,current:o.dataset.current==='yes',alternative:o.dataset.alternative==='yes'}));
+ let raw;try{raw=JSON.parse(localStorage.getItem(bossDraftStorageKey(form))||'null')}catch(e){raw=null}
+ const clean=bossDraftClean(raw,optionList);
+ if(!clean||!clean.rows.length){bossDraftStatus(form,'No compatible saved draft for this character, level and difficulty.');return}
+ const list=form.querySelector('[data-boss-rows]');list.replaceChildren();form.elements.duration.value=clean.duration;
+ for(const data of clean.rows){
+ list.appendChild(form.querySelector('template').content.cloneNode(true));
+ for(const el of list.lastElementChild.querySelectorAll('[data-field]'))if(el.dataset.field!=='confirmed')el.value=data[el.dataset.field]??'';
+ }
+ bossUpdate(form);bossDraftStatus(form,'Draft loaded. Verify hit values, activity and source coverage for these exact loadouts before confirming.');
+}
+function bossClearDraft(button){
+ const form=button.form;try{localStorage.removeItem(bossDraftStorageKey(form));bossDraftStatus(form,'Saved draft removed. Current inputs retained.')}catch(e){bossDraftStatus(form,'Could not remove saved draft.')}
+}
+function bossContributionRows(result){
+ return result.breakdown.map(x=>({...x,currentShare:result.currentDamage>0?100*(x.current/result.currentDamage):0,alternativeShare:result.alternativeDamage>0?100*(x.alternative/result.alternativeDamage):0})).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
+}
 function bossRowMarkup(options){
  const input=(side,key,label,step)=>'<label>'+label+'<input data-field="'+side+key+'" type="number" min="0" step="'+step+'"></label>';
  const fields=side=>'<fieldset data-side="'+side+'"><legend>'+(side==='current'?'Current':'Alternative')+'</legend>'+input(side,'Hit','Typed damage per landed hit','any')+input(side,'Hits','Landed hits per attacker in encounter','1')+input(side,'Count','Attackers represented','1')+'</fieldset>';
@@ -2200,13 +2255,13 @@ function bossUpdate(form){
  if(result.error){out.textContent=result.error;return}
  const fmt=n=>new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(n);
  const verdict=result.verdict==='tie'?'Tie':result.verdict==='alternative'?'Alternative leads':'Current leads';
- out.innerHTML='<strong>'+verdict+' for entered components</strong><div class="army-pair">'+['current','alternative'].map(side=>'<div><h5>'+side+'</h5><strong class="army-bonus-value">'+esc(fmt(result[side+'Dps']))+'</strong><small>Scenario damage per second</small><p>'+esc(fmt(result[side+'Damage']))+' damage over '+result.seconds+'s</p></div>').join('')+'</div><p>Relative index: '+(result.index===null?'Unavailable (no positive baseline or index overflow)':'current 100 · alternative '+esc(fmt(result.index)))+'</p><h4>Damage breakdown</h4>'+result.breakdown.map(x=>'<div class="army-card"><strong>'+esc(x.source.replace(/^(mastery|grant|player)\|/,''))+' · '+esc(x.attack)+' · '+esc(x.type)+'</strong><p>'+esc(fmt(x.current))+' → '+esc(fmt(x.alternative))+' damage</p><small>Change: '+esc(fmt(x.delta))+'</small></div>').join('')+'<p class="muted">Not measured or whole-army DPS. Other attacks, damage over time, procs and physical mitigation excluded.</p>';
+ out.innerHTML='<strong>'+verdict+' for entered components</strong><div class="army-pair">'+['current','alternative'].map(side=>'<div><h5>'+side+'</h5><strong class="army-bonus-value">'+esc(fmt(result[side+'Dps']))+'</strong><small>Scenario damage per second</small><p>'+esc(fmt(result[side+'Damage']))+' damage over '+result.seconds+'s</p></div>').join('')+'</div><p>Relative index: '+(result.index===null?'Unavailable (no positive baseline or index overflow)':'current 100 · alternative '+esc(fmt(result.index)))+'</p><h4>Damage breakdown</h4>'+bossContributionRows(result).map(x=>'<div class="army-card"><strong>'+esc(x.source.replace(/^(mastery|grant|player)\|/,''))+' · '+esc(x.attack)+' · '+esc(x.type)+'</strong><p>'+esc(fmt(x.current))+' → '+esc(fmt(x.alternative))+' damage</p><div class="boss-share"><span style="width:'+Math.min(100,Math.max(0,x.currentShare))+'%"></span></div><small>Current share: '+esc(fmt(x.currentShare))+'%</small><div class="boss-share alt"><span style="width:'+Math.min(100,Math.max(0,x.alternativeShare))+'%"></span></div><small>Alternative share: '+esc(fmt(x.alternativeShare))+'% · damage change: '+esc(fmt(x.delta))+'</small></div>').join('')+'<p class="muted">Not measured or whole-army DPS. Other attacks, damage over time, procs and physical mitigation excluded.</p>';
 }
 function bossPanel(a,b){
  const difficulty=a.scenario.difficulty;
  if(!difficulty||difficulty!==b.scenario.difficulty)return '<h3>Generic single-target boss</h3><p>Insufficient data. Both reports need the same known difficulty.</p>';
- const options=bossSources(a,b),row=bossRowMarkup(options);
- return '<h3>Experimental boss simulator · multi-component scenario</h3><p>Compare covered attacks from '+esc(difficulty)+' reports. Enter a separate row for each distinct attack and damage type. A source appearing in only one report is not automatically absent in combat: confirm its absence before using that row.</p><form oninput="bossEdit(this,event)" onsubmit="bossUpdate(this);return false"><label>Encounter duration (seconds)<input name="duration" type="number" min="5" max="300" value="30"></label><div data-boss-result role="status">Enter verified component inputs to compare.</div><details><summary>Attack inputs and assumptions</summary><p>Resistance is assumed identical for each damage type across both loadouts and all rows of that type. Landed hits already include downtime. Do not count the same damage twice. For mixed attackers, choose a representative average only if justified. This is not an automatic combat log or measured DPS.</p><div data-boss-rows>'+row+'</div><template>'+row+'</template><button type="button" onclick="bossAdd(this)">Add attack component</button> <button type="submit">Calculate encounter</button></details></form>';
+ const options=bossSources(a,b),row=bossRowMarkup(options),context=JSON.stringify([a.scenario.character,a.scenario.level,a.scenario.classes,difficulty]);
+ return '<h3>Experimental boss simulator · multi-component scenario</h3><p>Compare covered attacks from '+esc(difficulty)+' reports. Enter a separate row for each distinct attack and damage type. A source appearing in only one report is not automatically absent in combat: confirm its absence before using that row.</p><form data-boss-context="'+esc(context)+'" oninput="bossEdit(this,event)" onsubmit="bossUpdate(this);return false"><label>Encounter duration (seconds)<input name="duration" type="number" min="5" max="300" value="30"></label><div data-boss-result role="status">Enter verified component inputs to compare.</div><details><summary>Attack inputs and assumptions</summary><p>Resistance is assumed identical for each damage type across both loadouts and all rows of that type. Landed hits already include downtime. Do not count the same damage twice. For mixed attackers, choose a representative average only if justified. This is not an automatic combat log or measured DPS.</p><div data-boss-rows>'+row+'</div><template>'+row+'</template><button type="button" onclick="bossAdd(this)">Add attack component</button> <button type="submit">Calculate encounter</button><div class="boss-draft-controls"><button type="button" onclick="bossSaveDraft(this)">Save draft</button><button type="button" onclick="bossLoadDraft(this)">Load draft</button><button type="button" onclick="bossClearDraft(this)">Delete saved draft</button></div><p data-boss-draft-status aria-live="polite" class="muted">Drafts stay in this browser. Loaded inputs always require confirmation.</p></details></form>';
 }
 
 function armyReportPanel(d){
