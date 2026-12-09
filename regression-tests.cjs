@@ -793,3 +793,16 @@ assert.equal(api.calibrationSourceOptions({sources:[{id:'a',name:'A'},{id:'a',na
 assert.match(js,/Saved observation sets/);
 assert.match(js,/combatCalibrationPanel\(plan\)/);
 }
+
+{
+const api=new Function(extract('combatObservationStats','combatCalibrationPanel')+'return {calibrationStorageState,calibrationEntry}')();
+const state=api.calibrationStorageState;
+const entry=api.calibrationEntry('pet|a','test',[{time:0,damage:10},{time:1,damage:20}],null);
+assert.equal(state(null).ok,true);
+assert.equal(state('bad').ok,false);
+assert.equal(state(JSON.stringify({schema:2,entries:[]})).ok,false);
+assert.equal(state(JSON.stringify({schema:1,entries:[entry,null]})).ok,false);
+assert.deepEqual(state(JSON.stringify({schema:1,entries:[entry]})).entries,[entry]);
+assert.match(js,/save blocked to preserve existing data/);
+assert.match(js,/const evidence=petReportEvidence\(\);\s*return bossWorkspace/);
+}
