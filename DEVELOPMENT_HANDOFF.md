@@ -227,3 +227,7 @@ Surface saved source-ID observation coverage without granting verified status; g
 ## v0.99.4 bundled interface/performance/update guards
 
 Filter inventory before candidate detail calculation and reuse grid candidate metadata; cap artwork hydration to eight workers per generation, stop stale queues, avoid duplicate inventory hydration. Preserve Boss Encounter tab across render; mobile farming category and narrow input styles. Guard live UI updater against concurrent invocation, mobile read-only mode and additional extraction states; validate response and avoid automatic native-sheet start during update. 1160 JS adapter assertions passed; inline syntax checked. Browser runtime, benchmarks and actual updater/rollback tests not run; updater Python source not retrieved. Backend v0.86 unchanged.
+
+## v0.99.5 dedicated farming and boss workspaces
+
+Add direct desktop navigation and mobile Farm/Boss shortcuts, restore Build and Equipment in More, home actions and farming jump fallback. Dedicated Cabalist farming workspace with explicit non-Cabalist coverage notice. Dedicated desktop combat workspace uses existing loaded models, collapses source details and retains diagnostic/extraction access. Phone boss page explicitly limited by existing read-only model pathway. 1170 JS adapter assertions passed; integrated syntax checked. Browser visual and Windows testing pending, backend v0.86 unchanged. No new drop or effective combat claims.
