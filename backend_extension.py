@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.81"
+VERSION = "0.82"
 
 def configure_workspace(app):
     import os
@@ -829,6 +829,51 @@ def pet_combat_models(data):
         models.append({"record":key,"name":f.get("skillDisplayName") or f.get("skillNameTag") or key,"petLimitRaw":f.get("petLimit"),"variants":variants})
     return {"schema":1,"models":models,"note":"Exact explicit attack slots only. Variant selection, basic weapon attacks, rank expressions, effective damage and timing remain unresolved."}
 
+def pet_root_candidates(paths):
+    """Only mastery-root candidates, not creature variants or enemy summons."""
+    return sorted({k for raw in paths if (k:=pet_record_key(raw)) and re.fullmatch(r"records/skills/playerclass(?:03|08)/[^/]+\.dbr",k)})
+
+def pet_root_discovery(app,c):
+    path=app.ROOT/"pet-combat-index.json"
+    data=read_json_file(path,{})
+    if not isinstance(data,dict) or data.get("schema")!=1:
+        raise RuntimeError("Complete initial pet extraction first.")
+    records=data["records"]; failures=data["failures"]
+    # Use existing discovered paths, including previously unresolved skill entries.
+    candidates=pet_root_candidates(skill_paths(app))
+    if not candidates:raise RuntimeError("No mastery root paths in local skill discovery index.")
+    checked=set(data.get("rootChecked",[]))
+    keys=[k for k in candidates if k not in checked][:40]
+    if not keys:return {**pet_combat_status(app),"rootCandidates":len(candidates),"rootRemaining":0,"rootChecked":len(set(candidates)&checked)}
+    raw=skill_batch_command(app,c,"\n".join("db "+k for k in keys),360)
+    parsed=parse_batch_records(raw,keys)
+    classified=classify_skill_responses(raw,keys)
+    ambiguous=[k for k in keys if classified.get(k)=="ambiguous"]
+    if ambiguous:
+        try:parsed.update(recover_skill_records(app,c,ambiguous))
+        except Exception:pass
+    pending=set(data["pending"]);seeds=set(data["seeds"])
+    before=len(checked)
+    for key in keys:
+        fields=parsed.get(key)
+        if not pet_valid_fields(fields):
+            if classified.get(key) in ("ambiguous","not found"):
+                checked.add(key)
+                data.setdefault("rootUnresolved",{})[key]=classified[key]
+            continue
+        checked.add(key)
+        if fields.get("Class") not in ("Skill_SpawnPet","Skill_TargetedSpawnPet"):continue
+        fields={k:v for k,v in fields.items() if isinstance(v,str) and len(v)<=16000}
+        links=pet_record_links(fields)
+        records[key]={"record":key,"fields":fields,"links":links}
+        failures.pop(key,None)
+        seeds.add(key)
+        pending.update(x["record"] for x in links)
+    if len(checked)==before:raise RuntimeError("No mastery root queries resolved; checkpoint retained. See skill-diagnostic.txt.")
+    data.update(seeds=sorted(seeds),pending=sorted(pending-set(records)-set(failures)),rootChecked=sorted(checked))
+    save_json_file(path,data)
+    return {**pet_combat_status(app),"rootCandidates":len(candidates),"rootRemaining":len(set(candidates)-checked),"rootChecked":len(set(candidates)&checked)}
+
 def pet_combat_status(app):
     data=read_json_file(app.ROOT/"pet-combat-index.json",{})
     if not isinstance(data,dict):data={}
@@ -874,7 +919,7 @@ def pet_combat_batch(app,c):
             progressed+=1
     pending={k for k in pending if k not in records and k not in failures}
     if not progressed:raise RuntimeError("No exact pet records resolved; existing checkpoint retained. See skill-diagnostic.txt.")
-    save_json_file(path,{"schema":1,"seeds":sorted(seeds),"records":records,"failures":failures,"pending":sorted(pending)})
+    save_json_file(path,{**previous,"schema":1,"seeds":sorted(seeds),"records":records,"failures":failures,"pending":sorted(pending)})
     return pet_combat_status(app)
 
 def database_health(app):
@@ -923,7 +968,7 @@ def live_update_handler(app):
                 content=p.read_bytes();self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(content)));self.end_headers();self.wfile.write(content);return
             return super().do_GET()
         def do_POST(self):
-            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry","/api/skill-discover","/api/skill-resolve","/api/skill-retry","/api/skill-art-extract","/api/blueprint-resolve","/api/blueprint-retry","/api/pet-combat-resolve"):
+            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry","/api/skill-discover","/api/skill-resolve","/api/skill-retry","/api/skill-art-extract","/api/blueprint-resolve","/api/blueprint-retry","/api/pet-combat-resolve","/api/pet-root-discover"):
                 return super().do_POST()
             if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
@@ -944,11 +989,11 @@ def live_update_handler(app):
                 except Exception as exc:return self.send({"ok":False,"message":str(exc)})
             if self.headers.get("Content-Length") != "2" or self.rfile.read(2) != b"{}":
                 return self.send_error(400)
-            if urlparse(self.path).path == "/api/pet-combat-resolve":
+            if urlparse(self.path).path in ("/api/pet-combat-resolve","/api/pet-root-discover"):
                 if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Database busy; pause other indexing and retry."})
                 try:
                     if not config:raise RuntimeError("Sync your character first.")
-                    return self.send({"ok":True,**pet_combat_batch(app,dict(config))})
+                    return self.send({"ok":True,**(pet_root_discovery(app,dict(config)) if urlparse(self.path).path=="/api/pet-root-discover" else pet_combat_batch(app,dict(config)))})
                 except Exception as exc:return self.send({"ok":False,"message":str(exc)})
                 finally:sheet_lock.release()
             if urlparse(self.path).path in ("/api/skill-discover","/api/skill-resolve","/api/skill-retry"):
@@ -1109,6 +1154,7 @@ if __name__=="__main__":
         assert model["attacks"][0]["fields"]["offensiveFireMin"]=="10"
         assert model["attacks"][0]["rankExpressions"][0]["expression"]=="1"
         assert not model["basicAttackTimingKnown"]
+        assert pet_root_candidates(["records/skills/playerclass03/a.dbr","records/skills/playerclass08/pets/a.dbr","records/skills/playerclass08/b.dbr","records/skills/playerclass06/a.dbr"])==["records/skills/playerclass03/a.dbr","records/skills/playerclass08/b.dbr"]
         import json, threading, types
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from urllib.request import build_opener, ProxyHandler
