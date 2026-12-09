@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.83"
+VERSION = "0.84"
 
 def configure_workspace(app):
     import os
@@ -798,6 +798,43 @@ def pet_pending_priority(key,seeds):
     core=bool(re.search(r"skeleton|hellhound|familiar|raven|blight.?fiend|og.?napesh|revenant",key,re.I)) and "/nonplayerskills/" not in key and "/enemies/" not in key
     return (not core,key not in seeds,key)
 
+def pet_numeric_array(raw):
+    if not isinstance(raw,str):return None
+    v=raw.strip()
+    if v.startswith("[") and v.endswith("]"):v=v[1:-1]
+    parts=v.split()
+    if not parts or not all(re.fullmatch(r"[+-]?\d+(?:\.\d+)?",p) for p in parts):return None
+    values=[float(p) for p in parts]
+    return values if all(0<=x<=1e12 for x in values) else None
+
+def pet_spawn_groups(fields):
+    groups=[]
+    for field in sorted(fields,key=lambda k:int(k[12:] or "1") if re.fullmatch(r"spawnObjects\d*",k) else 999999):
+        if not re.fullmatch(r"spawnObjects\d*",field):continue
+        suffix=field[len("spawnObjects"):]
+        paths=[pet_record_key(raw) for raw in re.findall(r"(?i)records[\\/][a-z0-9_./@%\\-]+\.dbr",fields[field])]
+        if not paths:continue
+        weights=pet_numeric_array(fields.get("spawnObjectWeights"+suffix))
+        groups.append({"field":field,"records":paths,"weights":weights})
+    return groups
+
+def pet_rank_preview(groups,rank):
+    if type(rank) is not int or rank<1 or not groups:return None
+    rows=[]
+    for g in groups:
+        paths=g["records"];weights=g["weights"]
+        if rank>len(paths):return None
+        if weights is None:
+            if len(groups)!=1:return None
+            weight=1.0
+        elif len(weights)==len(paths):weight=weights[rank-1]
+        else:return None
+        rows.append({"group":g["field"],"record":paths[rank-1],"weight":weight})
+    total=sum(row["weight"] for row in rows)
+    if total<=0:return None
+    for row in rows:row["probability"]=row["weight"]/total
+    return rows
+
 def pet_combat_models(data):
     """Exact root -> creature -> attack evidence; never assume array index or frequency."""
     records=data.get("records",{})
@@ -806,27 +843,30 @@ def pet_combat_models(data):
         f=entry.get("fields",{})
         if f.get("Class") not in ("Skill_SpawnPet","Skill_TargetedSpawnPet"):continue
         if not (key.startswith(("records/skills/playerclass03/","records/skills/playerclass08/")) or "summonrevenantognapesh" in key):continue
+        groups=pet_spawn_groups(f)
         variants=[]
-        for raw in re.findall(r"(?i)records[\\/][a-z0-9_./@%\\-]+\.dbr",f.get("spawnObjects","")):
-            path=pet_record_key(raw)
+        for path in dict.fromkeys(p for g in groups for p in g["records"]):
             if not path:continue
             creature=records.get(path,{}).get("fields",{})
             if creature.get("Class") not in ("Pet","PetPlayerScaling"):
                 variants.append({"record":path,"resolved":False});continue
             attacks={}
             for slot,value in creature.items():
-                if not re.fullmatch(r"(?:attackSkillName|specialAttack\d*SkillName|dyingSkillName)",slot,re.I):continue
+                if not re.fullmatch(r"(?:attackSkillName|specialAttack\d*SkillName|dyingSkillName|buffSelfSkillName|buffOtherSkillName|healSkillName)",slot,re.I):continue
                 target=pet_record_key(value)
                 if not target:continue
                 attack=records.get(target,{}).get("fields",{})
                 row=attacks.setdefault(target,{"record":target,"slots":[],"resolved":bool(attack),"class":attack.get("Class"),"fields":{k:v for k,v in attack.items() if re.match(r"^(offensive|skillCooldown|skillRecharge|skillActiveDuration|skillWeaponDamage)",k)},"rankExpressions":[]})
                 row["slots"].append(slot)
+                prefix=slot[:-len("SkillName")]
+                row.setdefault("slotEvidence",{})[slot]={k:creature[k] for k in (prefix+"Chance",prefix+"Delay",prefix+"Range",prefix+"Timeout") if k in creature}
             for slot,value in creature.items():
                 m=re.fullmatch(r"skillName(\d+)",slot)
                 if m and pet_record_key(value) in attacks:
                     attacks[pet_record_key(value)]["rankExpressions"].append({"slot":m[1],"expression":creature.get("skillLevel"+m[1])})
-            variants.append({"record":path,"resolved":True,"name":creature.get("description"),"scalingClass":creature.get("Class"),"attackSpeedRaw":creature.get("characterAttackSpeed"),"animationRecord":creature.get("charAnimationTableName"),"attacks":list(attacks.values()),"basicAttackTimingKnown":False})
-        models.append({"record":key,"name":f.get("skillDisplayName") or f.get("skillNameTag") or key,"petLimitRaw":f.get("petLimit"),"variants":variants})
+            skillEvidence=[{"slot":slot,"record":pet_record_key(value),"rankExpression":creature.get("skillLevel"+slot[9:]),"class":records.get(pet_record_key(value),{}).get("fields",{}).get("Class")} for slot,value in creature.items() if re.fullmatch(r"skillName\d+",slot) and pet_record_key(value)]
+            variants.append({"skillEvidence":skillEvidence,"record":path,"resolved":True,"name":creature.get("description"),"scalingClass":creature.get("Class"),"attackSpeedRaw":creature.get("characterAttackSpeed"),"animationRecord":creature.get("charAnimationTableName"),"attacks":list(attacks.values()),"basicAttackTimingKnown":False})
+        models.append({"spawnGroups":groups,"rankPreviews":[{"entry":i,"variants":pet_rank_preview(groups,i)} for i in range(1,max((len(g["records"]) for g in groups),default=0)+1)],"record":key,"name":f.get("skillDisplayName") or f.get("skillNameTag") or key,"petLimitRaw":f.get("petLimit"),"variants":variants})
     return {"schema":1,"models":models,"note":"Exact explicit attack slots only. Variant selection, basic weapon attacks, rank expressions, effective damage and timing remain unresolved."}
 
 def pet_root_candidates(paths):
@@ -1178,6 +1218,11 @@ if __name__=="__main__":
         assert model["attacks"][0]["fields"]["offensiveFireMin"]=="10"
         assert model["attacks"][0]["rankExpressions"][0]["expression"]=="1"
         assert not model["basicAttackTimingKnown"]
+        groups=pet_spawn_groups({"spawnObjects":"[\"records/a.dbr\" \"records/b.dbr\"]","spawnObjects2":"[\"records/c.dbr\" \"records/d.dbr\"]","spawnObjectWeights":"[85 80]","spawnObjectWeights2":"[15 20]"})
+        assert len(groups)==2 and pet_rank_preview(groups,2)[1]["record"]=="records/d.dbr"
+        assert pet_rank_preview(groups,1)[0]["probability"]==0.85
+        assert pet_rank_preview(groups,3) is None
+        assert pet_numeric_array("[1 invalid]") is None
         assert pet_direct_root_paths("records/skills/playerclass03/summon.dbr\n  spawnObjects: records/skills/playerclass08/not_a_header.dbr\nrecords/skills/playerclass08/sub/root.dbr\nrecords/skills/playerclass03/pets/creature.dbr\n")==["records/skills/playerclass03/summon.dbr","records/skills/playerclass08/sub/root.dbr"]
         assert pet_root_candidates(["records/skills/playerclass03/a.dbr","records/skills/playerclass08/pets/a.dbr","records/skills/playerclass08/b.dbr","records/skills/playerclass06/a.dbr"])==["records/skills/playerclass03/a.dbr","records/skills/playerclass08/b.dbr"]
         import json, threading, types
