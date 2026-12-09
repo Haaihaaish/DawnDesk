@@ -76,3 +76,42 @@ assert.equal(engine.rrEvidenceGroups(d).get('Flat reduced resistance')[0].amount
 assert.equal(engine.rrCategory('20% Reduced Freeze Duration'),null);
 assert.equal(engine.rrCategory('20% Chance of Reduced Resistances'),null);
 console.log('Passed: summoner ranking, conditional tooltip scope, conversion review and timed resistance wording.');
+
+// One item family, two equip tiers, and one exact table entry. All paths are synthetic.
+const acquisition=new Function('localStorage',js.slice(0,start+1)+
+ 'return {farmRows,acquisitionLinks,acquisitionEvidence,acquisitionShortlist,setup(d,items,aux,recipes,owned){S={data:d,inventory:owned};learnedItems=items;auxData=aux;recipeData=recipes}}')(
+ {getItem:()=>JSON.stringify({difficulty:'Elite',Elite:{'Depraved Sanctuary':true}})});
+const family="Salazar's Sovereign Blade",itemDir='records/items/gearweapons/swords/';
+const low={record:itemDir+'low.dbr',name:family,level:10,stats:{petBonusName:'fixture'}};
+const high={...low,record:itemDir+'high.dbr',level:'20'};
+const table='records/items/loottables/direct.dbr',parent='records/items/loottables/parent.dbr';
+const auxRows=[
+ {kind:'loot table',record:table,fields:{lootName1:low.record.toUpperCase().replaceAll('/','\\'),lootName2:'text '+high.record,description:high.record,lootName3:table}},
+ {kind:'loot table',record:parent,fields:{lootName1:table}}
+];
+const recipes=[{kind:'blueprint',record:'records/items/blueprints/fixture.dbr',fields:{reagent:high.record}}];
+const character={character:{name:'Fixture',level:20},equipment:[]};
+function routeRows(items,owned=[],level=20){
+ const report={...character,character:{...character.character,level}};
+ acquisition.setup(report,items,auxRows,recipes,owned);
+ return acquisition.farmRows(report).find(row=>row.x.name===family);
+}
+const ownedLow={name:family,fields:{basename:low.record}};
+assert.equal(routeRows([low,high],[ownedLow]).status,'Review route');
+assert.equal(acquisition.acquisitionEvidence(high.record).length,1);
+assert.equal(acquisition.acquisitionEvidence(low.record)[0].field,'lootName1');
+assert.match(acquisition.acquisitionLinks(low.record),/Referenced by table records\/items\/loottables\/parent.dbr/);
+assert.match(acquisition.acquisitionLinks(high.record),/Blueprint reference · role unverified/);
+assert.doesNotMatch(acquisition.acquisitionLinks(high.record),/Exact table entry/);
+assert.equal(routeRows([low,high],[ownedLow],12).status,'Already owned');
+assert.equal(routeRows([low,high],[],5).status,'Future level');
+for(const bad of [null,'',true,[],1.5,-1])assert.equal(routeRows([{...low,level:bad}]).status,'Check item tier');
+assert.equal(routeRows([low],[],null).status,'Check item tier');
+const tied={...high,record:itemDir+'other.dbr'};
+for(const variants of [[low,high,tied],[tied,high,low]]){
+ const row=routeRows(variants,[ownedLow]);
+ assert.equal(row.status,'Check item tier');assert.equal(row.base,null);assert.equal(row.top.length,2);
+}
+assert.equal(routeRows([{...low,record:'records/items/gearhead/same.dbr'}]).variants.length,0);
+console.log('Passed: exact loot and parent fields, blueprint-only reference, tier identity, ties, unknown levels and ownership.');
+assert.equal(acquisition.farmRows(character).find(row=>row.x.name==='Death-Watcher Pendant').status,'Check route');
