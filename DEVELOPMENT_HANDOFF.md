@@ -147,3 +147,7 @@ Collect explicit direct pet-scope flat damage, conversions and timed damage line
 ## v0.97 explicit mathematical combat scenarios
 
 Added pure component conversion/flat scaling, continuous DoT refresh or independent stack, bounded deterministic attack event calculation; single-pass conversion and weapon fraction explicitly hypothetical. Isolated scenario lab, not automatic character simulation. Expose raw rank-resolved cooldown/recharge/duration without inferring attack interval. 884 JS adapter assertions passed; Windows and game mechanic verification pending. Backend v0.84 unchanged. No whole-army DPS claim.
+
+## v0.98 automatic mastery coverage
+
+Connect synced report rank reconciliation to candidate creature variants and per-variant attack evidence. Zero-probability candidates excluded. No aggregate DPS or item grant identity inferred. 898 adapter assertions passed; Windows runtime and game semantics remain unverified. Backend v0.84 unchanged.
