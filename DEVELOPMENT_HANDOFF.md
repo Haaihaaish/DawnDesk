@@ -115,3 +115,7 @@ Added browser-local boss scenario draft save/load/delete, scoped to character/le
 ## v0.89 / backend v0.78 pet combat evidence discovery
 
 New bounded pet record traversal follows candidate summon, creature, skill and animation-related DBR references starting from existing skill index. Retains raw fields/links and a local checkpoint, separate from existing indexes. Exact records only; ambiguous and absent replies tracked separately. Desktop-only explicit batch control (40 records), existing request checks and shared database lock. Frontend 792 JS adapter assertions passed; backend includes expanded self-test, which must run in Windows updater before installation. Actual installed database record schema, animation assets and combat meter export schema not yet validated. No measured or automatic full-kit DPS. Backend commit d072fe4d16b98c107f575d3fea9fcf7729380c03. User must approve backend install.
+
+## v0.90 automatic pet extraction
+
+Windows screenshot confirmed v0.79 routing and checkpoint: 501 seed records, 36 resolved, 490 pending, zero unresolved. Frontend now supports sequential automatic extraction, pause after active request, resume from checkpoint, progress during rerenders, stop on errors or no progress, suppress automatic native report during extraction. Backend unchanged. 802 JS adapter assertions passed. Windows automatic loop not yet verified. User must keep browser tab and backend open. No claim of full combat data coverage.
