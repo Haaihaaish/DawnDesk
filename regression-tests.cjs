@@ -212,3 +212,24 @@ actualFixture.equipment=[{name:'Fixture offhand',slot:'Off-hand',rolledTooltip:w
 const actualSnapshot=realGrant.armySnapshot(actualFixture);
 assert.equal([...actualSnapshot.rows.keys()].filter(k=>k.startsWith('grant|')).length,1);
 console.log('Passed: redacted Windows tooltip structure, wrapped grant descriptions, one Revenant source.');
+
+const partialArmy=new Function(js.slice(0,start+1)+'return {armySnapshot,armySectionEvidence,armyReportPanel,setup(d){S={data:d,inventory:[]};armyAlternative=armySnapshot(d)}}')();
+const partialFixture=cabalist(12,false);
+partialFixture.equipment=[{slot:'Chest',name:'Fixture chest'},{slot:'Ring',name:'Fixture ring'}];
+partialFixture.sections['Chest: Fixture chest']='Common Caster Chest Armor · item level 41 · seed 1\n  Required Spirit: 333\n\n    +4% Physique\n    Bonus to All Pets\n      +25% to All Damage\n      +7% Health\n    Granted Skills\n      Battle Cry\n        Bonus to All Pets\n          +90% Fire Damage\n\n  Silk Swatch · Common Component\n    18% Pierce Resistance';
+partialFixture.sections['Ring: Fixture ring']='Common Ring · item level 42 · seed 2\n  Required Spirit: 197\n    Bonus to All Pets\n      +7% Health\n      4% Physical Resistance';
+const partialSnapshot=partialArmy.armySnapshot(partialFixture);
+assert.equal(partialSnapshot.offense.length,1);
+assert.match(partialSnapshot.offense[0],/25% to All Damage \(partial report\)/);
+assert.equal(partialSnapshot.protection.length,3);
+assert.ok(partialSnapshot.notes.every(n=>n.includes('partial saved-section')));
+assert.ok(!partialSnapshot.rows.has('grant|battle cry'));
+partialArmy.setup(partialFixture);
+const armyHtml=partialArmy.armyReportPanel(partialFixture);
+assert.match(armyHtml,/class="army-card"/);
+assert.match(armyHtml,/Report quality warnings/);
+assert.doesNotMatch(armyHtml,/class="delta-table army-roster"/);
+assert.match(armyHtml,/Insufficient data for whole-army damage/);
+partialFixture.equipment.push({...partialFixture.equipment[1]});
+assert.equal(partialArmy.armySectionEvidence(partialFixture,partialFixture.equipment[1]),null);
+console.log('Passed: saved-section pet evidence, conditional exclusion, duplicate equipment ambiguity, responsive army cards.');
