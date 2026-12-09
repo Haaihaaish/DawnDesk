@@ -591,3 +591,16 @@ assert.equal(api({effectEvidence:[{...row,class:'Skill_Modifier'}]})[0].status,'
 assert.equal(api({effectEvidence:[{...row,resolved:false}]})[0].status,'missing record');
 assert.match(js,/Innate abilities, modifiers and buffs/);
 }
+
+{
+const api=new Function(extract('combatKitEvidence','combatKitMarkup')+extract('petRawNumber','petBaseDamage')+'return combatKitEvidence')();
+const ranks=[{name:'Bone Harvest',rank:2,mastery:'Necromancer',lines:['10 Vitality Damage','3 Seconds Skill Recharge']},{name:'Raise Skeletons',rank:5},{name:'Blood of Dreeg',rank:1},{name:'Zero',rank:0}];
+const index={'records/skills/playerclass08/hit.dbr':{name:'Bone Harvest',fields:{Class:'Skill_Attack',offensiveLifeMin:'[10 20]',skillCooldownTime:'3'}},'records/skills/playerclass03/buff.dbr':{name:'Blood of Dreeg',fields:{Class:'Skill_Buff'}}};
+const out=api(ranks,[{name:'Shepherd',stars:5,max:5,lines:['Shepherd’s Call','25% Chance on Attack']}],index);
+assert.equal(out.abilities.length,2);assert.equal(out.abilities[0].rawFields[0].preview,20);assert.equal(out.abilities[0].class,'Skill_Attack');
+assert.equal(out.abilities[1].class,'Skill_Buff');assert.equal(out.constellations[0].stars,5);assert.equal(out.constellations[0].rank,undefined);
+assert.equal(api(ranks,[],{}).abilities[0].status,'record unresolved');
+assert.equal(api(ranks,[],{...index,'records/skills/playerclass08/other.dbr':index['records/skills/playerclass08/hit.dbr']}).abilities[0].status,'ambiguous record');
+assert.match(js,/Synced player and devotion combat kit/);
+assert.match(js,/await refreshSkillDB\(true\);petModelMessage/);
+}
