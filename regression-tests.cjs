@@ -642,3 +642,18 @@ assert.equal(api([a],{...d,resists:{}},6,1000).status,'incomplete');
 assert.equal(api([a],d,0,1000),null);
 assert.match(js,/Multi-source encounter scenario/);
 }
+
+{
+const api=new Function(extract('combatCompareScenarios','bossWorkspace')+extract('combatArmyScenario','armyEncounterLab')+extract('combatDefenceScenario','combatBossScenario')+'return combatCompareScenarios')();
+const d={resists:{Fire:0},reduction:{Fire:0},armour:0,absorption:0},a={id:'pet',count:1,interval:1,first:0,components:[{type:'Fire',min:10,max:10}]},b={...a,count:2};
+assert.equal(api([a],[b],d,10,1000).winner,'B');
+assert.equal(api([a],[b],d,10,50).winner,'B');
+assert.equal(api([b],[a],d,10,50).winner,'A');
+assert.equal(api([a],[a],d,10,50).winner,'tie');
+assert.equal(api([a],[{...b,interval:null}],d,10,50).winner,null);
+assert.equal(api([a],[{...b,interval:null}],d,10,50).status,'incomplete');
+assert.match(js,/Boss Encounter/);
+assert.match(js,/role="tablist"/);
+assert.match(js,/bossRawEvidence/);
+assert.match(js,/Automatic encounter not ready/);
+}
