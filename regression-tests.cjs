@@ -377,3 +377,28 @@ assert.equal(boss(null,attack),null);
 assert.equal(boss(attack,{...attack,count:1.5}),null);
 assert.equal(boss(attack,{...attack,hit:Infinity}),null);
 assert.match(js,/Not measured or whole-army DPS/);
+
+{
+const encounterTest=new Function(extract('bossEncounter','bossSources')+'return bossEncounter')();
+const componentTest={source:'mastery|skeletons',attack:'Basic attack',type:'Vitality',resistance:20,confirmed:true,currentAvailable:true,alternativeAvailable:true,current:{hit:50,hits:12,count:3},alternative:{hit:60,hits:12,count:3}};
+const revenantTest={...componentTest,source:'grant|revenant',currentAvailable:false,alternative:{hit:100,hits:10,count:1}};
+const multiTest=encounterTest([componentTest,revenantTest],30);
+assert.equal(multiTest.currentDamage,1440);assert.equal(multiTest.alternativeDamage,2528);assert.equal(multiTest.breakdown.length,2);
+assert.equal(multiTest.verdict,'alternative');approx(multiTest.currentDps,48);
+assert.ok(encounterTest([componentTest,{...componentTest,attack:' BASIC   ATTACK '}],30).error);
+assert.ok(encounterTest([{...componentTest,confirmed:false}],30).error);
+assert.ok(encounterTest([{...componentTest,resistance:101}],30).error);
+assert.ok(encounterTest([componentTest,{...revenantTest,resistance:30}],30).error);
+assert.ok(encounterTest([{...componentTest,current:{...componentTest.current,hits:''}}],30).error);
+assert.ok(encounterTest([{...componentTest,currentAvailable:false,alternativeAvailable:false}],30).error);
+assert.ok(encounterTest([{...componentTest,source:'player|Bone Harvest'}],30).error);
+assert.equal(encounterTest([revenantTest],30).index,null);
+assert.equal(encounterTest([{...componentTest,resistance:100}],30).verdict,'tie');
+assert.equal(encounterTest([componentTest],60).currentDps,24);
+assert.ok(encounterTest([componentTest],0).error);
+assert.ok(encounterTest([null],30).error);
+const sourceOptionsTest=new Function(extract('bossSources','bossRowMarkup')+'return bossSources')();
+const optsTest=sourceOptionsTest({rows:new Map([['a',[{name:'A'}]],['b',[{name:'B'},{name:'B'}]]]),playerSkills:['Bone Harvest']},{rows:new Map([['c',[{name:'C'}]]]),playerSkills:[]});
+assert.deepEqual(optsTest.map(x=>[x.key,x.current,x.alternative]),[['a',true,false],['c',false,true],['player|Bone Harvest',true,false]]);
+console.log('Passed: multi-component encounters, one-sided sources, duplicate rejection, resistance and duration guards.');
+}
