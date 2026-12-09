@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.79"
+VERSION = "0.80"
 
 def configure_workspace(app):
     import os
@@ -788,6 +788,16 @@ def pet_seed_records(index):
             seeds.add(key)
     return seeds
 
+def pet_valid_fields(fields):
+    if not isinstance(fields,dict):return False
+    if fields.get("Class"):return True
+    template=fields.get("templateName","")
+    return isinstance(template,str) and bool(re.fullmatch(r"database/templates/[a-z0-9_./-]+\.tpl",template.replace("\\","/"),re.I)) and len(fields)>1 and ".." not in template
+
+def pet_pending_priority(key,seeds):
+    core=bool(re.search(r"skeleton|hellhound|familiar|raven|blight.?fiend|og.?napesh|revenant",key,re.I)) and "/nonplayerskills/" not in key and "/enemies/" not in key
+    return (not core,key not in seeds,key)
+
 def pet_combat_status(app):
     data=read_json_file(app.ROOT/"pet-combat-index.json",{})
     if not isinstance(data,dict):data={}
@@ -795,7 +805,7 @@ def pet_combat_status(app):
     seeds=data.get("seeds",[])
     failures=data.get("failures",{})
     pending=data.get("pending",[])
-    return {"schema":1,"seeds":len(seeds),"resolved":len(records),"remaining":len(pending),"failed":len(failures),"examples":[{"record":k,"class":v.get("fields",{}).get("Class",""),"links":len(v.get("links",[]))} for k,v in sorted(records.items())[:12]],"note":"Raw record evidence only. Attack identity, rank arrays, animation duration and effective DPS are not established."}
+    return {"schema":1,"seeds":len(seeds),"resolved":len(records),"remaining":len(pending),"failed":len(failures),"examples":[{"record":k,"class":(v.get("fields",{}).get("Class") or v.get("fields",{}).get("templateName","")),"links":len(v.get("links",[]))} for k,v in sorted(records.items())[:12]],"note":"Raw record evidence only. Attack identity, rank arrays, animation duration and effective DPS are not established."}
 
 def pet_combat_batch(app,c):
     path=app.ROOT/"pet-combat-index.json"
@@ -809,7 +819,7 @@ def pet_combat_batch(app,c):
     # Resume a bounded traversal. Keep unresolved exact paths visible, including
     # references to creature and skill records outside records/skills/.
     pending={k for k in pending if pet_record_key(k)==k and k not in records and k not in failures}
-    keys=sorted(pending,key=lambda k:(k not in seeds,k))[:40]
+    keys=sorted(pending,key=lambda k:pet_pending_priority(k,seeds))[:40]
     if not keys:return pet_combat_status(app)
     raw=skill_batch_command(app,c,"\n".join("db "+k for k in keys),360)
     parsed=parse_batch_records(raw,keys)
@@ -821,7 +831,7 @@ def pet_combat_batch(app,c):
     progressed=0
     for key in keys:
         fields=parsed.get(key)
-        if fields and fields.get("Class"):
+        if pet_valid_fields(fields):
             # Keep raw arrays and asset references unchanged. No rank guessing.
             fields={k:v for k,v in fields.items() if isinstance(v,str) and len(v)<=16000}
             links=pet_record_links(fields)
@@ -1055,6 +1065,12 @@ if __name__=="__main__":
         assert pet_record_key("records/../test.dbr") is None
         assert pet_record_links({"spawnObjects":"records/creatures/pets/test.dbr","skillName1":"records/skills/pets/hit.dbr","description":"records/skills/no.dbr"})==[{"field":"skillName1","record":"records/skills/pets/hit.dbr"},{"field":"spawnObjects","record":"records/creatures/pets/test.dbr"}]
         assert pet_seed_records({"records/skills/test.dbr":{"name":"Raise Skeletons","fields":{}},"records/skills/other.dbr":{"name":"Other","fields":{}}})=={"records/skills/test.dbr"}
+        assert pet_valid_fields({"templateName":"database/templates/characterattributeequations.tpl","characterLife":"charLevel*9"})
+        assert pet_valid_fields({"templateName":"database/templates/petbonus.tpl","offensiveTotalDamageModifier":"18.0"})
+        assert pet_valid_fields({"templateName":"database/templates/charanimationtable.tpl","dHandedAttackAnimSpeed1":"1.0"})
+        assert not pet_valid_fields({"templateName":"database/templates/petbonus.tpl"})
+        assert not pet_valid_fields({"description":"unverified"})
+        assert pet_pending_priority("records/skills/playerclass03/pets/bio_hellhound_01.dbr",set()) < pet_pending_priority("records/creatures/enemies/bios/bio_other.dbr",set())
         import json, threading, types
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from urllib.request import build_opener, ProxyHandler
