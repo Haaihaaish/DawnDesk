@@ -259,3 +259,7 @@ Connect resolved single-variant pet attack candidates with unique positive raw c
 ## v1.0.0-rc.3 isolated gear and raw health scenario integration
 
 Optional comparison of raw pet subset with explicit reported additive non-partial pet-scope damage percentages. Preserve raw baseline and cap applied damage at target health. No effective scaling or upgrade verdict. Propagate population ambiguity and exclude affected groups. Allow explicit transfer of positive raw characterLife arithmetic from selected monster record at assumed level to hypothetical target HP, never as verified difficulty-scaled health. Regression extraction corrected to stop at the next function, avoiding overlapping lexical declarations. 1281 JS adapter assertions passed; inline syntax checked. Browser/Windows/runtime and actual boss/gear validation pending. Backend v0.86 unchanged.
+
+## v1.0.0-rc.4 hypothetical effects integration
+
+Optional bounded generic periodic pre-mitigation damage multiplier and constant uniform percentage-point resistance reduction in auto-filled raw pet subset, disabled by default. Same assumptions applied to both sides of isolated gear comparison; report buffed hits. No game-specific buff/proc binding, stacking, conversion, AI, or effective damage verified. 1295 JS adapter assertions passed; inline syntax checked. Browser/Windows and updater validation pending. Backend v0.86 unchanged.
