@@ -562,3 +562,20 @@ assert.equal(api([model],[{...ranks[0],gear:null}])[0].status,'rank mapping unre
 assert.equal(api([model],[])[0].status,'rank unavailable');
 assert.match(js,/Automatic mastery combat coverage/);
 }
+
+{
+const api=new Function(extract('petPopulationEvidence','petPopulationMarkup')+extract('summonNumbers','signedSummonModifiers')+'return {petPopulationEvidence,petGrantCoverage,petPopulationRoster}')();
+const grant={name:"Summon Revenant of Og'Napesh",source:'Off-hand',lines:['1 Summon Limit','+1 Summon','8 Seconds Skill Recharge']};
+const rows=new Map([["grant|summon revenant of og'napesh",[grant]]]);
+const models=[{record:'records/skills/itemskills/granted/item_summonrevenantognapesh.dbr',variants:[{resolved:true}]},{record:'records/skills/itemskillsgdx3/legendary/summonrevenantognapesh.dbr',variants:[{resolved:true}]}];
+assert.deepEqual(api.petPopulationEvidence(grant),{limit:1,perCast:1,recharge:8,ambiguous:false});
+assert.equal(api.petPopulationEvidence({lines:['1 Summon Limit','2 Summon Limit']}).limit,null);
+assert.equal(api.petPopulationEvidence({lines:['1.5 Summon Limit']}).limit,null);
+assert.equal(api.petGrantCoverage(models,rows)[0].status,'multiple candidate roots');
+assert.equal(api.petGrantCoverage(models,rows)[0].candidates.length,2);
+assert.equal(api.petGrantCoverage(models.slice(0,1),rows)[0].status,'candidate root (unconfirmed)');
+assert.equal(api.petGrantCoverage([],rows)[0].status,'root unresolved');
+assert.equal(api.petPopulationRoster(new Map([['grant|duplicate',[grant,grant]]]))[0].limit,null);
+assert.equal(api.petPopulationRoster(null).length,0);
+assert.match(js,/Synced summon population and item grants/);
+}
