@@ -187,3 +187,7 @@ Read-only, validated literal record-name query using existing gd-edit interface 
 ## v0.98.9 dynamic hypothetical combat windows
 
 Shared encounter engine supports optional periodic source availability and up to eight periodic pre-mitigation direct-hit damage multipliers per source. Existing inputs default to continuous availability/no buffs. Compare UI exposes optional active/downtime and one buff cycle per source, collapsed by default. Skipped hits counted across full selected window, buffed hits only executed before termination. Synchronized source populations and uninterrupted attack clock are assumptions, not actual pet survival/resummon mechanics; no proc probabilities, aura binding or real timings inferred. 1019 JS adapter assertions passed and inline JS syntax checked. Windows/browser validation pending. Backend v0.86 unchanged.
+
+## v0.98.10 enemy level arithmetic preview
+
+Restricted arithmetic parser for literal values and charLevel, exponent precedence, finite/range checks, no eval. Per-candidate preview for selected stat fields, no difficulty modifiers, linked bio records, stat array indexing or effective stats inferred. No automatic transfer to simulator. 1045 JS adapter assertions passed; inline syntax checked; Windows/browser validation pending. Backend v0.86 unchanged.
