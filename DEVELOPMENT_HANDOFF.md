@@ -223,3 +223,7 @@ Deduplicate indexed variants by normalized exact record path. Conflicting levels
 ## v0.99.3 bundled combat/farming/performance stability
 
 Surface saved source-ID observation coverage without granting verified status; grouped accessible farming shortlist (not optimal route or drop-rate model); index learned items by normalized name once per farming pass; cache hypothetical per-multiplier defence calculations and exclude neutral buffs from buffed-hit counts. 1147 JS adapter assertions passed and inline syntax checked. Browser, actual performance, game semantics and Windows tests pending. Backend v0.86 unchanged.
+
+## v0.99.4 bundled interface/performance/update guards
+
+Filter inventory before candidate detail calculation and reuse grid candidate metadata; cap artwork hydration to eight workers per generation, stop stale queues, avoid duplicate inventory hydration. Preserve Boss Encounter tab across render; mobile farming category and narrow input styles. Guard live UI updater against concurrent invocation, mobile read-only mode and additional extraction states; validate response and avoid automatic native-sheet start during update. 1160 JS adapter assertions passed; inline syntax checked. Browser runtime, benchmarks and actual updater/rollback tests not run; updater Python source not retrieved. Backend v0.86 unchanged.
