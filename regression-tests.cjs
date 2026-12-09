@@ -252,3 +252,47 @@ console.log('Passed: partial bonus sums, unit isolation, missing comparison fiel
 
 assert.match(js,/army-bonus-value/);
 assert.match(js,/army-bonus-evidence/);
+
+const mastery=new Function(
+ js.slice(js.indexOf('const cabalistPlan='),js.indexOf('function changePointPlan('))+
+ extract('nativeSkillGroups','nativeDevotions')+extract('rankEvidence','rankEvidencePanel')+
+ "const buildSkill='',buildDamage='',localStorage={getItem:()=>JSON.stringify({'Raise Skeletons':8})};return {pointRows,cleanPointPlan,pointBudget};"
+)();
+function masteryReport(level,report,budget=4){
+ return {character:{name:'Fixture',masteries:[{name:'Necromancer'}],unspent:{skill:budget}},
+ skills:[{name:'Raise Skeletons',level}],sections:{'Necromancer (12)':report}};
+}
+const skillName='Raise Skeletons';
+function room(d){return mastery.pointRows(d).find(row=>row.name===skillName).room}
+const geared=masteryReport('14','Raise Skeletons 17/16 (+3 from gear)');
+assert.equal(room(geared),2);
+assert.deepEqual(mastery.cleanPointPlan(geared),{[skillName]:2});
+assert.equal(room(masteryReport(14,'Raise Skeletons 14/16')),2);
+assert.equal(room(masteryReport(16,'Raise Skeletons 18/16 (+2 from gear)')),0);
+for(const level of [0,null,'',true,[],1.5,-1]){
+ assert.equal(room(masteryReport(level,'Raise Skeletons 1/16')),0);
+}
+for(const report of ['Raise Skeletons 15/16','Raise Skeletons 13/16 (+1 from gear)',
+ 'Raise Skeletons 17/16 (+2 from gear)','Raise Skeletons 14/0',
+ 'Raise Skeletons 14/16\nRaise Skeletons 14/16']){
+ assert.equal(room(masteryReport(14,report)),0);
+}
+assert.equal(room(masteryReport(2,'Raise Skeletons 2/16 (+2 from gear)')),0);
+const duplicate=masteryReport(14,'Raise Skeletons 14/16');
+duplicate.skills.push({name:'RAISE SKELETONS',level:14});
+assert.deepEqual(mastery.cleanPointPlan(duplicate),{});
+const other=masteryReport(14,'');
+other.character.masteries.push({name:'Occultist'});
+other.sections['Occultist (12)']='Raise Skeletons 14/16';
+assert.equal(room(other),0);
+for(const raw of [true,[],[3],' ',1.5,-1]){
+ const d=masteryReport(14,'Raise Skeletons 14/16',raw);
+ assert.equal(mastery.pointBudget(d),null);
+ assert.deepEqual(mastery.cleanPointPlan(d),{});
+}
+assert.deepEqual(mastery.cleanPointPlan(masteryReport(14,'Raise Skeletons 14/16','1')),{[skillName]:1});
+console.log('Passed: mastery rank reconciliation, duplicate and cross-mastery evidence, caps and budgets.');
+const overNormalCap=mastery.pointRows(masteryReport(17,'Raise Skeletons 17/16')).find(r=>r.name===skillName);
+assert.equal(overNormalCap.known,false);
+assert.equal(overNormalCap.room,0);
+assert.match(overNormalCap.issue,/exceeds/);

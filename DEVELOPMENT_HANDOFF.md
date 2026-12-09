@@ -57,3 +57,9 @@ User supplied screenshots of v0.83-preview.1 on Windows: identical reports showe
 - Native Node regressions and the Windows backend self-test passed for the preview code. Windows preview checks confirmed character sync, inventory and stash access, and the new army-comparison layout. The stable build changes only the displayed frontend version from preview.2.
 - Isolated Windows tests used the production updater and recovery scripts with pinned release files: checksum rejection, backend approval, update, and byte-for-byte restoration of both prior files passed. No live production migration was part of that test. Back up the frontend/backend pair and settings before updating and verify character sync afterward. To test the restored pair, run the restored extension directly rather than immediately re-running the automatic updater.
 - Phone sync is deferred until v1.0. Mastery planning and blueprint extraction are outside this release.
+
+## v0.84 mastery planner release
+
+- The existing Cabalist planner now checks the reported normal cap, available points, and saved versus mastery-report ranks before suggesting an allocation. Missing, duplicate, inconsistent and gear-only evidence stays unresolved. The planner does not modify saves or allocate locked skills.
+- Native Node regression suite passed. On Windows, exact preview UI with synthetic reports passed add/remove, normal cap, shared budget, reload persistence, conflicting rank exclusion and zero-point guards. A private real Windows report also verified the zero-point and capped-skill behavior. The stable frontend changes only the displayed version from preview.1. Backend remains v0.77.
+- Verified mastery-bar prerequisites and devotion graph/refund checks are separate milestones. Phone sync remains deferred to v1.0.
