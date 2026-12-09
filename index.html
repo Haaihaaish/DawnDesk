@@ -23,7 +23,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 
 .beta-decision{min-width:0;overflow-wrap:anywhere;padding:.55rem 0;border-top:1px solid #544831}.beta-decision h3,.beta-decision p{margin:.25rem 0}.beta-decision details>summary,details[data-beta]>summary{cursor:pointer;padding:.45rem 0}.beta-decision details{max-width:100%}
 .boss-share{height:8px;background:#3b382e;border-radius:4px;overflow:hidden;margin-top:8px}.boss-share span{display:block;height:100%;background:#aaa79e}.boss-share.alt span{background:#c5a66a}.boss-draft-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.98.1</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.98.2</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Guide','Settings'];
@@ -1498,6 +1498,23 @@ function petReportEvidence(){
  return {ranks,gear:petGearDamageEvidence(snapshot.bonusEntries),extra:snapshot.extraPetEvidence,rows:snapshot.rows,notes:snapshot.notes};
  }catch(e){return {ranks:[],gear:null,notes:['Character report evidence unavailable.']}}
 }
+function petEffectRows(creature){
+ const rows=[];
+ for(const e of creature?.effectEvidence||[]){
+ const raw=e.rankExpression;
+ const rank=typeof raw==='string'&&/^\d+$/.test(raw.trim())&&Number.isSafeInteger(Number(raw))?Number(raw):null;
+ const status=!e.resolved?'missing record':rank===0?'base rank zero':rank===null?'rank unresolved':e.class==='Skill_Passive'?'innate passive candidate':e.class==='Skill_Modifier'?'modifier target unresolved':'buff or trigger candidate';
+ const fields=Object.entries(e.fields||{}).map(([field,value])=>({field,value,entry:rank>0?petRawNumber(value,rank):null}));
+ const payload=Object.entries(e.payloadFields||{}).map(([field,value])=>({field,value})); // Parent rank is not assumed to be payload rank.
+ rows.push({...e,rank,status,fields,payload});
+ }
+ return rows;
+}
+function petEffectMarkup(creature){
+ const rows=petEffectRows(creature);
+ if(!rows.length)return '<p class="muted">No innate/buff payload evidence available; backend v0.85 required.</p>';
+ return '<details><summary>Innate abilities, modifiers and buffs ('+rows.length+' references)</summary><p>Not automatically applied. Rank, target, activation, stacking and uptime require verification.</p>'+rows.map(e=>'<details><summary>'+esc(e.record.split('/').pop())+' · '+esc(e.status)+'</summary><p>'+esc(e.slot)+' · '+esc(e.class||'Unknown class')+' · raw rank '+esc(String(e.rankExpression??'unknown'))+'</p>'+e.fields.map(f=>'<p>'+esc(f.field)+': '+esc(String(f.entry??f.value))+'</p>').join('')+(e.payloadRecord?'<p>Buff payload: '+esc(e.payloadRecord)+' · '+(e.payloadResolved?'resolved':'missing')+'</p>'+e.payload.map(f=>'<p>'+esc(f.field)+': '+esc(String(f.value))+'</p>').join(''):'')+'</details>').join('')+'</details>';
+}
 function petRankMarkup(m,entry){
  const preview=m.rankPreviews?.find(x=>x.entry===entry),evidence=petReportEvidence();
  if(!Array.isArray(preview?.variants)||!preview.variants.length)return '<p>Rank-entry mapping unavailable. No variant assumed.</p>';
@@ -1505,7 +1522,7 @@ function petRankMarkup(m,entry){
  const creature=m.variants.find(x=>x.record===v.record);
  const weight=Number(v.probability);
  if(!Number.isFinite(weight)||weight<0||weight>1)return '<p>Invalid probability evidence.</p>';
- return '<div class="army-card"><strong>'+esc(creature?.name||v.record.split('/').pop())+'</strong><p>'+esc(v.record)+'</p><p>Base spawn weight: '+(weight*100).toFixed(2)+'% · '+(creature?.resolved?'Creature resolved':'Missing creature')+'</p>'+((creature?.attacks||[]).map(a=>{
+ return '<div class="army-card"><strong>'+esc(creature?.name||v.record.split('/').pop())+'</strong><p>'+esc(v.record)+'</p><p>Base spawn weight: '+(weight*100).toFixed(2)+'% · '+(creature?.resolved?'Creature resolved':'Missing creature')+'</p>'+petEffectMarkup(creature)+((creature?.attacks||[]).map(a=>{
  const raw=petBaseDamage(a),extra=petRawExtraFields(a),timing=petTimingEvidence(a);
  const scenario=evidence.gear?raw.components.map(c=>({c,scaled:petGearScenario(c,evidence.gear,creature?.scalingClass)})).filter(x=>x.scaled):[];
  const details=raw.rank===0?'Base rank zero; activation not established':raw.rank===null?'Attack rank unresolved':raw.components.length?raw.components.map(x=>esc(x.type)+': '+x.min+(x.max===null?' (minimum field only)':'–'+x.max)).join(' · '):'No supported direct damage fields';
