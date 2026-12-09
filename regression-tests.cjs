@@ -359,3 +359,46 @@ const matchedRing=compareRows(new Map([['pet',bonus('Aether Damage',12)]]),new M
 assert.equal(matchedRing.label,'Aether Damage');
 assert.equal(matchedRing.delta,8);
 console.log('Passed: Compare retains matched stat labels for the build verdict.');
+
+const boss=new Function(extract('bossComponent','bossUpdate')+'return bossComponent')();
+const attack={hit:50,hits:12,count:3};
+assert.deepEqual(boss(attack,attack),{index:100,currentDamage:1440,alternativeDamage:1440,currentDps:48,alternativeDps:48,verdict:'tie'});
+assert.equal(boss(attack,{...attack,hit:60}).index,120);
+assert.equal(boss(attack,{...attack,hits:15}).index,125);
+assert.equal(boss(attack,{hit:45,hits:12,count:4}).verdict,'alternative');
+assert.equal(boss(attack,{hit:45,hits:9,count:4}).verdict,'current');
+for(const field of ['hit','hits','count'])assert.equal(boss(attack,{...attack,[field]:''}),null);
+assert.equal(boss({...attack,hits:0},attack),null);
+assert.equal(boss(attack,{...attack,hits:0}).index,0);
+console.log('Passed: boss component baseline, hit and activity changes, reversal, missing coverage and zero denominator.');
+
+assert.equal(boss(attack,{...attack,hit:60}).alternativeDps,57.6);
+assert.equal(boss(null,attack),null);
+assert.equal(boss(attack,{...attack,count:1.5}),null);
+assert.equal(boss(attack,{...attack,hit:Infinity}),null);
+assert.match(js,/Not measured or whole-army DPS/);
+
+{
+const encounterTest=new Function(extract('bossEncounter','bossSources')+'return bossEncounter')();
+const componentTest={source:'mastery|skeletons',attack:'Basic attack',type:'Vitality',resistance:20,confirmed:true,currentAvailable:true,alternativeAvailable:true,current:{hit:50,hits:12,count:3},alternative:{hit:60,hits:12,count:3}};
+const revenantTest={...componentTest,source:'grant|revenant',currentAvailable:false,alternative:{hit:100,hits:10,count:1}};
+const multiTest=encounterTest([componentTest,revenantTest],30);
+assert.equal(multiTest.currentDamage,1440);assert.equal(multiTest.alternativeDamage,2528);assert.equal(multiTest.breakdown.length,2);
+assert.equal(multiTest.verdict,'alternative');approx(multiTest.currentDps,48);
+assert.ok(encounterTest([componentTest,{...componentTest,attack:' BASIC   ATTACK '}],30).error);
+assert.ok(encounterTest([{...componentTest,confirmed:false}],30).error);
+assert.ok(encounterTest([{...componentTest,resistance:101}],30).error);
+assert.ok(encounterTest([componentTest,{...revenantTest,resistance:30}],30).error);
+assert.ok(encounterTest([{...componentTest,current:{...componentTest.current,hits:''}}],30).error);
+assert.ok(encounterTest([{...componentTest,currentAvailable:false,alternativeAvailable:false}],30).error);
+assert.ok(encounterTest([{...componentTest,source:'player|Bone Harvest'}],30).error);
+assert.equal(encounterTest([revenantTest],30).index,null);
+assert.equal(encounterTest([{...componentTest,resistance:100}],30).verdict,'tie');
+assert.equal(encounterTest([componentTest],60).currentDps,24);
+assert.ok(encounterTest([componentTest],0).error);
+assert.ok(encounterTest([null],30).error);
+const sourceOptionsTest=new Function(extract('bossSources','bossRowMarkup')+'return bossSources')();
+const optsTest=sourceOptionsTest({rows:new Map([['a',[{name:'A'}]],['b',[{name:'B'},{name:'B'}]]]),playerSkills:['Bone Harvest']},{rows:new Map([['c',[{name:'C'}]]]),playerSkills:[]});
+assert.deepEqual(optsTest.map(x=>[x.key,x.current,x.alternative]),[['a',true,false],['c',false,true],['player|Bone Harvest',true,false]]);
+console.log('Passed: multi-component encounters, one-sided sources, duplicate rejection, resistance and duration guards.');
+}
