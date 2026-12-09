@@ -353,3 +353,9 @@ assert.match(recommendation.detail,/4% → 12%/);assert.match(recommendation.det
 console.log('Passed: Cabalist next point, budget and lock reasons, compared gear fields and unmatched protection.');
 
 assert.match(recommendation.reason,/\+8 percentage points of reported pet aether damage/);
+
+const compareRows=new Function(extract('swapEvidence','reviewSwap')+'return swapEvidence')();
+const matchedRing=compareRows(new Map([['pet',bonus('Aether Damage',12)]]),new Map([['pet',bonus('Aether Damage',4)]])).gains[0];
+assert.equal(matchedRing.label,'Aether Damage');
+assert.equal(matchedRing.delta,8);
+console.log('Passed: Compare retains matched stat labels for the build verdict.');

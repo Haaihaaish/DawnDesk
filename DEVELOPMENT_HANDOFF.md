@@ -83,3 +83,7 @@ For Windows validation, record the installed game build, expansions and mod conf
 In Build advice, a Necromancer/Occultist with Pet & summon focus sees Equip, Farm and Spend a point first. Equip shows a candidate for comparison and the largest positively weighted matched bonus increase when available. A percentage-point delta compares two reported item bonuses. Unmatched fields never supply a zero baseline. Expand the evidence for exact lines, protection and named summon sources. Farm requires manually confirmed access and a unique equip-eligible tier; the encounter drop remains subject to review. Spend a point uses remaining budget, queued ranks, the reported cap and the existing mastery guard. Positive mastery bars agreeing with report headings describe investment only.
 
 Cloud Chromium fixtures at 1280 and 360 pixels covered an owned ring with 4% versus 12% pet Aether Damage, a manually accessible Salazar family route and one available skill point. With a missing equipped tooltip, unchecked Elite access and zero points, each decision stated what prevented action. During Windows review repeat these checks with an authorised report and a real owned candidate.
+
+## v0.86 Cabalist beta release preparation
+
+PR #4 identifies the frontend as v0.86 in the DawnDesk header. The backend remains v0.77. On Windows, check the header after reloading, compare an owned ring against the intended equipped ring, and use Overview → Open farming assistant with the route details initially collapsed.
