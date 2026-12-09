@@ -657,3 +657,21 @@ assert.match(js,/role="tablist"/);
 assert.match(js,/bossRawEvidence/);
 assert.match(js,/Automatic encounter not ready/);
 }
+
+{
+const api=new Function(extract('automaticEncounterSources','automaticEncounterMarkup')+'return automaticEncounterSources')();
+const v={record:'records/pet.dbr',resolved:true,probability:1};
+const a={record:'records/hit.dbr',variant:v.record,active:true,complete:true,components:[{type:'Fire',min:10,max:20}],timing:[{field:'skillCooldownTime',value:3}]};
+const coverage=[{name:'Raise Skeletons',status:'candidate rank 2',variants:[v],attacks:[a]},{name:'Summon Familiar',status:'not invested',variants:[],attacks:[]}];
+const p=[{key:'mastery|raise skeletons',name:'Raise Skeletons',limit:6}];
+const plan=api(coverage,p,[],{abilities:[{name:'Bone Harvest',source:'Necromancer',rank:2,status:'named candidate'}],constellations:[{name:'Shepherd'}]});
+assert.equal(plan.sources.length,3);assert.equal(plan.eligible,0);assert.equal(plan.status,'incomplete');
+assert.equal(plan.sources[0].reportedLimit,6);assert.equal(plan.sources[0].count,null);assert.equal(plan.sources[0].interval,null);
+assert.equal(plan.sources[0].rawTiming[0].value,3);assert.equal(plan.sources[0].components[0].min,10);
+assert.equal(plan.sources[1].kind,'mastery ability');assert.equal(plan.sources[2].kind,'devotion');
+assert.equal(api([{...coverage[0],status:'rank mapping unresolved'}],p,[],{}).sources[0].components.length,0);
+assert.match(api([{...coverage[0],variants:[{...v,probability:0.5}]}],p,[],{}).sources[0].issues.join(' '),/Invalid or incomplete/);
+assert.match(api(coverage,[],[],{}).sources[0].issues.join(' '),/limit unresolved/);
+assert.equal(api([],[],[{name:'Revenant',source:'Off-hand',status:'multiple candidate roots',population:{limit:1}}],{}).sources[0].kind,'item grant');
+assert.match(js,/Automatic encounter source plan/);
+}
