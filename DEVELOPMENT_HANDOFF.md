@@ -247,3 +247,7 @@ Auto-load existing local models once per character report when opening desktop B
 ## v0.99.9 shared actor rotation damage
 
 Connect hypothetical priority rotation event starts to the existing army damage scheduler via explicit bounded strictly increasing timestamps, including empty schedules. Two assumed attacks share a single actor lock; damage is mitigated and capped by target health. Diagnostics-only manual hypothetical calculator, not automatic effective combat. 1226 JS adapter assertions passed and inline syntax checked; browser and Windows tests pending. Backend v0.86 unchanged.
+
+## v1.0.0-rc.1 multi-actor hypothetical integration candidate
+
+Multiple independent actor groups with per-actor shared-lock priority rotations, bounded total event budget, synchronized identical copies, target mitigation and pooled simultaneous overkill attribution. Per-actor and per-attack contributions. Diagnostic manual player/summon scenario only; automatic effective stats, actual game AI and boss scaling still unverified. 1244 JS adapter assertions passed; inline syntax checked. Release candidate, not stable. Browser, Windows and updater validation pending. Backend v0.86 unchanged.
