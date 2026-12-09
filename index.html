@@ -25,7 +25,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .boss-share{height:8px;background:#3b382e;border-radius:4px;overflow:hidden;margin-top:8px}.boss-share span{display:block;height:100%;background:#aaa79e}.boss-share.alt span{background:#c5a66a}.boss-draft-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 
 .boss-workspace{margin:1rem 0;min-width:0}.boss-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.boss-head h2{margin:0}.boss-head p{margin:.3rem 0}.boss-pill{font-size:.75rem;border:1px solid currentColor;padding:4px 9px;border-radius:99px;opacity:.75}.boss-tabs{display:flex;gap:6px;margin:1rem 0;flex-wrap:wrap}.boss-tabs button{flex:1;min-width:90px}.boss-tabs button[aria-selected=true]{outline:2px solid #b99b63;outline-offset:-2px}.boss-workspace [hidden],#bossRawEvidence[hidden]{display:none!important}.boss-summary,.boss-compare-grid,.boss-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.boss-summary{grid-template-columns:repeat(3,minmax(0,1fr));margin:1rem 0}.boss-summary>div,.boss-side,.boss-notice,.boss-settings{border:1px solid #7775;border-radius:10px;padding:12px;min-width:0}.boss-summary strong,.boss-result strong{display:block;font-size:1.3rem}.boss-summary small,.boss-result small,.boss-kit small{display:block;opacity:.75}.boss-kit>div{padding:10px 0;border-bottom:1px solid #7774;overflow-wrap:anywhere}.boss-notice{margin:1rem 0}.boss-notice p{margin:.4rem 0}.boss-primary{margin:1rem 0;width:100%;min-height:44px}.boss-inputs label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;min-width:0}.boss-inputs input{width:100%;box-sizing:border-box;min-width:0}.boss-settings{margin:12px 0}.boss-side details{margin:8px 0}.boss-result{display:grid;gap:4px;margin:10px 0}.boss-result strong{overflow-wrap:anywhere}.boss-side h3{margin-top:0}@media(max-width:650px){.boss-compare-grid{grid-template-columns:1fr}.boss-summary{grid-template-columns:1fr}.boss-summary>div{display:flex;justify-content:space-between;align-items:center}.boss-tabs button{min-width:0;font-size:.85rem}.boss-inputs{gap:8px}}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.98.14</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.99</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Guide','Settings'];
@@ -1838,6 +1838,15 @@ function calibrationEntry(source,context,samples,assumed){
  if(typeof source!=='string'||!source.trim()||source.length>800||typeof context!=='string'||!context.trim()||context.length>180||!combatObservationStats(samples,assumed))return null;
  return {source,context:context.trim(),samples:samples.map(x=>({time:x.time,damage:x.damage})),assumed:assumed===null?null:{interval:assumed.interval,damage:assumed.damage}};
 }
+function calibrationStorageState(raw){
+ if(raw===null||raw==='')return {ok:true,entries:[]};
+ if(typeof raw!=='string'||raw.length>500000)return {ok:false,entries:[]};
+ try{const data=JSON.parse(raw);
+ if(data?.schema!==1||!Array.isArray(data.entries)||data.entries.length>30)return {ok:false,entries:[]};
+ const entries=data.entries.map(x=>x&&calibrationEntry(x.source,x.context,x.samples,x.assumed));
+ return entries.every(Boolean)?{ok:true,entries}:{ok:false,entries:[]};
+ }catch(e){return {ok:false,entries:[]}}
+}
 function calibrationLibrary(raw){
  if(typeof raw!=='string'||raw.length>500000)return [];
  try{const data=JSON.parse(raw);if(data?.schema!==1||!Array.isArray(data.entries)||data.entries.length>30)return [];
@@ -1850,12 +1859,14 @@ function calibrationSourceOptions(plan){
 }
 const CAL_LIBRARY_KEY='dawndesk-combat-calibration-v1';
 let calibrationOptions=[];
-function readCalibrationLibrary(){try{return calibrationLibrary(localStorage.getItem(CAL_LIBRARY_KEY)||'')}catch(e){return []}}
+function readCalibrationState(){try{return calibrationStorageState(localStorage.getItem(CAL_LIBRARY_KEY))}catch(e){return {ok:false,entries:[]}}}
+function readCalibrationLibrary(){return readCalibrationState().entries}
 function writeCalibrationLibrary(entries){
  try{const raw=JSON.stringify({schema:1,entries});if(entries.length>30||raw.length>500000)return false;localStorage.setItem(CAL_LIBRARY_KEY,raw);return true}catch(e){return false}
 }
 function calibrationSavedMarkup(){
- const entries=readCalibrationLibrary();
+ const state=readCalibrationState();if(!state.ok)return '<p>Stored observations are unreadable. Existing data will not be overwritten.</p>';
+ const entries=state.entries;
  return entries.length?entries.map((x,i)=>'<div class="army-card"><strong>'+esc(calibrationOptions.find(v=>v.id===x.source)?.label||'Source not in current plan')+'</strong><p>'+esc(x.context)+' · '+x.samples.length+' observations</p><small>Self-entered; not verified or applied to simulation.</small><p><button onclick="loadCalibrationEntry('+i+')">Load observations</button> <button onclick="deleteCalibrationEntry('+i+')">Delete</button></p></div>').join(''):'<p>No saved observation sets.</p>';
 }
 function saveCalibrationEntry(){
@@ -1864,7 +1875,8 @@ function saveCalibrationEntry(){
  const i=el('calInterval')?.value||'',d=el('calDamage')?.value||'',assumed=i===''&&d===''?null:{interval:i===''?NaN:Number(i),damage:d===''?NaN:Number(d)};
  const entry=calibrationOptions.some(x=>x.id===source)?calibrationEntry(source,context,samples,assumed):null;
  if(!entry){n.textContent='Select a unique current source and enter valid observations before saving.';return}
- const entries=readCalibrationLibrary();
+ const state=readCalibrationState();if(!state.ok){n.textContent='Stored observations are unreadable; save blocked to preserve existing data.';return}
+ const entries=state.entries;
  if(!writeCalibrationLibrary([...entries,entry])){n.textContent='Save failed: storage unavailable or limit reached (30 sets / 500 KB). Existing entries retained.';return}
  n.textContent='Saved locally as unverified evidence.';el('calSaved').innerHTML=calibrationSavedMarkup();
 }
@@ -1876,7 +1888,7 @@ function loadCalibrationEntry(i){
  n.textContent='Loaded for review only. Reconfirm source and encounter context before saving again.';runCombatCalibration();
 }
 function deleteCalibrationEntry(i){
- const entries=readCalibrationLibrary(),n=el('calLibraryStatus');if(!n||!entries[i])return;
+ const state=readCalibrationState(),entries=state.entries,n=el('calLibraryStatus');if(!n)return;if(!state.ok){n.textContent='Stored observations are unreadable; delete blocked.';return}if(!entries[i])return;
  if(!confirm('Delete this locally saved observation set?'))return;
  if(!writeCalibrationLibrary(entries.filter((_,j)=>j!==i))){n.textContent='Delete failed; stored evidence unchanged.';return}
  n.textContent='Observation set deleted.';el('calSaved').innerHTML=calibrationSavedMarkup();
@@ -1991,8 +2003,9 @@ function runBossComparison(){
 }
 function petRankPanel(){
  if(!Array.isArray(petModelData?.models))return '';
- return bossWorkspace(petModelData.models,petReportEvidence())+'<section id="bossRawEvidence" hidden><h3>Rank-entry and base damage preview</h3><p>Select a database array entry to inspect candidate creatures and raw attack damage. This is not your confirmed effective skill rank or DPS. Isolated gear-percent examples include only unambiguous pet-scope percentage lines from complete equipped item reports. They exclude innate modifiers, conversions, flat damage, buffs, crits, weapon damage, mitigation and timing; the displayed multiplier is a hypothetical additive scenario, not a validated Grim Dawn damage formula.</p>'+petModelData.models.map((m,i)=>{
- const evidence=petReportEvidence(),candidate=petCharacterRank(m,evidence.ranks);
+ const evidence=petReportEvidence();
+ return bossWorkspace(petModelData.models,evidence)+'<section id="bossRawEvidence" hidden><h3>Rank-entry and base damage preview</h3><p>Select a database array entry to inspect candidate creatures and raw attack damage. This is not your confirmed effective skill rank or DPS. Isolated gear-percent examples include only unambiguous pet-scope percentage lines from complete equipped item reports. They exclude innate modifiers, conversions, flat damage, buffs, crits, weapon damage, mitigation and timing; the displayed multiplier is a hypothetical additive scenario, not a validated Grim Dawn damage formula.</p>'+petModelData.models.map((m,i)=>{
+ const candidate=petCharacterRank(m,evidence.ranks);
  const entries=(m.rankPreviews||[]).filter(x=>Number.isSafeInteger(x.entry)&&x.entry>0);
  if(!entries.length)return '<p>'+esc(m.name||m.record)+': requires rank-aware backend v0.84.</p>';
  const saved=petPreviewEntries.get(m.record),entry=entries.some(x=>x.entry===saved)?saved:candidate.entry??entries[0].entry;
