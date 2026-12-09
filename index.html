@@ -23,7 +23,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 
 .beta-decision{min-width:0;overflow-wrap:anywhere;padding:.55rem 0;border-top:1px solid #544831}.beta-decision h3,.beta-decision p{margin:.25rem 0}.beta-decision details>summary,details[data-beta]>summary{cursor:pointer;padding:.45rem 0}.beta-decision details{max-width:100%}
 .boss-share{height:8px;background:#3b382e;border-radius:4px;overflow:hidden;margin-top:8px}.boss-share span{display:block;height:100%;background:#aaa79e}.boss-share.alt span{background:#c5a66a}.boss-draft-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.98</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.98.1</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Guide','Settings'];
@@ -1495,7 +1495,7 @@ function petReportEvidence(){
  try{
  const d=S?.data;if(!d?.character)return {ranks:[],gear:null,notes:[]};
  const ranks=rankEvidence(d),snapshot=armySnapshot(d);
- return {ranks,gear:petGearDamageEvidence(snapshot.bonusEntries),extra:snapshot.extraPetEvidence,notes:snapshot.notes};
+ return {ranks,gear:petGearDamageEvidence(snapshot.bonusEntries),extra:snapshot.extraPetEvidence,rows:snapshot.rows,notes:snapshot.notes};
  }catch(e){return {ranks:[],gear:null,notes:['Character report evidence unavailable.']}}
 }
 function petRankMarkup(m,entry){
@@ -1549,9 +1549,43 @@ function petAutomaticCoverage(models,ranks){
  }
  return result;
 }
+function petPopulationEvidence(row){
+ const stats=summonNumbers(row?.lines||[]);
+ const positiveInteger=x=>Number.isSafeInteger(x)&&x>0&&x<=1000;
+ return {limit:positiveInteger(stats.limit)?stats.limit:null,perCast:positiveInteger(stats.perCast)?stats.perCast:null,recharge:Number.isFinite(stats.recharge)&&stats.recharge>0?stats.recharge:null,ambiguous:Object.values(stats).includes('Ambiguous')};
+}
+function petGrantCoverage(models,rows){
+ const grants=[];
+ if(!(rows instanceof Map))return grants;
+ for(const [key,entries] of rows){
+ if(!key.startsWith('grant|'))continue;
+ for(const grant of entries){
+ const norm=String(grant.name||'').trim().toLowerCase().replace(/[’']/g,"'");
+ const isRevenant=/^(?:summon )?revenant of og'napesh$/.test(norm);
+ // Known record family only. Multiple versions are never chosen from a name alone.
+ const candidates=isRevenant?models.filter(m=>/\/summonrevenantognapesh\.dbr$|\/item_summonrevenantognapesh\.dbr$/i.test(m.record)):models.filter(m=>typeof m.name==='string'&&m.name.trim().toLowerCase()===norm);
+ const status=entries.length!==1?'duplicate grant evidence':candidates.length===1?'candidate root (unconfirmed)':candidates.length>1?'multiple candidate roots':'root unresolved';
+ grants.push({name:grant.name,source:grant.source,scaling:grant.scaling,status,population:petPopulationEvidence(grant),candidates:candidates.map(m=>({record:m.record,variants:(m.variants||[]).length,resolved:(m.variants||[]).filter(v=>v.resolved).length}))});
+ }
+ }
+ return grants;
+}
+function petPopulationRoster(rows){
+ if(!(rows instanceof Map))return [];
+ return [...rows.entries()].map(([key,entries])=>{
+ const entry=entries[0],p=entries.length===1?petPopulationEvidence(entry):{limit:null,perCast:null,recharge:null,ambiguous:true};
+ return {key,name:entry?.name||key,source:entry?.source||'',...p};
+ });
+}
+function petPopulationMarkup(evidence,models){
+ const roster=petPopulationRoster(evidence.rows),grants=petGrantCoverage(models,evidence.rows);
+ if(!roster.length)return '<p>No unique synced summon population evidence available.</p>';
+ const show=x=>x==null?'Unresolved':String(x);
+ return '<h3>Synced summon population and item grants</h3><p>Reported limit is tooltip evidence, not a confirmed simultaneous population. Support-skill and equipment modifiers may already be included; limits are not added together.</p><div class="table-scroll"><table><thead><tr><th>Summon</th><th>Reported limit</th><th>Per cast</th><th>Recharge (s)</th></tr></thead><tbody>'+roster.map(x=>'<tr><td>'+esc(x.name)+'<br><small>'+esc(x.source)+'</small></td><td>'+show(x.limit)+'</td><td>'+show(x.perCast)+'</td><td>'+show(x.recharge)+(x.ambiguous?' · conflicting evidence':'')+'</td></tr>').join('')+'</tbody></table></div>'+grants.map(g=>'<details class="army-card"><summary>'+esc(g.name)+' · '+esc(g.status)+'</summary><p>'+esc(g.source)+' · '+esc(g.scaling||'Unknown scaling')+'</p>'+g.candidates.map(m=>'<p>'+esc(m.record)+' · '+m.resolved+'/'+m.variants+' creature records resolved</p>').join('')+'<p>Exact equipped item-to-skill record linkage and effective rank must be verified before selecting a variant.</p></details>').join('')+'<p class="muted">No total army count or DPS is calculated from these unresolved populations.</p>';
+}
 function petAutomaticMarkup(models,evidence){
  const rows=petAutomaticCoverage(models,evidence.ranks);
- return '<h3>Automatic mastery combat coverage</h3><p>Uses synced mastery ranks and matching root display names. Only candidate variants are selected; item-granted summons, player attacks, devotion effects and actual timing remain separate unresolved dependencies.</p>'+rows.map(r=>'<details class="army-card"><summary>'+esc(r.name)+' · '+esc(r.status)+' · '+r.attacks.length+' ability references</summary>'+r.variants.map(v=>'<p>'+esc(v.record)+' · '+(v.resolved?'resolved':'missing')+' · candidate probability '+(Number.isFinite(v.probability)?(v.probability*100).toFixed(1)+'%':'unknown')+'</p>').join('')+r.attacks.map(a=>'<p>'+esc(a.record.split('/').pop())+' · '+esc(a.variant.split('/').pop())+' · '+(a.rank===null?'unknown rank':'rank '+a.rank)+' · '+(a.active?'attack slot':'other slot')+' · '+(a.complete?'direct range evidence':'incomplete direct range')+' · '+a.timing.length+' timing fields</p>').join('')+'</details>').join('')+'<p class="muted">No aggregate DPS: attack intervals, pet counts, active skill modifiers, boss defences and item-granted root identity are not established.</p>';
+ return petPopulationMarkup(evidence,models)+'<h3>Automatic mastery combat coverage</h3><p>Uses synced mastery ranks and matching root display names. Only candidate variants are selected; item-granted summons, player attacks, devotion effects and actual timing remain separate unresolved dependencies.</p>'+rows.map(r=>'<details class="army-card"><summary>'+esc(r.name)+' · '+esc(r.status)+' · '+r.attacks.length+' ability references</summary>'+r.variants.map(v=>'<p>'+esc(v.record)+' · '+(v.resolved?'resolved':'missing')+' · candidate probability '+(Number.isFinite(v.probability)?(v.probability*100).toFixed(1)+'%':'unknown')+'</p>').join('')+r.attacks.map(a=>'<p>'+esc(a.record.split('/').pop())+' · '+esc(a.variant.split('/').pop())+' · '+(a.rank===null?'unknown rank':'rank '+a.rank)+' · '+(a.active?'attack slot':'other slot')+' · '+(a.complete?'direct range evidence':'incomplete direct range')+' · '+a.timing.length+' timing fields</p>').join('')+'</details>').join('')+'<p class="muted">No aggregate DPS: attack intervals, pet counts, active skill modifiers, boss defences and item-granted root identity are not established.</p>';
 }
 function petRankPanel(){
  if(!Array.isArray(petModelData?.models))return '';
