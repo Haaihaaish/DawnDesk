@@ -946,3 +946,19 @@ assert.equal(x.total,400);assert.equal(x.attacks,6);assert.equal(x.rows[0].hits,
 assert.equal(run.combatRotationDamageScenario([attack('a',3,100),attack('b',1,50)],d,6,120).killTime,1);
 assert.match(js,/Priority rotation with damage/);
 }
+
+{
+const api=new Function(extract('combatExplicitSchedule','multiActorPanel')+extract('combatRotationPreview','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+'return combatMultiActorScenario')();
+const d={resists:{Fire:0},reduction:{Fire:0},armour:0,absorption:0};
+const a=(id,cooldown,damage)=>({id,cooldown,lock:1,first:0,components:[{type:'Fire',min:damage,max:damage}]});
+const actors=[{id:'player',count:1,actions:[a('A',3,100),a('B',1,50)]},{id:'pets',count:3,actions:[a('A',3,100),a('B',1,50)]}];
+const x=api(actors,d,6,10000);
+assert.equal(x.total,1600);assert.equal(x.attacks,24);assert.equal(x.groups[0].damage,400);assert.equal(x.groups[1].damage,1200);assert.equal(x.groups[1].hits,18);assert.equal(x.assumed,true);
+const killed=api(actors,d,6,200);
+assert.equal(killed.killTime,0);assert.equal(killed.total,200);assert.equal(killed.groups[0].damage,50);assert.equal(killed.groups[1].damage,150);
+assert.equal(api([actors[0],actors[0]],d,6,1000),null);
+assert.equal(api([{...actors[0],count:0}],d,6,1000),null);
+assert.equal(api([{...actors[0],actions:[a('A',1,5),a('A',1,5)]}],d,6,1000),null);
+assert.equal(api([{...actors[0],actions:[]}],d,6,1000),null);
+assert.match(js,/Player and summon rotations/);
+}
