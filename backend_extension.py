@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.77"
+VERSION = "0.78"
 
 def configure_workspace(app):
     import os
@@ -759,6 +759,83 @@ def enrich_item_links(index,skills):
         if links:item["linkedEffects"]=list(links.values())
     return index
 
+
+def pet_record_key(value):
+    if not isinstance(value,str):return None
+    key=value.replace("\\","/").lower()
+    return key if re.fullmatch(r"records/[a-z0-9_./@%-]+\.dbr",key) and ".." not in key else None
+
+def pet_record_links(fields):
+    """Preserve field identity; references are candidates, never inferred attacks."""
+    out=[]
+    for field,value in fields.items():
+        if not isinstance(value,str) or not re.search(r"skill|pet|spawn|summon|creature|character|monster|weapon|anim|attack",field,re.I):continue
+        for raw in re.findall(r"(?i)records[\\/][a-z0-9_./@%\\-]+\.dbr",value):
+            key=pet_record_key(raw)
+            if key and not key.startswith("records/items/"):out.append({"field":field,"record":key})
+    return [{"field":a,"record":b} for a,b in sorted({(x["field"],x["record"]) for x in out})]
+
+def pet_seed_records(index):
+    """Start with known Cabalist summon candidates and indexed summon classes."""
+    seeds=set()
+    for key,entry in index.items():
+        key=pet_record_key(key)
+        if not key or not isinstance(entry,dict):continue
+        fields=entry.get("fields") or {}
+        if not isinstance(fields,dict):continue
+        identity=" ".join(str(x) for x in (key,entry.get("name",""),entry.get("kind",""),fields.get("Class","")))
+        if re.search(r"skeleton|hellhound|familiar|blight.?fiend|og.?napesh|revenant|skill.*summon|summon.*skill",identity,re.I):
+            seeds.add(key)
+    return seeds
+
+def pet_combat_status(app):
+    data=read_json_file(app.ROOT/"pet-combat-index.json",{})
+    if not isinstance(data,dict):data={}
+    records=data.get("records",{})
+    seeds=data.get("seeds",[])
+    failures=data.get("failures",{})
+    pending=data.get("pending",[])
+    return {"schema":1,"seeds":len(seeds),"resolved":len(records),"remaining":len(pending),"failed":len(failures),"examples":[{"record":k,"class":v.get("fields",{}).get("Class",""),"links":len(v.get("links",[]))} for k,v in sorted(records.items())[:12]],"note":"Raw record evidence only. Attack identity, rank arrays, animation duration and effective DPS are not established."}
+
+def pet_combat_batch(app,c):
+    path=app.ROOT/"pet-combat-index.json"
+    previous=read_json_file(path,{})
+    if not isinstance(previous,dict) or previous.get("schema")!=1:previous={}
+    records=previous.get("records",{})
+    failures=previous.get("failures",{})
+    seeds=set(previous.get("seeds",[]))|pet_seed_records(skill_index(app))
+    if not seeds:raise RuntimeError("No summon seed records found. Build the local skill index first.")
+    pending=set(previous.get("pending",[]))|seeds
+    # Resume a bounded traversal. Keep unresolved exact paths visible, including
+    # references to creature and skill records outside records/skills/.
+    pending={k for k in pending if pet_record_key(k)==k and k not in records and k not in failures}
+    keys=sorted(pending,key=lambda k:(k not in seeds,k))[:40]
+    if not keys:return pet_combat_status(app)
+    raw=skill_batch_command(app,c,"\n".join("db "+k for k in keys),360)
+    parsed=parse_batch_records(raw,keys)
+    classified=classify_skill_responses(raw,keys)
+    ambiguous=[k for k in keys if classified.get(k)=="ambiguous"]
+    if ambiguous:
+        try:parsed.update(recover_skill_records(app,c,ambiguous))
+        except Exception:pass
+    progressed=0
+    for key in keys:
+        fields=parsed.get(key)
+        if fields and fields.get("Class"):
+            # Keep raw arrays and asset references unchanged. No rank guessing.
+            fields={k:v for k,v in fields.items() if isinstance(v,str) and len(v)<=16000}
+            links=pet_record_links(fields)
+            records[key]={"record":key,"fields":fields,"links":links}
+            pending.update(x["record"] for x in links)
+            progressed+=1
+        elif classified.get(key) in ("ambiguous","not found"):
+            failures[key]=classified[key]
+            progressed+=1
+    pending={k for k in pending if k not in records and k not in failures}
+    if not progressed:raise RuntimeError("No exact pet records resolved; existing checkpoint retained. See skill-diagnostic.txt.")
+    save_json_file(path,{"schema":1,"seeds":sorted(seeds),"records":records,"failures":failures,"pending":sorted(pending)})
+    return pet_combat_status(app)
+
 def database_health(app):
     items=read_item_index(app)
     linked=0;resolved=0
@@ -788,6 +865,7 @@ def live_update_handler(app):
             if path== '/api/item-index':return self.send(read_item_index(app))
             if path== '/api/discovered-records':return self.send(discovered_records(app))
             if path== '/api/bulk-status':return self.send(bulk_status(app))
+            if path== '/api/pet-combat-status':return self.send(pet_combat_status(app))
             if path== '/api/skill-status':return self.send(skill_status(app))
             if path== '/api/skill-index':return self.send(skill_index(app))
             if path== '/api/database-health':return self.send(database_health(app))
@@ -802,7 +880,7 @@ def live_update_handler(app):
                 content=p.read_bytes();self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(content)));self.end_headers();self.wfile.write(content);return
             return super().do_GET()
         def do_POST(self):
-            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry","/api/skill-discover","/api/skill-resolve","/api/skill-retry","/api/skill-art-extract","/api/blueprint-resolve","/api/blueprint-retry"):
+            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry","/api/skill-discover","/api/skill-resolve","/api/skill-retry","/api/skill-art-extract","/api/blueprint-resolve","/api/blueprint-retry","/api/pet-combat-resolve"):
                 return super().do_POST()
             if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
@@ -823,6 +901,13 @@ def live_update_handler(app):
                 except Exception as exc:return self.send({"ok":False,"message":str(exc)})
             if self.headers.get("Content-Length") != "2" or self.rfile.read(2) != b"{}":
                 return self.send_error(400)
+            if urlparse(self.path).path == "/api/pet-combat-resolve":
+                if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Database busy; pause other indexing and retry."})
+                try:
+                    if not config:raise RuntimeError("Sync your character first.")
+                    return self.send({"ok":True,**pet_combat_batch(app,dict(config))})
+                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
+                finally:sheet_lock.release()
             if urlparse(self.path).path in ("/api/skill-discover","/api/skill-resolve","/api/skill-retry"):
                 if not sheet_lock.acquire(timeout=120):return self.send({"ok":False,"message":"Database busy; pause item indexing and retry."})
                 try:
@@ -964,5 +1049,9 @@ if __name__=="__main__":
         sample="inventory-sacks/0/inventory-items/3\nTest Ring\n  +10% Damage\nCharacter: Haai\n"
         assert ("Inventory bag 1",3) in parse_details(sample)
         assert requests([{"fields":{"basename":"records/items/gearaccessories/rings/a.dbr"},"location":"Inventory bag 1","index":3}])==["show inventory-sacks/0/inventory-items/3"]
+        assert pet_record_key("records\\creatures\\pets\\test.dbr")=="records/creatures/pets/test.dbr"
+        assert pet_record_key("records/../test.dbr") is None
+        assert pet_record_links({"spawnObjects":"records/creatures/pets/test.dbr","skillName1":"records/skills/pets/hit.dbr","description":"records/skills/no.dbr"})==[{"field":"skillName1","record":"records/skills/pets/hit.dbr"},{"field":"spawnObjects","record":"records/creatures/pets/test.dbr"}]
+        assert pet_seed_records({"records/skills/test.dbr":{"name":"Raise Skeletons","fields":{}},"records/skills/other.dbr":{"name":"Other","fields":{}}})=={"records/skills/test.dbr"}
         print("Backend self-test passed")
     else:main()
