@@ -151,3 +151,7 @@ Added pure component conversion/flat scaling, continuous DoT refresh or independ
 ## v0.98 automatic mastery coverage
 
 Connect synced report rank reconciliation to candidate creature variants and per-variant attack evidence. Zero-probability candidates excluded. No aggregate DPS or item grant identity inferred. 898 adapter assertions passed; Windows runtime and game semantics remain unverified. Backend v0.84 unchanged.
+
+## v0.98.1 synced summon population and item grant candidates
+
+Use existing active equipment snapshot and mastery report rows. Report exact tooltip limit, per-cast and recharge without summing uncertain modifiers. Revenant family paths matched only as candidates; multiple variants and duplicate grants remain explicitly ambiguous. No assumed total count, exact item-to-root binding or aggregate DPS. 910 JS adapter assertions passed; Windows validation pending. Backend v0.84 unchanged.
