@@ -625,7 +625,7 @@ assert.match(js,/Experimental boss defence calculator/);
 }
 
 {
-const api=new Function(extract('combatArmyScenario','armyEncounterLab')+extract('combatDefenceScenario','combatBossScenario')+'return combatArmyScenario')();
+const api=new Function(extract('combatExplicitSchedule','combatRotationDamageScenario')+extract('combatDefenceScenario','combatBossScenario')+'return combatArmyScenario')();
 const d={resists:{Fire:0},reduction:{Fire:0},armour:0,absorption:0};
 const a={id:'pets',count:2,interval:2,first:0,components:[{type:'Fire',min:10,max:10}]};
 const b={id:'player',count:1,interval:3,first:0,components:[{type:'Fire',min:30,max:30}]};
@@ -644,7 +644,7 @@ assert.match(js,/Multi-source encounter scenario/);
 }
 
 {
-const api=new Function(extract('combatCompareScenarios','bossWorkspace')+extract('combatArmyScenario','armyEncounterLab')+extract('combatDefenceScenario','combatBossScenario')+'return combatCompareScenarios')();
+const api=new Function(extract('combatCompareScenarios','bossWorkspace')+extract('combatExplicitSchedule','combatRotationDamageScenario')+extract('combatDefenceScenario','combatBossScenario')+'return combatCompareScenarios')();
 const d={resists:{Fire:0},reduction:{Fire:0},armour:0,absorption:0},a={id:'pet',count:1,interval:1,first:0,components:[{type:'Fire',min:10,max:10}]},b={...a,count:2};
 assert.equal(api([a],[b],d,10,1000).winner,'B');
 assert.equal(api([a],[b],d,10,50).winner,'B');
@@ -688,7 +688,7 @@ assert.match(js,/\/api\/boss-record-search/);
 }
 
 {
-const run=new Function(extract('combatArmyScenario','armyEncounterLab')+extract('combatDefenceScenario','combatBossScenario')+'return combatArmyScenario')();
+const run=new Function(extract('combatExplicitSchedule','combatRotationDamageScenario')+extract('combatDefenceScenario','combatBossScenario')+'return combatArmyScenario')();
 const d={resists:{Physical:0},reduction:{Physical:0},armour:5,absorption:100};
 const a={id:'pets',count:2,interval:1,first:0,components:[{type:'Physical',min:10,max:10}]};
 assert.equal(run([a],d,6,1000).total,60);
@@ -849,7 +849,7 @@ assert.equal(groups.length,2);assert.equal(groups[0].area,'B');assert.equal(grou
 assert.match(js,/Accessible farming shortlist/);
 }
 {
-const run=new Function(extract('combatArmyScenario','armyEncounterLab')+extract('combatDefenceScenario','combatBossScenario')+'return combatArmyScenario')();
+const run=new Function(extract('combatExplicitSchedule','combatRotationDamageScenario')+extract('combatDefenceScenario','combatBossScenario')+'return combatArmyScenario')();
 const a={id:'pet',count:1,interval:1,first:0,components:[{type:'Fire',min:10,max:10}]};
 const d={resists:{Fire:0},reduction:{Fire:0},armour:0,absorption:0};
 const x=run([{...a,buffs:[{active:1,down:1,offset:0,multiplier:1}]}],d,6,1000);
@@ -931,4 +931,18 @@ assert.match(x.blockers.join(' '),/investment report incomplete/);
 assert.equal(x.eligible,0);
 assert.match(js,/autoLoadEncounterModels\(\)/);
 assert.match(js,/encounterAutoLoadKey===key/);
+}
+
+{
+const run=new Function(extract('combatExplicitSchedule','rotationDamagePanel')+extract('combatRotationPreview','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+'return {combatExplicitSchedule,combatArmyScenario,combatRotationDamageScenario}')();
+const d={resists:{Fire:0},reduction:{Fire:0},armour:0,absorption:0};
+const a={id:'pet',count:1,schedule:[0,2,5],components:[{type:'Fire',min:10,max:10}]};
+assert.equal(run.combatArmyScenario([a],d,6,1000).total,30);
+assert.equal(run.combatArmyScenario([{...a,schedule:[]}],d,6,1000).total,0);
+for(const schedule of [[0,0],[2,1],[-1],[6],[NaN]])assert.equal(run.combatExplicitSchedule(schedule,6),null);
+const attack=(id,cooldown,damage)=>({id,cooldown,lock:1,first:0,components:[{type:'Fire',min:damage,max:damage}]});
+const x=run.combatRotationDamageScenario([attack('a',3,100),attack('b',1,50)],d,6,1000);
+assert.equal(x.total,400);assert.equal(x.attacks,6);assert.equal(x.rows[0].hits,2);assert.equal(x.rows[1].hits,4);
+assert.equal(run.combatRotationDamageScenario([attack('a',3,100),attack('b',1,50)],d,6,120).killTime,1);
+assert.match(js,/Priority rotation with damage/);
 }
