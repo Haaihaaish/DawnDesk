@@ -1037,3 +1037,17 @@ assert.deepEqual(fn(c,{from:'Cold',to:'Fire',percent:50}),c);
 assert.match(js,/Direct damage conversion experiment/);
 assert.match(js,/Not combined with the gear comparison/);
 }
+
+{
+const api=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+'return {rawScenarioDefence,rawPetRotationScenario,rawConversionScenario}')();
+const p={actors:[{id:'pet',count:1,actions:[{id:'hit',cooldown:1,components:[{type:'Physical',min:100,max:100}]}]}]};
+const d={resists:{Physical:0,Fire:50},armour:20,absorption:100};
+assert.equal(api.rawPetRotationScenario(p,1,2,10000,d).total,160);
+assert.equal(api.rawConversionScenario(p,{from:'Physical',to:'Fire',percent:100},1,2,10000,d).total,100);
+assert.equal(api.rawPetRotationScenario(p,1,2,10000,{...d,resists:{}}),null);
+assert.equal(api.rawScenarioDefence(['Fire'],{...d,armour:-1},0),null);
+assert.equal(api.rawScenarioDefence(['Fire'],{...d,absorption:101},0),null);
+assert.equal(api.rawScenarioDefence(['Fire'],{...d,resists:{Fire:NaN}},0),null);
+assert.equal(api.rawScenarioDefence(['Fire'],-100,0).resists.Fire,-100);
+assert.match(js,/Optional damage-type defences/);
+}
