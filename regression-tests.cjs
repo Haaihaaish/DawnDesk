@@ -993,7 +993,7 @@ assert.equal(api.rawEnemyHealthCandidate(boss,20).verified,false);
 assert.equal(api.rawEnemyHealthCandidate({...boss,effectiveStatsVerified:true},20),null);
 assert.equal(api.rawEnemyHealthCandidate({...boss,fields:{characterLife:'unknown*100'}},20),null);
 assert.match(js,/Use raw health assumption/);
-assert.match(js,/rawPetRotationPanel\(plan,evidence.gear\)/);
+assert.match(js,/rawPetRotationPanel\(plan,evidence.gear,evidence.extra\)/);
 }
 
 {
@@ -1023,4 +1023,17 @@ assert.equal(y.rank,null);assert.match(y.issues.join(' '),/protected mechanics/)
 assert.match(review(null,[],0,false).issues.join(' '),/tier unresolved/);
 assert.match(js,/Combat upgrade readiness/);
 assert.match(js,/Isolated reported damage multiplier comparison/);
+}
+
+{
+const fn=new Function(extract('rawDirectConversion','rawConversionScenario')+'return rawDirectConversion')();
+const c=[{type:'Physical',min:100,max:200},{type:'Fire',min:20,max:40}];
+assert.deepEqual(fn(c,{from:'Physical',to:'Fire',percent:50}),[{type:'Physical',min:50,max:100},{type:'Fire',min:70,max:140}]);
+assert.equal(c[0].min,100);
+assert.equal(fn(c,{from:'Physical',to:'Fire',percent:101}),null);
+assert.equal(fn(c,{from:'Physical',to:'Physical',percent:50}),null);
+assert.equal(fn([...c,c[0]],{from:'Physical',to:'Fire',percent:50}),null);
+assert.deepEqual(fn(c,{from:'Cold',to:'Fire',percent:50}),c);
+assert.match(js,/Direct damage conversion experiment/);
+assert.match(js,/Not combined with the gear comparison/);
 }
