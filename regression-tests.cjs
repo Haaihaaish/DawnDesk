@@ -115,3 +115,34 @@ for(const variants of [[low,high,tied],[tied,high,low]]){
 assert.equal(routeRows([{...low,record:'records/items/gearhead/same.dbr'}]).variants.length,0);
 console.log('Passed: exact loot and parent fields, blueprint-only reference, tier identity, ties, unknown levels and ownership.');
 assert.equal(acquisition.farmRows(character).find(row=>row.x.name==='Death-Watcher Pendant').status,'Check route');
+
+const army=new Function(js.slice(0,start+1)+'return {armySnapshot,armyCompare}')();
+function cabalist(hit,grant,overrides={}){
+ const grantText=grant?'\nGranted Skills\n  Summon Ember\n    1 Summon Limit\n    6 Fire Damage':'';
+ return {character:{name:'Test',level:35,difficulty:'Elite',masteries:[{name:'Necromancer'},{name:'Occultist'}],...overrides},
+ sections:{'Necromancer (10)':'Raise Skeletons 3/16\n  '+hit+' Physical Damage\n  2 Summon Limit','Occultist (10)':'Summon Familiar 1/16\n  20 Health'},
+ equipment:[{slot:'Ring',name:'Test ring',rolledTooltip:'Rare Ring\nBonus to All Pets\n  +15% Fire Damage\n  +5% Health'+grantText}],
+ resistances:[{name:'Fire',shown:60}]};
+}
+const baseline=army.armySnapshot(cabalist(12,false)),morePets=army.armySnapshot(cabalist(9,true));
+assert.ok(army.armyCompare(baseline,baseline).rows.every(r=>r.status==='Reported in both'));
+const trade=army.armyCompare(baseline,morePets);
+assert.match(trade.rows[0].before[0].lines.join(' '),/12 Physical Damage/);
+assert.match(trade.rows[0].after[0].lines.join(' '),/9 Physical Damage/);
+assert.equal(trade.rows.find(r=>r.status==='Alternative only').after[0].scaling,'Unknown');
+assert.ok(army.armyCompare(morePets,baseline).rows.some(r=>r.status==='Current only'));
+assert.equal(baseline.defenses.get('Fire'),60);assert.match(baseline.protection[0],/5% Health/);
+assert.match(baseline.offense[0],/15% Fire Damage/);
+for(const change of [{name:'Other'},{level:36},{difficulty:'Normal'},{masteries:[{name:'Necromancer'}]}]){
+ assert.ok(army.armyCompare(baseline,army.armySnapshot(cabalist(12,false,change))).error);
+}
+const incomplete=cabalist(12,false);
+incomplete.equipment[0].rolledTooltip=null;delete incomplete.sections['Occultist (10)'];
+assert.equal(army.armySnapshot(incomplete).notes.length,2);
+console.log('Passed: paired army sources, changed attack fields, added/lost summon, unknown scaling, protection and incompatible scenarios.');
+const changes=new Function(js.slice(0,start+1)+'return armyDamageChanges')();
+const direct=lines=>({rank:3,lines});
+assert.deepEqual(changes(direct(['  12 Physical Damage']),direct(['  9 Physical Damage'])),['physical damage field: 12 → 9']);
+for(const lines of [['Ability:','  9 Physical Damage'],['  9 Physical Damage','  4 Physical Damage'],['  9-12 Physical Damage'],[]]){
+ assert.deepEqual(changes(direct(['  12 Physical Damage']),direct(lines)),[]);
+}
