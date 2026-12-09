@@ -135,3 +135,7 @@ Scan already discovered top-level Occultist/Necromancer mastery paths in bounded
 ## v0.94 rank-entry evidence preview
 
 Frontend integrates v0.84 model rank previews and exact variant references. Raw direct damage fields selected only for consistent literal positive attack rank expressions; rank zero, conflicting or unknown expressions remain excluded. No effective DPS or activation claim. 840 JS adapter assertions passed. Backend v0.84 unchanged; Windows and full archive runtime validation outstanding. No full extraction required.
+
+## v0.95 guarded character rank and gear evidence
+
+Exact recognized display-name matching only. Suggest rank entry when saved invested points plus explicit gear equals report rank and preview exists. Never confirm effective rank or select unknown tags. Isolated additive gear percent scenario on complete pet-scope equipment lines for Pet class only, full min/max required. Explicitly hypothetical, excludes flat/innate/buff/conversion/timing/crit/weapon/mitigation. Malformed maximum no longer treated as missing. 853 JS adapter assertions passed. Backend v0.84 unchanged. Windows runtime and DB semantics validation outstanding. No automatic DPS.
