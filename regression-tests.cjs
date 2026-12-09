@@ -962,3 +962,19 @@ assert.equal(api([{...actors[0],actions:[a('A',1,5),a('A',1,5)]}],d,6,1000),null
 assert.equal(api([{...actors[0],actions:[]}],d,6,1000),null);
 assert.match(js,/Player and summon rotations/);
 }
+
+{
+const api=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+'return {rawPetRotationCandidates,rawPetRotationScenario}')();
+const a={id:'a',name:'Pet',kind:'pet attack',variant:'v',probability:1,reportedLimit:2,components:[{type:'Fire',min:10,max:10}],rawTiming:[{field:'skillCooldownTime',value:2}]};
+const x=api.rawPetRotationCandidates({sources:[a]});
+assert.equal(x.actors.length,1);assert.equal(x.actors[0].count,2);assert.equal(x.verified,false);
+const result=api.rawPetRotationScenario(x,1,6,1000,0);
+assert.equal(result.total,60);assert.equal(result.verified,false);assert.equal(result.scope,'raw pet subset only');
+assert.equal(api.rawPetRotationScenario(x,1,6,1000,50).total,30);
+assert.equal(api.rawPetRotationScenario(x,0,6,1000,0),null);
+for(const bad of [{...a,probability:.5},{...a,reportedLimit:null},{...a,rawTiming:[]},{...a,components:[{type:'Fire',min:10,max:null}]}])assert.equal(api.rawPetRotationCandidates({sources:[bad]}).actors.length,0);
+assert.equal(api.rawPetRotationCandidates({sources:[a,a]}).actors.length,0);
+assert.equal(api.rawPetRotationCandidates({sources:[a,{...a,id:'b',variant:'other'}]}).actors.length,0);
+assert.equal(api.rawPetRotationCandidates({sources:[a,{...a,id:'b',kind:'summon'}]}).actors.length,0);
+assert.match(js,/Auto-filled raw summon scenario/);
+}
