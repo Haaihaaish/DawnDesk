@@ -22,7 +22,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .army-bonus-value{display:block;font-size:1.3rem;line-height:1.4;color:#e5c892}.army-bonus-evidence{display:block;margin-top:4px;line-height:1.5}.army-card+.army-card{margin-top:8px}
 
 .beta-decision{min-width:0;overflow-wrap:anywhere;padding:.55rem 0;border-top:1px solid #544831}.beta-decision h3,.beta-decision p{margin:.25rem 0}.beta-decision details>summary,details[data-beta]>summary{cursor:pointer;padding:.45rem 0}.beta-decision details{max-width:100%}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.87-preview.1</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.87-preview.2</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Guide','Settings'];
@@ -2114,32 +2114,99 @@ function bossComponent(current,alternative){
  if(!Number.isFinite(index))return null;
  return {index,currentDamage:a,alternativeDamage:b,currentDps:a/30,alternativeDps:b/30,verdict:Math.abs(index-100)<1e-8?'tie':index>100?'alternative':'current'};
 }
+function bossEncounter(rows,duration){
+ const number=v=>typeof v==='number'||(typeof v==='string'&&v.trim())?Number(v):NaN;
+ const seconds=number(duration);
+ if(!Number.isFinite(seconds)||seconds<5||seconds>300||!Array.isArray(rows)||!rows.length||rows.length>32)return {error:'Enter 1–32 attack components and a duration between 5 and 300 seconds.'};
+ const types=['Fire','Cold','Lightning','Aether','Chaos','Vitality','Acid'];
+ const keys=new Set(),resistances=new Map(),breakdown=[];
+ let a=0,b=0;
+ for(const row of rows){
+ if(!row||typeof row.source!=='string'||typeof row.attack!=='string')return {error:'Invalid component.'};
+ const source=row.source.trim(),attack=row.attack.trim(),type=row.type;
+ if(!source||!attack||attack.length>80||!types.includes(type)||row.confirmed!==true)return {error:'Every component needs a source, attack name, damage type and confirmation.'};
+ const key=JSON.stringify([source,attack.toLowerCase().replace(/\s+/g,' '),type]);
+ if(keys.has(key))return {error:'Duplicate attack component. Enter each source, attack and damage type only once.'};
+ keys.add(key);
+ const resistance=number(row.resistance);
+ if(!Number.isFinite(resistance)||resistance< -100||resistance>100)return {error:'Enter target resistance from −100% to 100%.'};
+ if(resistances.has(type)&&resistances.get(type)!==resistance)return {error:'Use the same assumed boss resistance for every component of the same damage type.'};
+ resistances.set(type,resistance);
+ const output=(side,available)=>{
+ if(!available)return 0;
+ if(!side)return null;
+ const hit=number(side.hit),hits=number(side.hits),count=number(side.count);
+ if(!Number.isFinite(hit)||hit<0||!Number.isSafeInteger(hits)||hits<0||!Number.isSafeInteger(count)||count<0||count>1000)return null;
+ if(source.startsWith('player|')&&count!==1)return null;
+ const damage=hit*hits*count*(1-resistance/100);
+ return Number.isFinite(damage)?damage:null;
+ };
+ if(typeof row.currentAvailable!=='boolean'||typeof row.alternativeAvailable!=='boolean')return {error:'Confirm coverage on both sides.'};
+ const current=output(row.current,row.currentAvailable),alternative=output(row.alternative,row.alternativeAvailable);
+ if((!row.currentAvailable&&!row.alternativeAvailable)||current===null||alternative===null)return {error:'Complete all available-side inputs. Unavailable sources must be explicitly confirmed absent.'};
+ a+=current;b+=alternative;
+ breakdown.push({source,attack,type,current,alternative,delta:alternative-current});
+ }
+ if(!Number.isFinite(a)||!Number.isFinite(b))return {error:'Scenario output exceeds the numeric range.'};
+ return {seconds,currentDamage:a,alternativeDamage:b,currentDps:a/seconds,alternativeDps:b/seconds,index:a>0&&Number.isFinite(100*(b/a))?100*(b/a):null,verdict:Math.abs(a-b)<=1e-12*Math.max(1,a,b)?'tie':b>a?'alternative':'current',breakdown};
+}
+function bossSources(a,b){
+ const options=[];
+ for(const key of new Set([...a.rows.keys(),...b.rows.keys()])){
+ const left=a.rows.get(key)||[],right=b.rows.get(key)||[];
+ if(left.length>1||right.length>1)continue;
+ options.push({key,name:(left[0]||right[0]).name,current:left.length===1,alternative:right.length===1});
+ }
+ for(const name of new Set([...(a.playerSkills||[]),...(b.playerSkills||[])]))options.push({key:'player|'+name,name:name+' (player skill)',current:!!a.playerSkills?.includes(name),alternative:!!b.playerSkills?.includes(name)});
+ return options;
+}
+function bossRowMarkup(options){
+ const input=(side,key,label,step)=>'<label>'+label+'<input data-field="'+side+key+'" type="number" min="0" step="'+step+'"></label>';
+ const fields=side=>'<fieldset data-side="'+side+'"><legend>'+(side==='current'?'Current':'Alternative')+'</legend>'+input(side,'Hit','Typed damage per landed hit','any')+input(side,'Hits','Landed hits per attacker in encounter','1')+input(side,'Count','Attackers represented','1')+'</fieldset>';
+ return '<section class="army-card" data-boss-row><label>Attack source<select data-field="source"><option value="">Choose source</option>'+options.map(o=>'<option value="'+esc(o.key)+'" data-current="'+(o.current?'yes':'no')+'" data-alternative="'+(o.alternative?'yes':'no')+'">'+esc(o.name)+(o.current&&o.alternative?'':o.current?' (current report only)':' (alternative report only)')+'</option>').join('')+'</select></label><label>Attack name<input data-field="attack" maxlength="80" placeholder="e.g. basic attack"></label><label>Damage type<select data-field="type"><option value="">Choose type</option>'+['Fire','Cold','Lightning','Aether','Chaos','Vitality','Acid'].map(t=>'<option>'+t+'</option>').join('')+'</select></label><label>Assumed target resistance (%)<input data-field="resistance" type="number" min="-100" max="100" value="20"></label><div class="army-pair">'+fields('current')+fields('alternative')+'</div><label><input type="checkbox" data-field="confirmed"> I verified this unique attack component, activity and any source absence. Hit values include rank, gear, buffs and conversion but exclude boss resistance.</label><button type="button" onclick="bossRemove(this)">Remove component</button></section>';
+}
+function bossRemove(button){const form=button.closest('form');button.closest('[data-boss-row]').remove();bossUpdate(form)}
+function bossAdd(button){
+ const form=button.form,list=form.querySelector('[data-boss-rows]');
+ if(list.children.length>=32)return;
+ list.appendChild(form.querySelector('template').content.cloneNode(true));bossUpdate(form);
+}
+function bossEdit(form,event){
+ const row=event.target.closest('[data-boss-row]');
+ if(event.target.name==='duration'){
+ for(const el of form.querySelectorAll('[data-field="confirmed"]'))el.checked=false;
+ }
+ if(row&&event.target.dataset.field!=='confirmed'){
+ row.querySelector('[data-field="confirmed"]').checked=false;
+ if(['source','type'].includes(event.target.dataset.field))for(const el of row.querySelectorAll('fieldset input'))el.value='';
+ }
+ bossUpdate(form);
+}
 function bossUpdate(form){
- const output=form.querySelector('[data-boss-result]'),read=side=>({
- hit:form.elements[side+'Hit'].value,hits:form.elements[side+'Hits'].value,
- count:form.elements.source.selectedOptions[0]?.dataset.player==='yes'?1:form.elements[side+'Count'].value
+ const out=form.querySelector('[data-boss-result]'),rows=[...form.querySelectorAll('[data-boss-row]')].map(row=>{
+ const get=k=>row.querySelector('[data-field="'+k+'"]'),source=get('source'),option=source.selectedOptions[0],player=source.value.startsWith('player|');
+ const data={source:source.value,attack:get('attack').value,type:get('type').value,resistance:get('resistance').value,confirmed:get('confirmed').checked};
+ for(const side of ['current','alternative']){
+ const available=option?.dataset[side]==='yes';
+ data[side+'Available']=available;
+ row.querySelector('[data-side="'+side+'"]').disabled=!available;
+ get(side+'Count').disabled=player;
+ if(player)get(side+'Count').value='1';
+ data[side]={hit:get(side+'Hit').value,hits:get(side+'Hits').value,count:player?1:get(side+'Count').value};
+ }
+ return data;
  });
- const player=form.elements.source.selectedOptions[0]?.dataset.player==='yes';
- for(const side of ['current','alternative'])form.elements[side+'Count'].disabled=player;
- const result=form.elements.source.value&&form.elements.type.value&&form.elements.basis.checked&&bossComponent(read('current'),read('alternative'));
- if(!result){output.textContent='Insufficient data. Choose a shared source and supply its typed hit and activity for both setups.';return}
- const rounded=Number(result.index.toFixed(1));
- const verdict=result.verdict==='tie'?'Tie':rounded===100?'Difference below display precision':result.verdict==='alternative'?'Alternative leads':'Current leads';
+ const result=bossEncounter(rows,form.elements.duration.value);
+ if(result.error){out.textContent=result.error;return}
  const fmt=n=>new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(n);
- output.innerHTML='<strong>'+esc(verdict)+'</strong><p>'+esc(form.elements.source.selectedOptions[0].text+' · '+form.elements.type.value+' component')+'</p><div class="army-pair"><div><h5>Current</h5><strong class="army-bonus-value">'+esc(fmt(result.currentDps))+'</strong><small>Scenario damage per second</small><p>'+esc(fmt(result.currentDamage))+' damage over 30s</p></div><div><h5>Alternative</h5><strong class="army-bonus-value">'+esc(fmt(result.alternativeDps))+'</strong><small>Scenario damage per second</small><p>'+esc(fmt(result.alternativeDamage))+' damage over 30s</p></div></div><p>Relative index: current 100 · alternative '+esc(rounded)+'</p><p class="muted">Entered component only. Other attacks and sources excluded. Not measured or whole-army DPS.</p>';
+ const verdict=result.verdict==='tie'?'Tie':result.verdict==='alternative'?'Alternative leads':'Current leads';
+ out.innerHTML='<strong>'+verdict+' for entered components</strong><div class="army-pair">'+['current','alternative'].map(side=>'<div><h5>'+side+'</h5><strong class="army-bonus-value">'+esc(fmt(result[side+'Dps']))+'</strong><small>Scenario damage per second</small><p>'+esc(fmt(result[side+'Damage']))+' damage over '+result.seconds+'s</p></div>').join('')+'</div><p>Relative index: '+(result.index===null?'Unavailable (no positive baseline or index overflow)':'current 100 · alternative '+esc(fmt(result.index)))+'</p><h4>Damage breakdown</h4>'+result.breakdown.map(x=>'<div class="army-card"><strong>'+esc(x.source.replace(/^(mastery|grant|player)\|/,''))+' · '+esc(x.attack)+' · '+esc(x.type)+'</strong><p>'+esc(fmt(x.current))+' → '+esc(fmt(x.alternative))+' damage</p><small>Change: '+esc(fmt(x.delta))+'</small></div>').join('')+'<p class="muted">Not measured or whole-army DPS. Other attacks, damage over time, procs and physical mitigation excluded.</p>';
 }
 function bossPanel(a,b){
  const difficulty=a.scenario.difficulty;
  if(!difficulty||difficulty!==b.scenario.difficulty)return '<h3>Generic single-target boss</h3><p>Insufficient data. Both reports need the same known difficulty.</p>';
- const options=[];
- for(const [key,items] of a.rows){
- if(items.length!==1||b.rows.get(key)?.length!==1)continue;
- options.push('<option value="'+esc(key)+'">'+esc(items[0].name)+'</option>');
- }
- for(const name of a.playerSkills||[])if(b.playerSkills?.includes(name))options.push('<option data-player="yes" value="'+esc('player|'+name)+'">'+esc(name+' (player skill)')+'</option>');
- const input=(side,key,label,min,step)=>'<label>'+label+'<input name="'+side+key+'" type="number" min="'+min+'" step="'+step+'"></label>';
- const fields=side=>'<fieldset><legend>'+(side==='current'?'Current':'Alternative')+'</legend>'+input(side,'Hit','Final typed damage per landed hit before boss resistance',0,'any')+input(side,'Hits','Landed hits per attacker in 30 seconds',0,1)+input(side,'Count','Active pets represented (player skills use one attacker)',1,1)+'</fieldset>';
- return '<h3>Generic single-target boss · 30s scenario</h3><p>Compare one verified attack component against an assumed target. Inputs are manual, not automatically inferred from equipment.</p><form oninput="if(event.target.name===\'source\'||event.target.name===\'type\'){this.elements.basis.checked=false;for(const el of this.querySelectorAll(\'input[type=number]\'))el.value=\'\'}bossUpdate(this)" onsubmit="return false"><p data-boss-result role="status">Insufficient data. '+(options.length?'Enter a supported attack component for both setups.':'No unambiguous shared source is available.')+'</p><details><summary>Boss preset, covered attack and calculation</summary><p>'+esc(difficulty)+' · 30 seconds · one stationary target with an assumed 20% resistance to the selected damage type on both sides. This preset models one direct hit component. Exclude physical mitigation, damage over time, resistance reduction, other attacks and procs.</p><label>Shared source<select name="source"><option value="">Choose a source</option>'+options.join('')+'</select></label><label>Damage component<select name="type"><option value="">Choose a type</option>'+['Fire','Cold','Lightning','Aether','Chaos','Vitality','Acid'].map(t=>'<option>'+t+'</option>').join('')+'</select></label>'+fields('current')+fields('alternative')+'<label><input type="checkbox" name="basis"> Both sets of inputs describe the same attack and damage type. Final hit values account for the setup’s rank, gear, buffs and conversion.</label><p>Use a verified, representative hit value for each setup. Count hits across the entire window, including downtime. For mixed pets, cover only attackers with the same hit and activity. Model = hit × landed hits × attackers × 0.80. The common resistance cancels in this single-type ratio. The index compares these components only. Change one input to explore sensitivity.</p></details></form>';
+ const options=bossSources(a,b),row=bossRowMarkup(options);
+ return '<h3>Generic single-target boss · multi-component scenario</h3><p>Compare covered attacks from '+esc(difficulty)+' reports. Enter a separate row for each distinct attack and damage type. A source appearing in only one report is not automatically absent in combat: confirm its absence before using that row.</p><form oninput="bossEdit(this,event)" onsubmit="bossUpdate(this);return false"><label>Encounter duration (seconds)<input name="duration" type="number" min="5" max="300" value="30"></label><div data-boss-result role="status">Enter verified component inputs to compare.</div><details><summary>Attack inputs and assumptions</summary><p>Resistance is assumed identical for each damage type across both loadouts and all rows of that type. Landed hits already include downtime. Do not count the same damage twice. For mixed attackers, choose a representative average only if justified. This is not an automatic combat log or measured DPS.</p><div data-boss-rows>'+row+'</div><template>'+row+'</template><button type="button" onclick="bossAdd(this)">Add attack component</button> <button type="submit">Calculate encounter</button></details></form>';
 }
 
 function armyReportPanel(d){
