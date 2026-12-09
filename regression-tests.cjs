@@ -440,7 +440,7 @@ assert.equal(progress(base,{...base,remaining:0}),'complete');
 assert.equal(progress(base,{...base,resolved:-1}),'invalid');
 assert.equal(progress(null,{...base,schema:2}),'invalid');
 assert.match(js,/Start \/ resume automatic extraction/);
-assert.match(js,/!petCombatBusy&&attemptedStamp/);
+assert.match(js,/!petCombatBusy&&!petRootBusy&&attemptedStamp/);
 assert.match(js,/Requires backend v0\.78|Verify backend v0\.79/);
 }
 
@@ -464,4 +464,16 @@ const summary=new Function(extract('petModelSummary','petModelMarkup')+'return p
 const attack={record:'records/hit.dbr',resolved:true,slots:['specialAttackSkillName'],fields:{offensiveFireMin:'[1 2]'}};
 const m=summary({schema:1,models:[{record:'records/root.dbr',variants:[{resolved:true,attacks:[attack]},{resolved:true,attacks:[{...attack,slots:['dyingSkillName']}]},{resolved:false}]}]})[0];
 assert.equal(m.variants,3);assert.equal(m.resolved,2);assert.equal(m.attacks.length,1);assert.equal(m.attacks[0].slots.length,2);assert.equal(m.attacks[0].fields.offensiveFireMin,'[1 2]');assert.equal(summary({schema:2,models:[]}),null);assert.match(js,/\/api\/pet-combat-models/);
+}
+
+{
+const p=new Function(extract('petRootProgress','paintPetRoots')+'return petRootProgress')();
+const before={rootCandidates:100,rootRemaining:80,rootChecked:20};
+assert.equal(p(before,{...before,rootRemaining:40,rootChecked:60}),'continue');
+assert.equal(p(before,before),'stalled');
+assert.equal(p(before,{...before,rootRemaining:0,rootChecked:100}),'complete');
+assert.equal(p(before,{...before,rootRemaining:0}),'invalid');
+assert.match(js,/\/api\/pet-root-discover/);
+assert.match(js,/Discover missing summon roots/);
+assert.match(js,/petCombatBusy\|\|petRootBusy\|\|mobileMode/);
 }
