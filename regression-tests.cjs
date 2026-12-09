@@ -978,3 +978,20 @@ assert.equal(api.rawPetRotationCandidates({sources:[a,{...a,id:'b',variant:'othe
 assert.equal(api.rawPetRotationCandidates({sources:[a,{...a,id:'b',kind:'summon'}]}).actors.length,0);
 assert.match(js,/Auto-filled raw summon scenario/);
 }
+
+{
+const api=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+extract('petGearScenario','petExtraTooltipEvidence')+extract('bossLevelExpression','bossLevelPreview')+'return {rawPetRotationCandidates,rawPetGearComparison,rawEnemyHealthCandidate}')();
+const a={id:'a',name:'Pet',kind:'pet attack',variant:'v',probability:1,reportedLimit:2,components:[{type:'Fire',min:10,max:10}],rawTiming:[{field:'skillCooldownTime',value:2}]};
+const candidates=api.rawPetRotationCandidates({sources:[a]});
+const x=api.rawPetGearComparison(candidates,{sums:{All:50,Fire:50},excluded:3},1,6,1000,0);
+assert.equal(x.baseline.total,60);assert.equal(x.adjusted.total,120);assert.equal(x.delta,60);assert.equal(x.verified,false);assert.equal(x.excluded,3);
+assert.equal(api.rawPetGearComparison(candidates,{sums:{}},1,6,1000,0),null);
+assert.equal(api.rawPetRotationCandidates({sources:[{...a,populationAmbiguous:true}]}).actors.length,0);
+const boss={record:'records/boss.dbr',class:'Monster',effectiveStatsVerified:false,fields:{characterLife:'charLevel*100'}};
+assert.equal(api.rawEnemyHealthCandidate(boss,20).health,2000);
+assert.equal(api.rawEnemyHealthCandidate(boss,20).verified,false);
+assert.equal(api.rawEnemyHealthCandidate({...boss,effectiveStatsVerified:true},20),null);
+assert.equal(api.rawEnemyHealthCandidate({...boss,fields:{characterLife:'unknown*100'}},20),null);
+assert.match(js,/Use raw health assumption/);
+assert.match(js,/rawPetRotationPanel\(plan,evidence.gear\)/);
+}
