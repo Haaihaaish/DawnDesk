@@ -806,3 +806,16 @@ assert.deepEqual(state(JSON.stringify({schema:1,entries:[entry]})).entries,[entr
 assert.match(js,/save blocked to preserve existing data/);
 assert.match(js,/const evidence=petReportEvidence\(\);\s*return bossWorkspace/);
 }
+
+{
+const api=new Function(extract('farmAccessState','readFarmAccessState')+'return farmAccessState')();
+assert.equal(api(null).ok,true);
+assert.equal(api('bad').ok,false);
+assert.equal(api('[]').ok,false);
+assert.equal(api('{"difficulty":"Invalid"}').ok,false);
+assert.equal(api('{"Normal":{"area":"true"}}').ok,false);
+assert.equal(api('{"Elite":[]}').ok,false);
+assert.deepEqual(api('{"difficulty":"Elite","Normal":{"area":true},"Elite":{"area":false}}').value,{difficulty:'Elite',Normal:{area:true},Elite:{area:false}});
+assert.match(js,/Saved area access is unreadable/);
+assert.match(js,/const allRows=farmRows\(d\)/);
+}
