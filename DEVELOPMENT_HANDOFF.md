@@ -167,3 +167,7 @@ Refresh existing local skill index when loading combat models; expose all invest
 ## v0.98.4 hypothetical boss defence layer
 
 Pure resistance/percentage-point reduction and per-hit physical armour absorption scenario, strict missing-value and duplicate-type protection; constant mean-hit encounter timing and hypothetical kill time. Linked to existing manually entered physical/fire scenario lab. No actual boss stats, other RR categories, actual mitigation order, DoT or combat mechanics validated. 948 JS adapter assertions passed. Backend v0.85 unchanged; Windows validation pending.
+
+## v0.98.5 multi-source encounter scheduling
+
+Bounded deterministic shared timeline, independent source counts/intervals/first hits, per-hit hypothetical defence, proportional simultaneous overkill, health termination, source contribution and timeline sample. Any incomplete source suppresses aggregate. Manual two-source lab only, not automatic character or actual boss simulation. 968 JS adapter assertions passed; Windows and game semantics validation pending. Backend v0.85 unchanged.
