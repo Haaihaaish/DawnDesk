@@ -211,3 +211,7 @@ Save up to 30 validated self-entered observation sets (500 KB serialized limit) 
 ## v0.99 initial stability pass
 
 Reuse one report evidence snapshot during rank-panel construction rather than reparse per model. Fail closed for malformed, oversized, unsupported or unreadable calibration storage; do not overwrite/delete on corrupt reads. Existing valid schema retained. 1110 JS adapter assertions passed; inline syntax checked. Actual performance benchmark, browser storage and Windows testing pending. Backend v0.86 unchanged. No simulator validation claim.
+
+## v0.99.1 Smart farming stability and navigation
+
+Verified Smart farming remains in full Pet & summon Build advice. Add clickable status counts, validate stored difficulty/area access schema and prevent overwrites on unreadable storage. Preserve manual access, exact ownership rules and guide-based route caveats. 1120 JS adapter assertions passed; inline syntax checked. No new farming sources or drop-rate claims; browser/Windows testing pending. Backend v0.86 unchanged.
