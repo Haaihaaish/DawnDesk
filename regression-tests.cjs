@@ -723,3 +723,23 @@ const p=api.bossLevelPreview({characterLife:'charLevel*100',defensiveFire:'50',c
 assert.equal(p.length,3);assert.equal(p[0].value,5000);assert.equal(p[1].value,50);assert.equal(p[2].status,'unresolved');
 assert.match(js,/Level expression preview/);
 }
+
+{
+const api=new Function(extract('combatTimingConstraints','combatRotationPanel')+'return {combatTimingConstraints,combatRotationPreview}')();
+const f=api.combatTimingConstraints;
+assert.equal(f([{field:'skillCooldownTime',value:3}]).candidateCooldown,3);
+assert.equal(f([{field:'skillCooldownTime',value:3}]).interval,null);
+assert.equal(f([{field:'skillRechargeTime',value:4},{field:'skillCooldownTime',value:3}]).conflicting,true);
+assert.equal(f([{field:'skillRechargeTime',value:null},{field:'skillCooldownTime',value:3}]).candidateCooldown,null);
+assert.equal(f([{field:'skillActiveDuration',value:3}]).candidateCooldown,null);
+const a={id:'A',cooldown:3,lock:1,first:0},b={id:'B',cooldown:1,lock:1,first:0};
+const x=api.combatRotationPreview([a,b],6);
+assert.deepEqual(x.events.map(e=>e.id),['A','B','B','A','B','B']);
+assert.equal(x.counts[0].count,2);
+assert.equal(api.combatRotationPreview([{...a,first:6}],6).events.length,0);
+assert.equal(api.combatRotationPreview([a,a],6),null);
+assert.equal(api.combatRotationPreview([{...a,lock:0}],6),null);
+assert.equal(api.combatRotationPreview([{...a,cooldown:0}],3).events.length,3);
+assert.equal(api.combatRotationPreview([{...a,lock:0.01,cooldown:0}],3600),null);
+assert.match(js,/Priority rotation preview/);
+}
