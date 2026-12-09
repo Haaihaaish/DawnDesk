@@ -1051,3 +1051,21 @@ assert.equal(api.rawScenarioDefence(['Fire'],{...d,resists:{Fire:NaN}},0),null);
 assert.equal(api.rawScenarioDefence(['Fire'],-100,0).resists.Fire,-100);
 assert.match(js,/Optional damage-type defences/);
 }
+
+{
+ const compare=new Function(extract('combatDefenceScenario','combatBossScenario')+extract('combatExplicitSchedule','combatRotationDamageScenario')+extract('combatCompareScenarios','automaticEncounterSources')+'return combatCompareScenarios')();
+ const defence={resists:{Fire:0},reduction:{Fire:0},armour:0,absorption:0};
+ const source=damage=>({id:'Pets',count:1,interval:1,first:0,components:[{type:'Fire',min:damage,max:damage}]});
+ const cycle={active:0.1,down:0.2,offset:0};
+ const pets={...source(10),interval:0.1,availability:cycle};
+ const run=a=>compare([a],[source(45)],defence,1,1000);
+ const result=run(pets);
+ assert.equal(result.winner,'B');
+ assert.equal(result.left.total,40);
+ assert.deepEqual(result.left.timeline.map(e=>Math.round(e.time*1000)),[0,300,600,900]);
+ const buffed=run({...pets,availability:undefined,buffs:[{...cycle,offset:0.1,multiplier:2}]});
+ assert.equal(buffed.left.rows[0].buffedHits,3);
+ const adjacent=run({...pets,schedule:[0.0999999,0.1000001,0.2999999,0.3000001]});
+ assert.deepEqual(adjacent.left.timeline.map(e=>e.time),[0.0999999,0.3000001]);
+ assert.equal(run({...pets,components:[]}).winner,null);
+}

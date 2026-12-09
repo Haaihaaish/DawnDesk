@@ -1542,7 +1542,15 @@ function combatArmyScenario(sources,defence,horizon,health){
  const buffs=x.buffs===undefined?[]:x.buffs;
  const validCycle=v=>v&&Number.isFinite(v.active)&&v.active>0&&v.active<=3600&&Number.isFinite(v.down)&&v.down>=0&&v.down<=3600&&Number.isFinite(v.offset)&&v.offset>=0&&v.offset<=3600;
  if(!validCycle(cycle)||!Array.isArray(buffs)||buffs.length>8||buffs.some(v=>!validCycle(v)||!Number.isFinite(v.multiplier)||v.multiplier<0||v.multiplier>10)){blocked.push({id:x.id,reason:'Invalid availability or buff assumptions'});continue}
- const activeAt=(v,at)=>at>=v.offset&&(v.down===0||(at-v.offset)%(v.active+v.down)<v.active);
+ // Keep decimal schedules on their intended [start, end) cycle boundaries.
+ const activeAt=(v,at)=>{
+ const elapsed=at-v.offset,period=v.active+v.down;
+ const tolerance=Math.min(4*Number.EPSILON*Math.max(at,v.offset,period),v.active/4,v.down>0?v.down/4:Infinity);
+ if(elapsed < -tolerance)return false;
+ if(v.down===0||elapsed<=0)return true;
+ const phase=elapsed%period;
+ return period-phase<=tolerance||phase<v.active-tolerance;
+ };
  const schedule=Array.isArray(x.schedule)?combatExplicitSchedule(x.schedule,horizon):null;
  const ticks=schedule?schedule.length:Math.max(0,Math.ceil((horizon-x.first)/x.interval));
  budget+=ticks*x.count;
