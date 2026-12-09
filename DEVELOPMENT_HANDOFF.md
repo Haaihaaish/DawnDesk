@@ -159,3 +159,7 @@ Use existing active equipment snapshot and mastery report rows. Report exact too
 ## v0.98.2 / backend v0.85 innate and buff payload evidence
 
 Inspected actual 1395-record archive: Skill_Passive, Skill_Modifier and Skill_BuffRadiusToggled records plus linked SkillBuff_Passive payloads. Expose explicit slot ownership, raw rank, stat fields, payload path and raw payload arrays; no inherited rank or activation inferred. Preserve weaponDamagePct and conversion fields in attack evidence. 920 JS adapter assertions passed. Backend fixture added, not executed; Windows runtime and game mechanics validation pending. No aggregate DPS or new extraction.
+
+## v0.98.3 player and devotion kit evidence
+
+Refresh existing local skill index when loading combat models; expose all invested non-core-summon mastery abilities and unique named record candidates with raw damage/timing/trigger fields and reported-rank array previews. Preserve constellation report lines without treating star count as proc rank. No activation, binding, verified effective damage or DPS inferred. 932 JS adapter assertions passed. Backend v0.85 unchanged; Windows validation pending.
