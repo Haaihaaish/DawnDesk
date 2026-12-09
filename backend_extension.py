@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.82"
+VERSION = "0.83"
 
 def configure_workspace(app):
     import os
@@ -833,6 +833,15 @@ def pet_root_candidates(paths):
     """Only mastery-root candidates, not creature variants or enemy summons."""
     return sorted({k for raw in paths if (k:=pet_record_key(raw)) and re.fullmatch(r"records/skills/playerclass(?:03|08)/[^/]+\.dbr",k)})
 
+def pet_direct_root_paths(raw):
+    # Match standalone database record headers, not embedded field references.
+    paths=set()
+    for match in re.finditer(r"(?im)^[ \t]*(records[\\/]skills[\\/]playerclass(?:03|08)[\\/][a-z0-9_./@%\\-]+\.dbr)[ \t]*$",raw):
+        key=pet_record_key(match.group(1))
+        if key and "/pets/" not in key and "/skillmodifiers/" not in key:
+            paths.add(key)
+    return sorted(paths)
+
 def pet_root_discovery(app,c):
     path=app.ROOT/"pet-combat-index.json"
     data=read_json_file(path,{})
@@ -840,8 +849,23 @@ def pet_root_discovery(app,c):
         raise RuntimeError("Complete initial pet extraction first.")
     records=data["records"]; failures=data["failures"]
     # Use existing discovered paths, including previously unresolved skill entries.
-    candidates=pet_root_candidates(skill_paths(app))
-    if not candidates:raise RuntimeError("No mastery root paths in local skill discovery index.")
+    if data.get("rootDirectSchema")!=1:
+        # Fresh narrowly scoped discovery: the previous global index missed roots.
+        found=set()
+        for mastery in ("03","08"):
+            raw=skill_batch_command(app,c,'q recordname~"records/skills/playerclass'+mastery+'/"\n'+"qn\n"*100,360)
+            paths=pet_direct_root_paths(raw)
+            matching={k for k in paths if k.startswith("records/skills/playerclass"+mastery+"/")}
+            if not matching:raise RuntimeError("Direct mastery query returned no candidate headers for class "+mastery+". Existing checkpoint retained.")
+            found.update(matching)
+        data["rootDirectCandidates"]=sorted(found)
+        data["rootDirectSchema"]=1
+        # Recheck formerly ambiguous paths once, with the newly discovered set.
+        data["rootChecked"]=[]
+        data["rootUnresolved"]={}
+        save_json_file(path,data)
+    candidates=sorted(set(pet_root_candidates(skill_paths(app)))|set(data["rootDirectCandidates"]))
+    if not candidates:raise RuntimeError("No mastery root candidates discovered.")
     checked=set(data.get("rootChecked",[]))
     keys=[k for k in candidates if k not in checked][:40]
     if not keys:return {**pet_combat_status(app),"rootCandidates":len(candidates),"rootRemaining":0,"rootChecked":len(set(candidates)&checked)}
@@ -1154,6 +1178,7 @@ if __name__=="__main__":
         assert model["attacks"][0]["fields"]["offensiveFireMin"]=="10"
         assert model["attacks"][0]["rankExpressions"][0]["expression"]=="1"
         assert not model["basicAttackTimingKnown"]
+        assert pet_direct_root_paths("records/skills/playerclass03/summon.dbr\n  spawnObjects: records/skills/playerclass08/not_a_header.dbr\nrecords/skills/playerclass08/sub/root.dbr\nrecords/skills/playerclass03/pets/creature.dbr\n")==["records/skills/playerclass03/summon.dbr","records/skills/playerclass08/sub/root.dbr"]
         assert pet_root_candidates(["records/skills/playerclass03/a.dbr","records/skills/playerclass08/pets/a.dbr","records/skills/playerclass08/b.dbr","records/skills/playerclass06/a.dbr"])==["records/skills/playerclass03/a.dbr","records/skills/playerclass08/b.dbr"]
         import json, threading, types
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
