@@ -125,6 +125,11 @@ function nativeBonusText(e){
  return lines.length?'    Item bonuses\n'+lines.join('\n'):'';
 }
 function equippedEvidenceSource(i){
+ const ws=S?.data?.weaponSets;
+ if(['Weapon','Off-hand'].includes(i.slot)&&ws?.activeSet!=null&&Array.isArray(ws.items)){
+ const candidates=ws.items.filter(x=>x&&x.set===ws.activeSet&&((i.slot==='Weapon'&&x.hand===0)||(i.slot==='Off-hand'&&x.hand===1)));
+ if(candidates.length>1||candidates.length===1&&candidates[0].name!==i.name)return {text:null,source:'Ambiguous or conflicting active weapon records',partial:true};
+ }
  const w=weaponMatch(i);if(w&&cleanRolledText(w.tooltip))return {text:w.tooltip,source:'Active weapon tooltip',partial:false};
  if(cleanRolledText(i.rolledTooltip))return {text:i.rolledTooltip,source:'Calculated tooltip',partial:false};
  if(S.data.equipment.filter(e=>e.name===i.name&&e.slot===i.slot).length!==1)return {text:null,source:'Ambiguous identical equipment',partial:true};
@@ -291,7 +296,7 @@ function statGroup(title,values,cls=''){return values.length?'<section class="it
 function weaponMatch(i){
  const w=S?.data?.weaponSets;
  if(!w||w.activeSet==null||!Array.isArray(w.items))return null;
- const matches=w.items.filter(x=>x.set===w.activeSet&&x.name===i.name&&((i.slot==='Weapon'&&x.hand===0)||(i.slot==='Off-hand'&&x.hand===1)));return matches.length===1?matches[0]:null;
+ const matches=w.items.filter(x=>x&&x.set===w.activeSet&&x.name===i.name&&((i.slot==='Weapon'&&x.hand===0)||(i.slot==='Off-hand'&&x.hand===1)));return matches.length===1?matches[0]:null;
 }
 
 function rollLine(raw){
@@ -1795,12 +1800,18 @@ function adaptivePanel(d){
 
 
 let armyAlternative=null,armyMessage='',armyRead=0;
+function reportDifficulty(value){
+ const name=typeof value==='string'?value:value&&typeof value==='object'?value.name:null;
+ if(typeof name!=='string')return null;
+ const key=name.trim().toLowerCase();
+ return ['normal','veteran','elite','ultimate'].includes(key)?key:null;
+}
 function armySnapshot(d){
  const c=d?.character;
  if(!c||typeof c.name!=='string'||!c.name.trim()||!Array.isArray(c.masteries)||!c.masteries.every(m=>typeof m?.name==='string')||
  !Array.isArray(d.equipment)||!d.equipment.every(e=>e&&typeof e.name==='string')||equipLevel(c.level)===null)throw Error('Select a DawnDesk complete report with a named character, level, masteries and equipment.');
  const classes=c.masteries.map(m=>m.name.toLowerCase()).sort().join('/');
- const scenario={character:c.name,level:equipLevel(c.level),classes,difficulty:c.difficulty||null};
+ const scenario={character:c.name,level:equipLevel(c.level),classes,difficulty:reportDifficulty(c.difficulty)};
  const groups=nativeSkillGroups(d),rows=new Map(),notes=[],offense=[],protection=[];
  const add=(key,row)=>{const list=rows.get(key)||[];list.push(row);rows.set(key,list)};
  for(const g of groups)for(const s of g.skills){
@@ -1810,8 +1821,9 @@ function armySnapshot(d){
  if(groups.length<2)notes.push('Mastery report coverage is incomplete.');
  for(const e of d.equipment){
  // Resolve the active weapon from this snapshot, independently of the selected character in S.
- const w=d.weaponSets,active=w?.activeSet!=null&&Array.isArray(w.items)?w.items.filter(x=>x.set===w.activeSet&&x.name===e.name&&((e.slot==='Weapon'&&x.hand===0)||(e.slot==='Off-hand'&&x.hand===1))):[];
- if(active.length>1){notes.push(e.name+' has ambiguous active weapon records.');continue}
+ const w=d.weaponSets,active=w?.activeSet!=null&&Array.isArray(w.items)?w.items.filter(x=>x&&x.set===w.activeSet&&x.name===e.name&&((e.slot==='Weapon'&&x.hand===0)||(e.slot==='Off-hand'&&x.hand===1))):[];
+ const handRecords=['Weapon','Off-hand'].includes(e.slot)&&w?.activeSet!=null&&Array.isArray(w.items)?w.items.filter(x=>x&&x.set===w.activeSet&&((e.slot==='Weapon'&&x.hand===0)||(e.slot==='Off-hand'&&x.hand===1))):[];
+ if(active.length>1||handRecords.length>1||handRecords.length===1&&active.length!==1){notes.push(e.name+' has ambiguous active weapon records.');continue}
  const text=active.length===1&&cleanRolledText(active[0].tooltip)?active[0].tooltip:e.rolledTooltip;
  if(!cleanRolledText(text)){notes.push(e.name+' has no calculated tooltip.');continue}
  for(const r of comparisonMap(text).values()){
