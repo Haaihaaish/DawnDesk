@@ -549,3 +549,16 @@ assert.deepEqual(api.petTimingEvidence(a).map(x=>x.value),[4,3]);
 assert.equal(api.petTimingEvidence({...a,rankExpressions:[{expression:'0'}]}).length,0);
 assert.match(js,/Experimental damage and timing calculator/);
 }
+
+{
+const api=new Function(extract('petAutomaticCoverage','petAutomaticMarkup')+extract('petCharacterRank','petGearDamageEvidence')+extract('petRawNumber','petCharacterRank')+extract('petTimingEvidence','petScenarioLab')+'return petAutomaticCoverage')();
+const attack={record:'records/hit.dbr',resolved:true,rankExpressions:[{expression:'1'}],slots:['specialAttackSkillName'],fields:{offensiveFireMin:'10',offensiveFireMax:'20',skillCooldownTime:'3'}};
+const model={name:'Raise Skeletons',rankPreviews:[{entry:2,variants:[{record:'records/pet.dbr',probability:1},{record:'records/zero.dbr',probability:0}]}],variants:[{record:'records/pet.dbr',resolved:true,attacks:[attack]}]};
+const ranks=[{name:'Raise Skeletons',rank:2,saved:1,gear:1}];
+const a=api([model],ranks)[0];
+assert.equal(a.status,'candidate rank 2');assert.equal(a.variants.length,1);assert.equal(a.attacks.length,1);assert.equal(a.attacks[0].complete,true);assert.equal(a.attacks[0].active,true);assert.equal(a.attacks[0].timing[0].value,3);
+assert.equal(api([model,model],ranks)[0].status,'ambiguous root');
+assert.equal(api([model],[{...ranks[0],gear:null}])[0].status,'rank mapping unresolved');
+assert.equal(api([model],[])[0].status,'rank unavailable');
+assert.match(js,/Automatic mastery combat coverage/);
+}
