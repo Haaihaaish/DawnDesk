@@ -163,3 +163,7 @@ Inspected actual 1395-record archive: Skill_Passive, Skill_Modifier and Skill_Bu
 ## v0.98.3 player and devotion kit evidence
 
 Refresh existing local skill index when loading combat models; expose all invested non-core-summon mastery abilities and unique named record candidates with raw damage/timing/trigger fields and reported-rank array previews. Preserve constellation report lines without treating star count as proc rank. No activation, binding, verified effective damage or DPS inferred. 932 JS adapter assertions passed. Backend v0.85 unchanged; Windows validation pending.
+
+## v0.98.4 hypothetical boss defence layer
+
+Pure resistance/percentage-point reduction and per-hit physical armour absorption scenario, strict missing-value and duplicate-type protection; constant mean-hit encounter timing and hypothetical kill time. Linked to existing manually entered physical/fire scenario lab. No actual boss stats, other RR categories, actual mitigation order, DoT or combat mechanics validated. 948 JS adapter assertions passed. Backend v0.85 unchanged; Windows validation pending.
