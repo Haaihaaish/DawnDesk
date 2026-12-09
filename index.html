@@ -1827,13 +1827,39 @@ function armySectionEvidence(d,e){
  }
  return blocks.length?'Rare Item\n'+blocks.join('\n'):null;
 }
+function armyBonusTotals(entries){
+ const totals=new Map();
+ for(const e of entries){
+ const key=e.label.toLowerCase().replace(/^to /,'')+'|'+e.unit;
+ const row=totals.get(key)||{label:e.label.replace(/^to /i,''),unit:e.unit,value:0,partial:0,count:0};
+ row.value+=e.value;row.count++;if(e.partial)row.partial++;totals.set(key,row);
+ }
+ return totals;
+}
+function armyBonusComparison(a,b){
+ const left=armyBonusTotals(a),right=armyBonusTotals(b);
+ return [...new Set([...left.keys(),...right.keys()])].map(k=>({before:left.get(k)||null,after:right.get(k)||null})).sort((a,b)=>(a.before||a.after).label.localeCompare((b.before||b.after).label));
+}
+function armySkeletonFields(groups,gear){
+ const skills=groups.flatMap(g=>g.skills),base=skills.filter(s=>/^Raise Skeletons$/i.test(s.name)),support=skills.filter(s=>/^Undead Legion$/i.test(s.name));
+ if(base.length!==1)return null;
+ const stats=summonNumbers(base[0].lines),extra=support.length===1?summonNumbers(support[0].lines):{},signed=support.length===1?signedSummonModifiers(support[0].lines):{limit:[],recharge:[]};
+ const limit=signed.limit.length===1?signed.limit[0]:signed.limit.length===0&&Number.isFinite(extra.limit)?extra.limit:null;
+ const recharge=signed.recharge.length===1?signed.recharge[0]:null;
+ return {stats,limit,recharge,gear};
+}
+function armySkeletonView(x){
+ if(!x)return '<p>No unique skeleton skill report.</p>';
+ const fmt=(v,u='')=>Number.isFinite(v)?esc(v+u):'Unknown';
+ return '<ul><li>Raise Skeletons: '+fmt(x.stats.limit)+' reported limit · '+fmt(x.stats.recharge,' s')+' recharge</li><li>Undead Legion: '+fmt(x.limit)+' separate reported limit field · '+fmt(x.recharge,' s')+' recharge modifier</li>'+x.gear.map(g=>'<li>'+esc(g.item+' · '+g.line)+'</li>').join('')+'</ul><p class="muted">Separate reported fields only. Confirm whether modifiers are already included in the in-game limit; final capacity remains unresolved.</p>';
+}
 function armySnapshot(d){
  const c=d?.character;
  if(!c||typeof c.name!=='string'||!c.name.trim()||!Array.isArray(c.masteries)||!c.masteries.every(m=>typeof m?.name==='string')||
  !Array.isArray(d.equipment)||!d.equipment.every(e=>e&&typeof e.name==='string')||equipLevel(c.level)===null)throw Error('Select a DawnDesk complete report with a named character, level, masteries and equipment.');
  const classes=c.masteries.map(m=>m.name.toLowerCase()).sort().join('/');
  const scenario={character:c.name,level:equipLevel(c.level),classes,difficulty:reportDifficulty(c.difficulty)};
- const groups=nativeSkillGroups(d),rows=new Map(),notes=[],offense=[],protection=[];
+ const groups=nativeSkillGroups(d),rows=new Map(),notes=[],offense=[],protection=[],bonusEntries=[],skeletonGear=[];
  const add=(key,row)=>{const list=rows.get(key)||[];list.push(row);rows.set(key,list)};
  for(const g of groups)for(const s of g.skills){
  if(!s.rank||!(/^(Raise Skeletons|Summon Familiar|Summon Hellhound|Summon Blight Fiend)$/i.test(s.name)||/^(Summon|Conjure) /i.test(s.name)))continue;
@@ -1854,9 +1880,14 @@ function armySnapshot(d){
  }
  for(const r of comparisonMap(text).values()){
  if(r.scope!=='pet')continue;
+ bonusEntries.push({...r,partial,item:e.name});
  const line=e.name+' · '+r.value+r.unit+' '+r.label+(partial?' (partial report)':'');
  if(/resistance|health|defensive ability/i.test(r.label))protection.push(line);
  else offense.push(line);
+ }
+ if(!partial)for(const row of tooltipRows(text)){
+ if(row.depth!==1||!/^Raise Skeletons$/i.test(row.parent||''))continue;
+ if(/^[+-]?\d+(?:\.\d+)?\s+(?:Summon Limit|Seconds? (?:Skill )?Recharge)$/i.test(row.line))skeletonGear.push({item:e.name,line:row.line});
  }
  for(const g of partial?[]:grantedDetails(text)){
  if(g.kind!=='Summon'&&!g.lines.some(l=>/\bsummon limit\b/i.test(l))){notes.push('Unclassified granted ability: '+g.name+' ('+e.name+').');continue}
@@ -1870,7 +1901,7 @@ function armySnapshot(d){
  if(typeof r?.name!=='string'||typeof r.shown!=='number'||!Number.isFinite(r.shown))continue;
  defenses.set(r.name,defenses.has(r.name)?null:r.shown);
  }
- return {scenario,rows,notes,defenses,offense,protection};
+ return {scenario,rows,notes,defenses,offense,protection,bonusEntries,skeleton:armySkeletonFields(groups,skeletonGear)};
 }
 // Only compare a simple skill report containing direct numeric fields. Sub-ability
 // headings, ranges and conditional text require a richer attack identity.
@@ -1928,6 +1959,11 @@ function armyReportPanel(d){
  return '<small>Matching reported fields</small>';
  };
  const roster=result.rows.map(r=>'<article class="army-card"><div class="army-card-heading"><strong>'+esc((r.before[0]||r.after[0]).name)+'</strong><small>'+esc(r.status)+'</small>'+changeSummary(r)+'</div><div class="army-pair"><div><h5>Current</h5>'+cell(r.before)+'</div><div><h5>Alternative</h5>'+cell(r.after)+'</div></div></article>').join('');
+ const same=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
+ const unchanged=result.rows.filter(r=>r.before.length===1&&r.after.length===1&&same(r.before,r.after)).length;
+ const bonusRows=armyBonusComparison(a.bonusEntries,b.bonusEntries);
+ const fmtBonus=x=>x?esc(Number(x.value.toFixed(2))+x.unit)+'<small>'+x.count+' reported entries'+(x.partial?' · '+x.partial+' partial':'')+'</small>':'Not reported';
+ const summary='<h4>Reported equipment bonus sums</h4><p class="muted">Arithmetic sums of unambiguous reported fields only, not complete character totals. Missing fields are not zero. Changes in coverage can alter these sums.</p>'+bonusRows.map(r=>'<div class="army-card"><strong>'+esc((r.before||r.after).label)+'</strong><div class="army-pair"><div><h5>Current</h5>'+fmtBonus(r.before)+'</div><div><h5>Alternative</h5>'+fmtBonus(r.after)+'</div></div><small>'+esc(r.before&&r.after?(r.before.value===r.after.value?'Matching reported sum':'Reported sum change: '+Number((r.after.value-r.before.value).toFixed(2))+r.after.unit):'Reported on one side only; actual gain or loss unknown')+'</small></div>').join('');
  const sourceList=lines=>lines.length?'<ul>'+lines.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul>':'No matching fields reported';
  const petDefense=snapshot=>[...snapshot.protection,...[...snapshot.rows.values()].flat().flatMap(row=>row.lines.filter(armyDefenseLine).map(l=>row.name+' ('+row.source+') · '+l.trim()))];
  const pair=(heading,left,right)=>'<h4>'+heading+'</h4><div class="army-pair"><div><h5>Current</h5>'+sourceList(left)+'</div><div><h5>Alternative</h5>'+sourceList(right)+'</div></div>';
@@ -1935,7 +1971,7 @@ function armyReportPanel(d){
  const difficultyNote=!a.scenario.difficulty||!b.scenario.difficulty?'<p>Difficulty missing from one or both reports. Verify it before interpreting resistance changes.</p>':'';
  const defense=[...new Set([...a.defenses.keys(),...b.defenses.keys()])].map(k=>'<li>'+esc(k)+' · '+resistance(a.defenses.get(k))+' → '+resistance(b.defenses.get(k))+'</li>').join('');
  return controls+difficultyNote+'<p>Reported summon sources · '+result.rows.filter(r=>r.before.length&&r.after.length).length+' shared · '+result.rows.filter(r=>!r.before.length).length+' alternative only · '+result.rows.filter(r=>!r.after.length).length+' current only. Counts describe named sources, not active creatures.</p>'+
- '<div class="army-cards">'+roster+'</div>'+
+ '<details '+(unchanged===result.rows.length?'':'open')+'><summary>Summon details · '+unchanged+' identical reported sources</summary><div class="army-cards">'+roster+'</div></details>'+summary+'<h4>Skeleton capacity evidence</h4><div class="army-pair"><div><h5>Current</h5>'+armySkeletonView(a.skeleton)+'</div><div><h5>Alternative</h5>'+armySkeletonView(b.skeleton)+'</div></div>'+
  pair('Direct bonuses to all pets · equipment tooltips',a.offense,b.offense)+
  pair('Pet protection · equipment and summon reports',petDefense(a),petDefense(b))+
  '<h4>Player protection · displayed resistances</h4>'+(defense?'<ul>'+defense+'</ul>':'<p>No displayed resistances reported.</p>')+
