@@ -195,3 +195,7 @@ Restricted arithmetic parser for literal values and charLevel, exponent preceden
 ## v0.98.11 timing constraints and assumed priority rotation
 
 Preserve cooldown evidence without treating it as an attack interval; flag missing/conflicting cooldown values. Add a bounded single-actor two-ability priority preview in Diagnostics with manually assumed action locks, cooldowns and initial readiness. No automatic attack frequency, AI or effective damage inferred. 1059 JS adapter assertions passed; inline syntax checked. Backend v0.86 unchanged. Windows/browser validation pending.
+
+## v0.98.12 automatic report-based loadout evidence comparison
+
+Compare supported explicit pet-scope percentage bonuses from both reports with unknown-not-zero semantics and per-source blockers. Require matching character/classes/level/known difficulty. No automatic winner, damage delta, or effective DPS. Existing manual comparison retained. 1072 JS adapter assertions passed; inline syntax checked. Backend v0.86 unchanged; browser and Windows validation pending.
