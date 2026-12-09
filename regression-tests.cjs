@@ -341,13 +341,15 @@ console.log('Passed: independent mastery investment, invalid or duplicate bars, 
 const nextPoint=new Function('pointBudget','cleanPointPlan','pointRows',extract('cabalistPointAction','cabalistGearAction')+'return cabalistPointAction')(
  d=>d.budget,d=>d.plan||{},d=>d.rows||[]);
 const invested={name:'Raise Skeletons',level:3,cap:16,room:13,known:true,reason:'Core army damage and summon strength'};
-assert.match(nextPoint({budget:2,plan:{'Raise Skeletons':1},rows:[invested]}),/4 → 5 of 16/);
-assert.match(nextPoint({budget:1,plan:{'Raise Skeletons':1}}),/already have a plan/);
-assert.match(nextPoint({budget:0}),/No unspent/);
-assert.match(nextPoint({budget:null}),/unknown/);
-assert.match(nextPoint({budget:1,rows:[{name:'Raise Skeletons',issue:'No points reported in the mastery bar'}]}),/No points reported/);
-const gearAction=new Function('buildRelevant','buildFocus','buildDamage','buildSkill',extract('cabalistGearAction','buildRoadmap')+'return cabalistGearAction')(()=>true,'Pet & summon','Aether','Raise Skeletons');
+assert.match(nextPoint({budget:2,plan:{'Raise Skeletons':1},rows:[invested]}).action,/Plan one point in Raise Skeletons/);
+assert.match(nextPoint({budget:1,plan:{'Raise Skeletons':1}}).reason,/already have a plan/);
+assert.match(nextPoint({budget:0}).reason,/No unspent/);
+assert.match(nextPoint({budget:null}).reason,/no valid budget/);
+assert.match(nextPoint({budget:1,rows:[{name:'Raise Skeletons',issue:'No points reported in the mastery bar'}]}).reason,/No points reported/);
+const gearAction=new Function('bonusWeight','buildRelevant','buildFocus','buildDamage','buildSkill',extract('cabalistGearAction','cabalistDecisions')+'return cabalistGearAction')(()=>1,()=>true,'Pet & summon','Aether','Raise Skeletons');
 const bonus=(label,value)=>({label,value,unit:'%',scope:'pet'});
 const recommendation=gearAction({current:{map:new Map([['damage',bonus('Aether Damage',4)],['health',bonus('Health',5)]]),mechanics:[{kind:'Granted summon',key:'pet',name:'Summon Ember'}]},pick:{next:{map:new Map([['damage',bonus('Aether Damage',12)]]),mechanics:[]}}});
-assert.match(recommendation,/4% → 12%/);assert.match(recommendation,/Health 5% → unmatched/);assert.match(recommendation,/unmatched summon grant/);
+assert.match(recommendation.detail,/4% → 12%/);assert.match(recommendation.detail,/Health 5% → unmatched/);assert.match(recommendation.detail,/unmatched summon grant/);
 console.log('Passed: Cabalist next point, budget and lock reasons, compared gear fields and unmatched protection.');
+
+assert.match(recommendation.reason,/\+8 percentage points of reported pet aether damage/);
