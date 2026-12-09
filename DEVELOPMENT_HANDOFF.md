@@ -123,3 +123,7 @@ Windows screenshot confirmed v0.79 routing and checkpoint: 501 seed records, 36 
 ## v0.91 full-kit evidence coverage
 
 Automatic paired-report roster includes detected summons, supported player attacks, invested skill entries and reported devotion constellations. Ambiguous summons retained in readiness view rather than silently dropped. Additional effects are not counted as independent attacks. No whole-kit DPS claim. Manual calculator remains available. 811 JS adapter assertions passed; Windows rendering pending. Backend v0.79 unchanged. Actual pet-combat-index.json still needed to verify attack records and timing.
+
+## v0.92 combat evidence frontend
+
+Final user checkpoint 1245 resolved, 0 pending, 18 unresolved. Actual data has 3 matching spawn roots (Hellhound and two Revenant roots); other roots need targeted discovery. Backend v0.81 model API now exposed in desktop Skills & devotions with deduplicated ability references and raw fields. 819 JS adapter assertions passed; Windows validation pending. No DPS inference, no re-extraction required.
