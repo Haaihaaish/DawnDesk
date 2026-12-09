@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.80"
+VERSION = "0.81"
 
 def configure_workspace(app):
     import os
@@ -798,6 +798,37 @@ def pet_pending_priority(key,seeds):
     core=bool(re.search(r"skeleton|hellhound|familiar|raven|blight.?fiend|og.?napesh|revenant",key,re.I)) and "/nonplayerskills/" not in key and "/enemies/" not in key
     return (not core,key not in seeds,key)
 
+def pet_combat_models(data):
+    """Exact root -> creature -> attack evidence; never assume array index or frequency."""
+    records=data.get("records",{})
+    models=[]
+    for key,entry in sorted(records.items()):
+        f=entry.get("fields",{})
+        if f.get("Class") not in ("Skill_SpawnPet","Skill_TargetedSpawnPet"):continue
+        if not (key.startswith(("records/skills/playerclass03/","records/skills/playerclass08/")) or "summonrevenantognapesh" in key):continue
+        variants=[]
+        for raw in re.findall(r"(?i)records[\\/][a-z0-9_./@%\\-]+\.dbr",f.get("spawnObjects","")):
+            path=pet_record_key(raw)
+            if not path:continue
+            creature=records.get(path,{}).get("fields",{})
+            if creature.get("Class") not in ("Pet","PetPlayerScaling"):
+                variants.append({"record":path,"resolved":False});continue
+            attacks={}
+            for slot,value in creature.items():
+                if not re.fullmatch(r"(?:attackSkillName|specialAttack\d*SkillName|dyingSkillName)",slot,re.I):continue
+                target=pet_record_key(value)
+                if not target:continue
+                attack=records.get(target,{}).get("fields",{})
+                row=attacks.setdefault(target,{"record":target,"slots":[],"resolved":bool(attack),"class":attack.get("Class"),"fields":{k:v for k,v in attack.items() if re.match(r"^(offensive|skillCooldown|skillRecharge|skillActiveDuration|skillWeaponDamage)",k)},"rankExpressions":[]})
+                row["slots"].append(slot)
+            for slot,value in creature.items():
+                m=re.fullmatch(r"skillName(\d+)",slot)
+                if m and pet_record_key(value) in attacks:
+                    attacks[pet_record_key(value)]["rankExpressions"].append({"slot":m[1],"expression":creature.get("skillLevel"+m[1])})
+            variants.append({"record":path,"resolved":True,"name":creature.get("description"),"scalingClass":creature.get("Class"),"attackSpeedRaw":creature.get("characterAttackSpeed"),"animationRecord":creature.get("charAnimationTableName"),"attacks":list(attacks.values()),"basicAttackTimingKnown":False})
+        models.append({"record":key,"name":f.get("skillDisplayName") or f.get("skillNameTag") or key,"petLimitRaw":f.get("petLimit"),"variants":variants})
+    return {"schema":1,"models":models,"note":"Exact explicit attack slots only. Variant selection, basic weapon attacks, rank expressions, effective damage and timing remain unresolved."}
+
 def pet_combat_status(app):
     data=read_json_file(app.ROOT/"pet-combat-index.json",{})
     if not isinstance(data,dict):data={}
@@ -875,6 +906,7 @@ def live_update_handler(app):
             if path== '/api/item-index':return self.send(read_item_index(app))
             if path== '/api/discovered-records':return self.send(discovered_records(app))
             if path== '/api/bulk-status':return self.send(bulk_status(app))
+            if path== '/api/pet-combat-models':return self.send(pet_combat_models(read_json_file(app.ROOT/"pet-combat-index.json",{})))
             if path== '/api/pet-combat-status':return self.send({**pet_combat_status(app),"backendVersion":VERSION})
             if path== '/api/backend-identity':return self.send({"backendVersion":VERSION,"petCombat":True,"desktop":True})
             if path== '/api/skill-status':return self.send(skill_status(app))
@@ -1071,6 +1103,12 @@ if __name__=="__main__":
         assert not pet_valid_fields({"templateName":"database/templates/petbonus.tpl"})
         assert not pet_valid_fields({"description":"unverified"})
         assert pet_pending_priority("records/skills/playerclass03/pets/bio_hellhound_01.dbr",set()) < pet_pending_priority("records/creatures/enemies/bios/bio_other.dbr",set())
+        fixture={"records":{"records/skills/playerclass03/summon.dbr":{"fields":{"Class":"Skill_SpawnPet","spawnObjects":"records/pet.dbr"}},"records/pet.dbr":{"fields":{"Class":"Pet","specialAttackSkillName":"records/hit.dbr","dyingSkillName":"records/hit.dbr","skillName1":"records/hit.dbr","skillLevel1":"1"}},"records/hit.dbr":{"fields":{"Class":"Skill_AttackWeapon","offensiveFireMin":"10"}}}}
+        model=pet_combat_models(fixture)["models"][0]["variants"][0]
+        assert len(model["attacks"])==1 and len(model["attacks"][0]["slots"])==2
+        assert model["attacks"][0]["fields"]["offensiveFireMin"]=="10"
+        assert model["attacks"][0]["rankExpressions"][0]["expression"]=="1"
+        assert not model["basicAttackTimingKnown"]
         import json, threading, types
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from urllib.request import build_opener, ProxyHandler
