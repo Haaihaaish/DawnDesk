@@ -110,4 +110,4 @@ User explicitly requested publishing to main while Friday is unavailable. Releas
 
 ## v0.88 main release
 
-Added browser-local boss scenario draft save/load/delete, scoped to character/level/masteries/difficulty. Restored data never restores confirmations; changed source availability clears corresponding inputs. Drafts are not exported or sent to the backend. Damage contribution percentages and bars are sorted by absolute damage change. 786 JS adapter assertions passed; native Windows/browser checks outstanding. Existing v0.87 main used as baseline, backend v0.77 unchanged, no new installation or game-save changes.
+Added browser-local boss scenario draft save/load/delete, scoped to character/level/masteries/difficulty. Restored data never restores confirmations; changed source availability clears corresponding inputs. Drafts are not exported or sent to the backend. Damage contribution percentages and bars are sorted by absolute damage change. 788 JS adapter assertions passed; native Windows/browser checks outstanding. Existing v0.87 main used as baseline, backend v0.77 unchanged, no new installation or game-save changes.
