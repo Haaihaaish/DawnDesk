@@ -872,3 +872,16 @@ assert.match(js,/generation===artHydrationGeneration/);
 assert.match(js,/if\(tab==='Inventory & stash'\)items\(\);else hydrateArt/);
 assert.match(js,/a=a\|\|candidateInfo\(i\)/);
 }
+
+{
+assert.match(js,/if\(tab==='Smart Farming'\)\{h=farmingWorkspace\(d\)\}/);
+assert.match(js,/if\(tab==='Boss Encounter'\)\{h=encounterPage\(d\)\}/);
+assert.match(js,/\['Smart Farming','⌖','Farm'\]/);
+assert.match(js,/\['Boss Encounter','⚔','Boss'\]/);
+assert.match(js,/if\(!target\)\{switchTab\('Smart Farming'\);return;\}/);
+assert.match(js,/classes==='necromancer\/occultist'\?farmPanel/);
+assert.match(js,/Local combat model requests are available on the desktop/);
+assert.match(js,/buildSection\('Combat source details',automaticEncounterMarkup\(plan\)\)/);
+assert.match(js,/tab==='Boss Encounter'\?'<p>'\+esc\(petModelMessage\)/);
+assert.match(js,/switchBossView\(activeBossView\)/);
+}
