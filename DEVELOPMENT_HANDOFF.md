@@ -267,3 +267,7 @@ Optional bounded generic periodic pre-mitigation damage multiplier and constant 
 ## v1.0.0-rc.5 farming and loadout evidence integration
 
 Show isolated additive damage multiplier sensitivity only for damage types with explicit all and typed totals on both comparable character reports. No inferred zero or effective DPS. Farming targets show evidence review blockers for slot identity, protected mechanics, owned tier and missing rolled report; retain existing heuristic ordering with no simulated rank. 1310 JS adapter assertions passed; inline syntax checked. Browser/Windows and real game validation pending. Backend v0.86 unchanged.
+
+## v1.0.0-rc.6 isolated conversion experiment
+
+Show existing explicit pet conversion evidence alongside an optional single-rule direct-hit conversion scenario. Conserve min/max damage, merge destination type, reject unsupported types and invalid fractions; never chain or automatically apply competing reported conversions. Separate from gear comparison. Uniform resistance means conversion alone does not change total damage. 1319 JS adapter assertions passed; inline syntax checked; HTML 444946 bytes below 500000-byte launcher limit. Actual game conversion scope/order, conditional procs, Windows/browser and updater runtime remain unverified. Backend v0.86 unchanged.
