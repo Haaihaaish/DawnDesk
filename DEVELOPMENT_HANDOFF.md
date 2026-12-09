@@ -199,3 +199,7 @@ Preserve cooldown evidence without treating it as an attack interval; flag missi
 ## v0.98.12 automatic report-based loadout evidence comparison
 
 Compare supported explicit pet-scope percentage bonuses from both reports with unknown-not-zero semantics and per-source blockers. Require matching character/classes/level/known difficulty. No automatic winner, damage delta, or effective DPS. Existing manual comparison retained. 1072 JS adapter assertions passed; inline syntax checked. Backend v0.86 unchanged; browser and Windows validation pending.
+
+## v0.98.13 manual combat observation calibration
+
+Diagnostics supports bounded isolated-source timestamp/damage samples with context and optional assumed interval/hit damage comparison. Strict monotonic times, finite bounds, mean/median/ranges, errors relative to assumed means. No automatic telemetry, persistence, actual in-game observation, verified timings, or binding to the whole-kit scheduler. 1089 JS adapter assertions passed; inline syntax checked. Backend v0.86 unchanged; Windows/browser testing pending.
