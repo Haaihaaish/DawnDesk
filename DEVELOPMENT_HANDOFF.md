@@ -87,3 +87,23 @@ Cloud Chromium fixtures at 1280 and 360 pixels covered an owned ring with 4% ver
 ## v0.86 Cabalist beta release preparation
 
 PR #4 identifies the frontend as v0.86 in the DawnDesk header. The backend remains v0.77. On Windows, check the header after reloading, compare an owned ring against the intended equipped ring, and use Overview → Open farming assistant with the route details initially collapsed.
+
+## Generic single-target boss comparison (separate review branch)
+
+In Build advice, expand Army reports, boss comparison and break-even calculator and supply a second complete report. The same-character, class, level and difficulty checks apply. The preset requires a known matching difficulty. Pick a shared, unambiguous summon source or a supported reported Cabalist player attack. Supply the final direct damage of one type per representative landed hit, hits per attacker over 30 seconds including downtime, and actual active attackers with that profile. Player skills use one attacker. Confirm attack identity and comparable inputs for both setups. The existing report fields identify the source but cannot supply final hit size or activity automatically.
+
+The generic target has a fixed assumed 20% resistance to the selected nonphysical direct damage type on both sides. This common factor cancels in the index. Only the entered component is compared; other skills, summons, physical damage, damage over time, procs and resistance reduction are outside coverage. Current = 100 requires positive baseline output. Missing inputs block the verdict. No absolute or measured DPS is displayed.
+
+For Windows validation, pair two reports for one Cabalist at the same level and difficulty. Keep target, buffs and attack identity fixed. Validate the final typed hit, homogeneous active attacker counts and landed hits over the window for one gear-only and one skill-only change. Log the covered source alongside the other attacks omitted from the result. The cloud tests use deliberately synthetic inputs.
+
+## v0.87-preview.1 resumed development
+
+Resumed on existing boss comparison review branch after Friday's Work limit. Reconstructed candidate frontend from current main v0.86 plus the existing boss prototype; retained main's ring target comparison, matched stat labels, mastery guards and farming navigation. Added conditional component damage over 30 seconds, component scenario DPS and relative index; switching source/type clears previous numeric inputs and confirmation. 751 assertions passed using JavaScript adapter environment, not native Node or Windows. Latest frontend commit 9d27b62820f4f89f3a92cd6ad59372d368dc50b1; tests 0b20470bec589b28592c1b7f5b602997929d0038. Main and backend unchanged. No release until candidate browser/Windows validation; no new installation. Actual whole-army DPS remains unsupported. This branch's content incorporates main fixes but its Git ancestry still diverges; reconcile before release. User authorises manual backend installs when necessary; none needed for this batch.
+
+## v0.87-preview.2 multi-component boss scenario
+
+Frontend 1e7a6523bfdf05ed4344e12e508488945bc3e564, tests 6f3dd31345ad27a3ef9d24f86d129166e019b9b9. Extended existing boss prototype to 1–32 manually verified source/attack/type components, 5–300 second duration, consistent per-type assumed target resistance, explicit confirmation of one-sided source absence, duplicate detection and per-component damage breakdown. No inferred whole-army damage; direct nonphysical damage only. 771 JS adapter assertions passed. Browser/Windows validation and release reconciliation remain pending. Main v0.86/backend v0.77 unchanged. No new local installation or backend update necessary.
+
+## v0.87 main release — experimental boss simulator
+
+User explicitly requested publishing to main while Friday is unavailable. Release candidate rechecked against unchanged v0.86 main and all 771 JavaScript adapter assertions passed. Frontend version v0.87; experimental multi-component simulator is manual and scope-limited. No backend changes. Native Windows/browser validation for this feature remains outstanding; use existing updater and frontend recovery if needed. No game save or database changes. Publish only the reconciled frontend, tests and handoff, retaining all v0.86 fixes.
