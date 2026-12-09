@@ -131,3 +131,7 @@ Final user checkpoint 1245 resolved, 0 pending, 18 unresolved. Actual data has 3
 ## v0.93 / backend v0.82 targeted summon root discovery
 
 Scan already discovered top-level Occultist/Necromancer mastery paths in bounded batches, including previously unresolved paths; only exact spawn skill records added. Separate rootChecked/rootUnresolved metadata preserved through subsequent linked extraction. Desktop automatic root scan with pause and progress guards. 827 JS adapter assertions passed; backend self-test added but not executed here. Windows coverage and actual missing roots remain unverified. No whole-kit DPS. Backend commit 179b3eeefd4235de3e3b85ffa9571497a995c623.
+
+## v0.94 rank-entry evidence preview
+
+Frontend integrates v0.84 model rank previews and exact variant references. Raw direct damage fields selected only for consistent literal positive attack rank expressions; rank zero, conflicting or unknown expressions remain excluded. No effective DPS or activation claim. 840 JS adapter assertions passed. Backend v0.84 unchanged; Windows and full archive runtime validation outstanding. No full extraction required.
