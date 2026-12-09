@@ -819,3 +819,16 @@ assert.deepEqual(api('{"difficulty":"Elite","Normal":{"area":true},"Elite":{"are
 assert.match(js,/Saved area access is unreadable/);
 assert.match(js,/const allRows=farmRows\(d\)/);
 }
+
+{
+const row=routeRows([low,high,{...high,record:high.record.toUpperCase()}]);
+assert.equal(row.variants.length,2);
+assert.equal(row.base.record,high.record);
+assert.equal(row.status,'Review route');
+const conflict=routeRows([low,high,{...high,level:21}]);
+assert.equal(conflict.base,null);assert.equal(conflict.conflicts,1);assert.equal(conflict.status,'Check item tier');
+const unknown=routeRows([low,{...high,level:null}]);
+assert.equal(unknown.base,null);assert.equal(unknown.tierUnresolved,true);
+assert.equal(routeRows([low,high], [{name:family,fields:{basename:'records/items/gearweapons/swords/unrelated.dbr'}}]).status,'Review route');
+assert.match(js,/Conflicting or unknown item levels/);
+}
