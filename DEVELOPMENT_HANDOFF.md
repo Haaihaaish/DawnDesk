@@ -107,3 +107,7 @@ Frontend 1e7a6523bfdf05ed4344e12e508488945bc3e564, tests 6f3dd31345ad27a3ef9d24f
 ## v0.87 main release — experimental boss simulator
 
 User explicitly requested publishing to main while Friday is unavailable. Release candidate rechecked against unchanged v0.86 main and all 771 JavaScript adapter assertions passed. Frontend version v0.87; experimental multi-component simulator is manual and scope-limited. No backend changes. Native Windows/browser validation for this feature remains outstanding; use existing updater and frontend recovery if needed. No game save or database changes. Publish only the reconciled frontend, tests and handoff, retaining all v0.86 fixes.
+
+## v0.88 main release
+
+Added browser-local boss scenario draft save/load/delete, scoped to character/level/masteries/difficulty. Restored data never restores confirmations; changed source availability clears corresponding inputs. Drafts are not exported or sent to the backend. Damage contribution percentages and bars are sorted by absolute damage change. 786 JS adapter assertions passed; native Windows/browser checks outstanding. Existing v0.87 main used as baseline, backend v0.77 unchanged, no new installation or game-save changes.
