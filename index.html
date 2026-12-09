@@ -23,7 +23,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 
 .beta-decision{min-width:0;overflow-wrap:anywhere;padding:.55rem 0;border-top:1px solid #544831}.beta-decision h3,.beta-decision p{margin:.25rem 0}.beta-decision details>summary,details[data-beta]>summary{cursor:pointer;padding:.45rem 0}.beta-decision details{max-width:100%}
 .boss-share{height:8px;background:#3b382e;border-radius:4px;overflow:hidden;margin-top:8px}.boss-share span{display:block;height:100%;background:#aaa79e}.boss-share.alt span{background:#c5a66a}.boss-draft-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.97</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.98</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Guide','Settings'];
@@ -1519,9 +1519,43 @@ function changePetRank(select){
  petPreviewEntries.set(m.record,entry);
  const node=el('petRankPreview'+index);if(node)node.innerHTML=petRankMarkup(m,entry);
 }
+function petAutomaticCoverage(models,ranks){
+ const result=[];
+ const known=['Raise Skeletons','Summon Familiar','Summon Hellhound','Summon Blight Fiend'];
+ for(const name of known){
+ const reported=ranks.filter(r=>String(r.name).toLowerCase()===name.toLowerCase());
+ if(reported.length!==1||reported[0].rank<=0){result.push({name,status:reported.length===1?'not invested':'rank unavailable',variants:[],attacks:[]});continue}
+ const matches=models.filter(m=>petCharacterRank(m,[reported[0]]).status!=='unmatched');
+ if(matches.length!==1){result.push({name,status:matches.length?'ambiguous root':'root name unresolved',variants:[],attacks:[]});continue}
+ const model=matches[0],candidate=petCharacterRank(model,reported);
+ const preview=model.rankPreviews?.find(x=>x.entry===candidate.entry);
+ if(!Array.isArray(preview?.variants)||!preview.variants.length){result.push({name,status:'rank mapping unresolved',variants:[],attacks:[]});continue}
+ const variants=[],attacks=[];
+ for(const row of preview.variants){
+ if(row.probability===0)continue;
+ const v=model.variants.find(x=>x.record===row.record);
+ variants.push({record:row.record,probability:row.probability,resolved:v?.resolved===true});
+ if(v?.resolved!==true)continue;
+ for(const a of v.attacks||[]){
+ const damage=petBaseDamage(a);
+ const timing=petTimingEvidence(a);
+ const slots=a.slots||[];
+ const active=slots.some(x=>/^(attackSkillName|specialAttack\d*SkillName)$/i.test(x));
+ const complete=damage.rank>0&&damage.components.length>0&&damage.components.every(c=>Number.isFinite(c.max));
+ attacks.push({record:a.record,variant:v.record,rank:damage.rank,components:damage.components,timing,active,complete,slots});
+ }
+ }
+ result.push({name,status:'candidate rank '+candidate.entry,variants,attacks});
+ }
+ return result;
+}
+function petAutomaticMarkup(models,evidence){
+ const rows=petAutomaticCoverage(models,evidence.ranks);
+ return '<h3>Automatic mastery combat coverage</h3><p>Uses synced mastery ranks and matching root display names. Only candidate variants are selected; item-granted summons, player attacks, devotion effects and actual timing remain separate unresolved dependencies.</p>'+rows.map(r=>'<details class="army-card"><summary>'+esc(r.name)+' · '+esc(r.status)+' · '+r.attacks.length+' ability references</summary>'+r.variants.map(v=>'<p>'+esc(v.record)+' · '+(v.resolved?'resolved':'missing')+' · candidate probability '+(Number.isFinite(v.probability)?(v.probability*100).toFixed(1)+'%':'unknown')+'</p>').join('')+r.attacks.map(a=>'<p>'+esc(a.record.split('/').pop())+' · '+esc(a.variant.split('/').pop())+' · '+(a.rank===null?'unknown rank':'rank '+a.rank)+' · '+(a.active?'attack slot':'other slot')+' · '+(a.complete?'direct range evidence':'incomplete direct range')+' · '+a.timing.length+' timing fields</p>').join('')+'</details>').join('')+'<p class="muted">No aggregate DPS: attack intervals, pet counts, active skill modifiers, boss defences and item-granted root identity are not established.</p>';
+}
 function petRankPanel(){
  if(!Array.isArray(petModelData?.models))return '';
- return petScenarioLab()+petExtraEvidenceMarkup(petReportEvidence().extra)+'<h3>Rank-entry and base damage preview</h3><p>Select a database array entry to inspect candidate creatures and raw attack damage. This is not your confirmed effective skill rank or DPS. Isolated gear-percent examples include only unambiguous pet-scope percentage lines from complete equipped item reports. They exclude innate modifiers, conversions, flat damage, buffs, crits, weapon damage, mitigation and timing; the displayed multiplier is a hypothetical additive scenario, not a validated Grim Dawn damage formula.</p>'+petModelData.models.map((m,i)=>{
+ return petAutomaticMarkup(petModelData.models,petReportEvidence())+petScenarioLab()+petExtraEvidenceMarkup(petReportEvidence().extra)+'<h3>Rank-entry and base damage preview</h3><p>Select a database array entry to inspect candidate creatures and raw attack damage. This is not your confirmed effective skill rank or DPS. Isolated gear-percent examples include only unambiguous pet-scope percentage lines from complete equipped item reports. They exclude innate modifiers, conversions, flat damage, buffs, crits, weapon damage, mitigation and timing; the displayed multiplier is a hypothetical additive scenario, not a validated Grim Dawn damage formula.</p>'+petModelData.models.map((m,i)=>{
  const evidence=petReportEvidence(),candidate=petCharacterRank(m,evidence.ranks);
  const entries=(m.rankPreviews||[]).filter(x=>Number.isSafeInteger(x.entry)&&x.entry>0);
  if(!entries.length)return '<p>'+esc(m.name||m.record)+': requires rank-aware backend v0.84.</p>';
