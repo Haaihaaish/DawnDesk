@@ -127,3 +127,7 @@ Automatic paired-report roster includes detected summons, supported player attac
 ## v0.92 combat evidence frontend
 
 Final user checkpoint 1245 resolved, 0 pending, 18 unresolved. Actual data has 3 matching spawn roots (Hellhound and two Revenant roots); other roots need targeted discovery. Backend v0.81 model API now exposed in desktop Skills & devotions with deduplicated ability references and raw fields. 819 JS adapter assertions passed; Windows validation pending. No DPS inference, no re-extraction required.
+
+## v0.93 / backend v0.82 targeted summon root discovery
+
+Scan already discovered top-level Occultist/Necromancer mastery paths in bounded batches, including previously unresolved paths; only exact spawn skill records added. Separate rootChecked/rootUnresolved metadata preserved through subsequent linked extraction. Desktop automatic root scan with pause and progress guards. 827 JS adapter assertions passed; backend self-test added but not executed here. Windows coverage and actual missing roots remain unverified. No whole-kit DPS. Backend commit 179b3eeefd4235de3e3b85ffa9571497a995c623.
