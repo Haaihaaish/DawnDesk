@@ -249,3 +249,6 @@ const sk=totalsEngine.armySnapshot(skeletonFixture).skeleton;
 assert.equal(sk.stats.limit,2);assert.equal(sk.limit,5);assert.equal(sk.recharge,-6);assert.equal(sk.gear.length,2);
 assert.equal(sk.finalCapacity,undefined);
 console.log('Passed: partial bonus sums, unit isolation, missing comparison fields and skeleton modifier evidence.');
+
+assert.match(js,/army-bonus-value/);
+assert.match(js,/army-bonus-evidence/);
