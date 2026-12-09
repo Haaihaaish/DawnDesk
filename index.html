@@ -23,7 +23,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 
 .beta-decision{min-width:0;overflow-wrap:anywhere;padding:.55rem 0;border-top:1px solid #544831}.beta-decision h3,.beta-decision p{margin:.25rem 0}.beta-decision details>summary,details[data-beta]>summary{cursor:pointer;padding:.45rem 0}.beta-decision details{max-width:100%}
 .boss-share{height:8px;background:#3b382e;border-radius:4px;overflow:hidden;margin-top:8px}.boss-share span{display:block;height:100%;background:#aaa79e}.boss-share.alt span{background:#c5a66a}.boss-draft-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.96</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.97</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Guide','Settings'];
@@ -1430,6 +1430,67 @@ function petExtraEvidenceMarkup(entries){
  if(!entries?.length)return '<p>No supported explicit flat, conversion or timed pet damage lines in complete equipment tooltips.</p>';
  return '<details><summary>Additional equipment evidence ('+entries.length+')</summary><p>Not included in the damage scenario: application scope, conversion order, weapon contribution and stacking need validation.</p>'+entries.map(x=>'<p>'+esc(x.item||'Equipment')+' · '+esc(x.kind)+' · '+esc(x.line)+'</p>').join('')+'</details>';
 }
+function combatComponentScenario(base,flat,conversions,percent,weaponFraction){
+ // Explicit mathematical scenario, not an assertion of Grim Dawn modifier ordering.
+ const types=['Physical','Pierce','Fire','Cold','Lightning','Poison','Life','Aether','Chaos'];
+ const valid=x=>Number.isFinite(x)&&x>=0&&x<=1e12;
+ if(!Array.isArray(base)||!Array.isArray(flat)||!Array.isArray(conversions)||!percent||typeof percent!=='object'||!valid(weaponFraction)||weaponFraction>10)return null;
+ const original=Object.fromEntries(types.map(t=>[t,{min:0,max:0}]));
+ for(const [rows,factor] of [[base,1],[flat,weaponFraction]])for(const row of rows){
+ if(!row||!types.includes(row.type)||!valid(row.min)||!valid(row.max)||row.max<row.min)return null;
+ original[row.type].min+=row.min*factor;original[row.type].max+=row.max*factor;
+ }
+ const outgoing={},seen=new Set();
+ for(const c of conversions){
+ if(!c||!types.includes(c.from)||!types.includes(c.to)||c.from===c.to||!valid(c.percent)||c.percent>100)return null;
+ const k=c.from+'>'+c.to;if(seen.has(k))return null;seen.add(k);
+ outgoing[c.from]=(outgoing[c.from]||0)+c.percent;
+ if(outgoing[c.from]>100)return null;
+ }
+ const result=Object.fromEntries(types.map(t=>[t,{min:original[t].min*(1-(outgoing[t]||0)/100),max:original[t].max*(1-(outgoing[t]||0)/100)}]));
+ // Single simultaneous conversion pass: never recursively convert a converted component.
+ for(const c of conversions)for(const edge of ['min','max'])result[c.to][edge]+=original[c.from][edge]*c.percent/100;
+ const all=percent.All??0;if(!valid(all))return null;
+ for(const t of types){
+ const p=percent[t]??0;if(!valid(p))return null;
+ const m=1+(all+p)/100;
+ for(const edge of ['min','max']){result[t][edge]*=m;if(!valid(result[t][edge]))return null}
+ }
+ const components=types.filter(t=>result[t].max>0).map(t=>({type:t,...result[t]}));
+ return {components,min:components.reduce((n,c)=>n+c.min,0),max:components.reduce((n,c)=>n+c.max,0)};
+}
+function combatTimedScenario(total,duration,interval,horizon,policy){
+ // Deterministic, continuous rate example: a single source with an explicit stacking policy.
+ if(![total,duration,interval,horizon].every(Number.isFinite)||total<0||duration<=0||interval<=0||horizon<=0||horizon/interval>10000||!['refresh','stack'].includes(policy))return null;
+ const rate=total/duration;let active=0,count=0;
+ for(let start=0;start<horizon;start=(++count)*interval){
+ active+=Math.min(duration,horizon-start,policy==='refresh'?interval:Infinity);
+ }
+ return {applications:count,damage:active*rate,average:active*rate/horizon};
+}
+function combatTimingScenario(hit,interval,horizon,first){
+ if(![hit,interval,horizon,first].every(Number.isFinite)||hit<0||interval<=0||horizon<=0||first<0||horizon/interval>10000)return null;
+ // Half-open encounter [0,horizon); events at exactly horizon are excluded.
+ let attacks=0;for(let at=first;at<horizon;at=first+(++attacks)*interval){}
+ return {attacks,damage:attacks*hit,average:attacks*hit/horizon};
+}
+function petTimingEvidence(attack){
+ const rank=petAttackRank(attack);
+ if(!attack?.resolved||!Number.isSafeInteger(rank)||rank<=0)return [];
+ return Object.entries(attack.fields||{}).filter(([k])=>/^skill(?:Cooldown|Recharge|ActiveDuration)/i.test(k)).map(([field,raw])=>({field,raw,value:petRawNumber(raw,rank)}));
+}
+function petScenarioLab(){
+ return '<details class="army-card"><summary>Experimental damage and timing calculator</summary><p>Illustrative inputs only; not automatically derived from your character. No boss defences, AI, crits, buffs or attack animations. Conversion is single-pass and flat damage uses the entered weapon fraction.</p><div class="filters"><label>Physical base <input id="petLabBase" type="number" min="0" value="100"></label><label>Flat physical <input id="petLabFlat" type="number" min="0" value="20"></label><label>Weapon damage % <input id="petLabWeapon" type="number" min="0" max="1000" value="100"></label><label>Physical to fire % <input id="petLabConvert" type="number" min="0" max="100" value="50"></label><label>All damage % <input id="petLabAll" type="number" min="0" value="100"></label><label>Fire damage % <input id="petLabFire" type="number" min="0" value="50"></label><label>Assumed attack interval (s) <input id="petLabInterval" type="number" min="0.01" step="0.1" value="1.5"></label><label>Encounter duration (s) <input id="petLabHorizon" type="number" min="0.01" value="30"></label><label>DoT total/application <input id="petLabDot" type="number" min="0" value="90"></label><label>DoT duration (s) <input id="petLabDotDuration" type="number" min="0.01" value="3"></label><label>DoT policy <select id="petLabPolicy"><option value="refresh">Refresh</option><option value="stack">Independent stacking</option></select></label><button onclick="runPetScenarioLab()">Calculate illustrative scenario</button></div><div id="petLabResult" role="status"></div></details>';
+}
+function runPetScenarioLab(){
+ const n=el('petLabResult');if(!n)return;
+ const read=id=>{const v=el(id)?.value;return typeof v==='string'&&v.trim()!==''?Number(v):NaN};
+ const base=read('petLabBase'),flat=read('petLabFlat'),weapon=read('petLabWeapon')/100,convert=read('petLabConvert'),all=read('petLabAll'),fire=read('petLabFire'),interval=read('petLabInterval'),horizon=read('petLabHorizon');
+ const hit=combatComponentScenario([{type:'Physical',min:base,max:base}],[{type:'Physical',min:flat,max:flat}],[{from:'Physical',to:'Fire',percent:convert}],{All:all,Fire:fire},weapon);
+ const timed=hit&&combatTimingScenario(hit.min,interval,horizon,0),dot=combatTimedScenario(read('petLabDot'),read('petLabDotDuration'),interval,horizon,el('petLabPolicy')?.value);
+ if(!hit||!timed||!dot){n.textContent='Invalid or out-of-range scenario inputs.';return}
+ n.innerHTML='<p><strong>Illustrative direct hit:</strong> '+hit.min.toFixed(2)+' · '+hit.components.map(x=>esc(x.type)+': '+x.min.toFixed(2)).join(' · ')+'</p><p>Assumed attacks: '+timed.attacks+' · Direct damage: '+timed.damage.toFixed(2)+' · Timed damage: '+dot.damage.toFixed(2)+'</p><p>Scenario average damage/sec: '+(timed.average+dot.average).toFixed(2)+'</p><p class="muted">Mathematical example only. Not a prediction for your character, equipment or boss.</p>';
+}
 function petReportEvidence(){
  try{
  const d=S?.data;if(!d?.character)return {ranks:[],gear:null,notes:[]};
@@ -1445,10 +1506,10 @@ function petRankMarkup(m,entry){
  const weight=Number(v.probability);
  if(!Number.isFinite(weight)||weight<0||weight>1)return '<p>Invalid probability evidence.</p>';
  return '<div class="army-card"><strong>'+esc(creature?.name||v.record.split('/').pop())+'</strong><p>'+esc(v.record)+'</p><p>Base spawn weight: '+(weight*100).toFixed(2)+'% · '+(creature?.resolved?'Creature resolved':'Missing creature')+'</p>'+((creature?.attacks||[]).map(a=>{
- const raw=petBaseDamage(a),extra=petRawExtraFields(a);
+ const raw=petBaseDamage(a),extra=petRawExtraFields(a),timing=petTimingEvidence(a);
  const scenario=evidence.gear?raw.components.map(c=>({c,scaled:petGearScenario(c,evidence.gear,creature?.scalingClass)})).filter(x=>x.scaled):[];
  const details=raw.rank===0?'Base rank zero; activation not established':raw.rank===null?'Attack rank unresolved':raw.components.length?raw.components.map(x=>esc(x.type)+': '+x.min+(x.max===null?' (minimum field only)':'–'+x.max)).join(' · '):'No supported direct damage fields';
- return '<details><summary>'+esc(a.record.split('/').pop())+'</summary><p>Slots: '+esc((a.slots||[]).join(', '))+'</p><p>'+details+'</p>'+(scenario.length?'<p>Isolated gear-percent scenario (not effective hit): '+scenario.map(x=>esc(x.c.type)+': '+x.scaled.min.toFixed(1)+'–'+x.scaled.max.toFixed(1)+' (+'+x.scaled.percent+'%)').join(' · ')+'</p>':'')+'<p>Raw ability rank: '+(raw.rank===null?'Unknown':raw.rank)+'</p><p>'+esc(JSON.stringify(a.slotEvidence||{}))+'</p>'+(extra.length?'<p>Additional raw timed/conversion/weapon fields (not applied): '+extra.map(x=>esc(x.field)+': '+esc(String(x.value===null?x.raw:x.value))).join(' · ')+'</p>':'')+'</details>';
+ return '<details><summary>'+esc(a.record.split('/').pop())+'</summary><p>Slots: '+esc((a.slots||[]).join(', '))+'</p><p>'+details+'</p>'+(scenario.length?'<p>Isolated gear-percent scenario (not effective hit): '+scenario.map(x=>esc(x.c.type)+': '+x.scaled.min.toFixed(1)+'–'+x.scaled.max.toFixed(1)+' (+'+x.scaled.percent+'%)').join(' · ')+'</p>':'')+'<p>Raw ability rank: '+(raw.rank===null?'Unknown':raw.rank)+'</p><p>'+esc(JSON.stringify(a.slotEvidence||{}))+'</p>'+(timing.length?'<p>Raw cooldown/recharge/duration evidence (not attack frequency): '+timing.map(x=>esc(x.field)+': '+esc(String(x.value===null?x.raw:x.value))).join(' · ')+'</p>':'')+(extra.length?'<p>Additional raw timed/conversion/weapon fields (not applied): '+extra.map(x=>esc(x.field)+': '+esc(String(x.value===null?x.raw:x.value))).join(' · ')+'</p>':'')+'</details>';
  }).join('')||'<p>No explicit attack slot evidence.</p>')+'</div>';
  }).join('');
 }
@@ -1460,7 +1521,7 @@ function changePetRank(select){
 }
 function petRankPanel(){
  if(!Array.isArray(petModelData?.models))return '';
- return petExtraEvidenceMarkup(petReportEvidence().extra)+'<h3>Rank-entry and base damage preview</h3><p>Select a database array entry to inspect candidate creatures and raw attack damage. This is not your confirmed effective skill rank or DPS. Isolated gear-percent examples include only unambiguous pet-scope percentage lines from complete equipped item reports. They exclude innate modifiers, conversions, flat damage, buffs, crits, weapon damage, mitigation and timing; the displayed multiplier is a hypothetical additive scenario, not a validated Grim Dawn damage formula.</p>'+petModelData.models.map((m,i)=>{
+ return petScenarioLab()+petExtraEvidenceMarkup(petReportEvidence().extra)+'<h3>Rank-entry and base damage preview</h3><p>Select a database array entry to inspect candidate creatures and raw attack damage. This is not your confirmed effective skill rank or DPS. Isolated gear-percent examples include only unambiguous pet-scope percentage lines from complete equipped item reports. They exclude innate modifiers, conversions, flat damage, buffs, crits, weapon damage, mitigation and timing; the displayed multiplier is a hypothetical additive scenario, not a validated Grim Dawn damage formula.</p>'+petModelData.models.map((m,i)=>{
  const evidence=petReportEvidence(),candidate=petCharacterRank(m,evidence.ranks);
  const entries=(m.rankPreviews||[]).filter(x=>Number.isSafeInteger(x.entry)&&x.entry>0);
  if(!entries.length)return '<p>'+esc(m.name||m.record)+': requires rank-aware backend v0.84.</p>';
