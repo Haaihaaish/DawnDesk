@@ -155,3 +155,7 @@ Connect synced report rank reconciliation to candidate creature variants and per
 ## v0.98.1 synced summon population and item grant candidates
 
 Use existing active equipment snapshot and mastery report rows. Report exact tooltip limit, per-cast and recharge without summing uncertain modifiers. Revenant family paths matched only as candidates; multiple variants and duplicate grants remain explicitly ambiguous. No assumed total count, exact item-to-root binding or aggregate DPS. 910 JS adapter assertions passed; Windows validation pending. Backend v0.84 unchanged.
+
+## v0.98.2 / backend v0.85 innate and buff payload evidence
+
+Inspected actual 1395-record archive: Skill_Passive, Skill_Modifier and Skill_BuffRadiusToggled records plus linked SkillBuff_Passive payloads. Expose explicit slot ownership, raw rank, stat fields, payload path and raw payload arrays; no inherited rank or activation inferred. Preserve weaponDamagePct and conversion fields in attack evidence. 920 JS adapter assertions passed. Backend fixture added, not executed; Windows runtime and game mechanics validation pending. No aggregate DPS or new extraction.
