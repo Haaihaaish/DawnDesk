@@ -263,3 +263,7 @@ Optional comparison of raw pet subset with explicit reported additive non-partia
 ## v1.0.0-rc.4 hypothetical effects integration
 
 Optional bounded generic periodic pre-mitigation damage multiplier and constant uniform percentage-point resistance reduction in auto-filled raw pet subset, disabled by default. Same assumptions applied to both sides of isolated gear comparison; report buffed hits. No game-specific buff/proc binding, stacking, conversion, AI, or effective damage verified. 1295 JS adapter assertions passed; inline syntax checked. Browser/Windows and updater validation pending. Backend v0.86 unchanged.
+
+## v1.0.0-rc.5 farming and loadout evidence integration
+
+Show isolated additive damage multiplier sensitivity only for damage types with explicit all and typed totals on both comparable character reports. No inferred zero or effective DPS. Farming targets show evidence review blockers for slot identity, protected mechanics, owned tier and missing rolled report; retain existing heuristic ordering with no simulated rank. 1310 JS adapter assertions passed; inline syntax checked. Browser/Windows and real game validation pending. Backend v0.86 unchanged.
