@@ -198,3 +198,17 @@ mismatched.weaponSets.items.push({name:'Old weapon',set:0,hand:0,tooltip:mismatc
 assert.equal(compatibility.equippedEvidenceSource(mismatched.equipment[0]).text,null);
 assert.equal(compatibility.armySnapshot(mismatched).offense.length,0);
 console.log('Passed: gd-edit difficulty object compatibility and conflicting active weapon records.');
+
+const realGrant=new Function(js.slice(0,start+1)+'return {grantedDetails,armySnapshot}')();
+const windowsTooltip="    Epic Offhand\n    Bonus to All Pets\n      +5% Total Speed [4-6]\n      +20% to All Damage [15-21]\n    Granted Skills\n      Summon Revenant of Og'Napesh\n      Channel the dark writings of Og'Napesh to summon his most foul revenant back\n      into the world of the living. Only one revenant can be summoned at any one\n      time. The revenant scales with Pet Bonuses.\n\n      1 Summon Limit\n      30 Second Skill Recharge\n      180 Energy Cost\n    Mark of Dreeg\n      Granted Skills\n        Dreeg's Infinite Gaze\n        Unleash the infinite gaze of Dreeg around you.\n        55 Acid Damage\n    Required Player Level: 40\n    Item Level: 40";
+const actualGrants=realGrant.grantedDetails(windowsTooltip);
+assert.equal(actualGrants.length,2);
+assert.equal(actualGrants[0].name,"Summon Revenant of Og'Napesh");
+assert.equal(actualGrants[0].scaling,'Pet-scaled (explicit tooltip)');
+assert.ok(actualGrants[0].lines.some(l=>l.includes('1 Summon Limit')));
+assert.equal(actualGrants[1].name,"Dreeg's Infinite Gaze");
+const actualFixture=cabalist(12,false);
+actualFixture.equipment=[{name:'Fixture offhand',slot:'Off-hand',rolledTooltip:windowsTooltip}];
+const actualSnapshot=realGrant.armySnapshot(actualFixture);
+assert.equal([...actualSnapshot.rows.keys()].filter(k=>k.startsWith('grant|')).length,1);
+console.log('Passed: redacted Windows tooltip structure, wrapped grant descriptions, one Revenant source.');
