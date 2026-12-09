@@ -183,3 +183,7 @@ Assemble candidate source rows from mastery variants, active attack slot evidenc
 ## v0.98.8 / backend v0.86 bounded local enemy evidence search
 
 Read-only, validated literal record-name query using existing gd-edit interface and sheet lock. Exact monster candidates, bounded 20 resolved paths per request, raw fields only. No claim of boss identity, complete catalogue, level/difficulty scaling or effective statistics. Frontend encounter search and collapsible raw evidence. 1004 JS adapter assertions passed, Python fixtures added but not executed, Windows query semantics pending. No automatic DPS or changes to existing indexes.
+
+## v0.98.9 dynamic hypothetical combat windows
+
+Shared encounter engine supports optional periodic source availability and up to eight periodic pre-mitigation direct-hit damage multipliers per source. Existing inputs default to continuous availability/no buffs. Compare UI exposes optional active/downtime and one buff cycle per source, collapsed by default. Skipped hits counted across full selected window, buffed hits only executed before termination. Synchronized source populations and uninterrupted attack clock are assumptions, not actual pet survival/resummon mechanics; no proc probabilities, aura binding or real timings inferred. 1019 JS adapter assertions passed and inline JS syntax checked. Windows/browser validation pending. Backend v0.86 unchanged.
