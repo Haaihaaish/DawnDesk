@@ -23,7 +23,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 
 .beta-decision{min-width:0;overflow-wrap:anywhere;padding:.55rem 0;border-top:1px solid #544831}.beta-decision h3,.beta-decision p{margin:.25rem 0}.beta-decision details>summary,details[data-beta]>summary{cursor:pointer;padding:.45rem 0}.beta-decision details{max-width:100%}
 .boss-share{height:8px;background:#3b382e;border-radius:4px;overflow:hidden;margin-top:8px}.boss-share span{display:block;height:100%;background:#aaa79e}.boss-share.alt span{background:#c5a66a}.boss-draft-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.93</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.94</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Guide','Settings'];
@@ -1345,9 +1345,66 @@ function petModelSummary(data){
  return {record:m.record,name:m.name||m.record,variants:m.variants.length,resolved:variants.length,attacks:[...attacks.values()].map(a=>({...a,slots:[...a.slots]}))};
  });
 }
+const petPreviewEntries=new Map();
+function petRawNumber(raw,entry){
+ if(typeof raw!=='string'||!Number.isSafeInteger(entry)||entry<1)return null;
+ const text=raw.trim(),array=text.startsWith('[')&&text.endsWith(']'),parts=(array?text.slice(1,-1):text).trim().split(/\s+/);
+ if(!parts.length||!parts.every(v=>/^\d+(?:\.\d+)?$/.test(v)))return null;
+ if(!array&&parts.length!==1)return null;
+ const value=Number(parts[array?entry-1:0]);
+ return Number.isFinite(value)&&value>=0&&value<=1e12?value:null;
+}
+function petAttackRank(attack){
+ const entries=attack?.rankExpressions;
+ if(!Array.isArray(entries)||!entries.length)return null;
+ const values=entries.map(x=>typeof x.expression==='string'&&/^\d+$/.test(x.expression.trim())?Number(x.expression):null);
+ return values.every(x=>Number.isSafeInteger(x)&&x>=0&&x===values[0])?values[0]:null;
+}
+function petBaseDamage(attack){
+ const rank=petAttackRank(attack);
+ if(!attack?.resolved||rank===null||rank===0)return {rank,components:[]};
+ const fields=attack.fields||{},components=[];
+ for(const type of ['Physical','Pierce','Fire','Cold','Lightning','Poison','Life','Aether','Chaos']){
+ const key='offensive'+type,min=petRawNumber(fields[key+'Min'],rank);
+ if(min===null)continue;
+ const max=Object.hasOwn(fields,key+'Max')?petRawNumber(fields[key+'Max'],rank):null;
+ if(max!==null&&max<min)continue;
+ components.push({type,min,max});
+ }
+ return {rank,components};
+}
+function petRankMarkup(m,entry){
+ const preview=m.rankPreviews?.find(x=>x.entry===entry);
+ if(!Array.isArray(preview?.variants)||!preview.variants.length)return '<p>Rank-entry mapping unavailable. No variant assumed.</p>';
+ return preview.variants.map(v=>{
+ const creature=m.variants.find(x=>x.record===v.record);
+ const weight=Number(v.probability);
+ if(!Number.isFinite(weight)||weight<0||weight>1)return '<p>Invalid probability evidence.</p>';
+ return '<div class="army-card"><strong>'+esc(creature?.name||v.record.split('/').pop())+'</strong><p>'+esc(v.record)+'</p><p>Base spawn weight: '+(weight*100).toFixed(2)+'% · '+(creature?.resolved?'Creature resolved':'Missing creature')+'</p>'+((creature?.attacks||[]).map(a=>{
+ const raw=petBaseDamage(a);
+ const details=raw.rank===0?'Base rank zero; activation not established':raw.rank===null?'Attack rank unresolved':raw.components.length?raw.components.map(x=>esc(x.type)+': '+x.min+(x.max===null?' (minimum field only)':'–'+x.max)).join(' · '):'No supported direct damage fields';
+ return '<details><summary>'+esc(a.record.split('/').pop())+'</summary><p>Slots: '+esc((a.slots||[]).join(', '))+'</p><p>'+details+'</p><p>Raw ability rank: '+(raw.rank===null?'Unknown':raw.rank)+'</p><p>'+esc(JSON.stringify(a.slotEvidence||{}))+'</p></details>';
+ }).join('')||'<p>No explicit attack slot evidence.</p>')+'</div>';
+ }).join('');
+}
+function changePetRank(select){
+ const index=Number(select.dataset.model),m=petModelData?.models?.[index],entry=Number(select.value);
+ if(!m||!Number.isSafeInteger(entry))return;
+ petPreviewEntries.set(m.record,entry);
+ const node=el('petRankPreview'+index);if(node)node.innerHTML=petRankMarkup(m,entry);
+}
+function petRankPanel(){
+ if(!Array.isArray(petModelData?.models))return '';
+ return '<h3>Rank-entry and base damage preview</h3><p>Select a database array entry to inspect candidate creatures and raw attack damage. This is not your confirmed effective skill rank or DPS.</p>'+petModelData.models.map((m,i)=>{
+ const entries=(m.rankPreviews||[]).filter(x=>Number.isSafeInteger(x.entry)&&x.entry>0);
+ if(!entries.length)return '<p>'+esc(m.name||m.record)+': requires rank-aware backend v0.84.</p>';
+ const saved=petPreviewEntries.get(m.record),entry=entries.some(x=>x.entry===saved)?saved:entries[0].entry;
+ return '<details class="army-card"><summary>'+esc(m.name||m.record)+'</summary><label>Database array entry <select data-model="'+i+'" onchange="changePetRank(this)">'+entries.map(x=>'<option value="'+x.entry+'" '+(x.entry===entry?'selected':'')+'>'+x.entry+'</option>').join('')+'</select></label><div id="petRankPreview'+i+'">'+petRankMarkup(m,entry)+'</div></details>';
+ }).join('');
+}
 function petModelMarkup(){
  const models=petModelSummary(petModelData);
- return '<p>'+esc(petModelMessage||'Load structured models from your local extracted database (backend v0.81).')+'</p>'+(models?'<p>'+models.length+' resolved summon roots. Other summons may lack root records.</p>'+models.map(m=>'<details class="army-card"><summary>'+esc(m.name)+' · '+m.resolved+'/'+m.variants+' variants resolved · '+m.attacks.length+' referenced abilities</summary><p>'+esc(m.record)+'</p>'+m.attacks.map(a=>'<details><summary>'+esc(a.record.split('/').pop())+' · '+(a.resolved?'record resolved':'missing record')+'</summary><p>Slots: '+esc(a.slots.join(', '))+'</p>'+Object.entries(a.fields).filter(([k])=>/^(offensive|skillCooldown|skillRecharge|skillActiveDuration|skillWeaponDamage)/.test(k)).map(([k,v])=>'<p>'+esc(k)+': '+esc(String(v))+'</p>').join('')+'</details>').join('')+'</details>').join(''):'')+'<p class="muted">Raw arrays only. Variant/rank choice, buff activation, attack timing and effective damage are not established.</p>';
+ return '<p>'+esc(petModelMessage||'Load structured models from your local extracted database (backend v0.81).')+'</p>'+(models?'<p>'+models.length+' resolved summon roots. Other summons may lack root records.</p>'+models.map(m=>'<details class="army-card"><summary>'+esc(m.name)+' · '+m.resolved+'/'+m.variants+' variants resolved · '+m.attacks.length+' referenced abilities</summary><p>'+esc(m.record)+'</p>'+m.attacks.map(a=>'<details><summary>'+esc(a.record.split('/').pop())+' · '+(a.resolved?'record resolved':'missing record')+'</summary><p>Slots: '+esc(a.slots.join(', '))+'</p>'+Object.entries(a.fields).filter(([k])=>/^(offensive|skillCooldown|skillRecharge|skillActiveDuration|skillWeaponDamage)/.test(k)).map(([k,v])=>'<p>'+esc(k)+': '+esc(String(v))+'</p>').join('')+'</details>').join('')+'</details>').join(''):'')+petRankPanel()+'<p class="muted">Raw arrays only. Variant/rank choice, buff activation, attack timing and effective damage are not established.</p>';
 }
 async function loadPetModels(){
  if(petModelBusy||mobileMode())return;
