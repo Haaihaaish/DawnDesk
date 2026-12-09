@@ -443,3 +443,18 @@ assert.match(js,/Start \/ resume automatic extraction/);
 assert.match(js,/!petCombatBusy&&attemptedStamp/);
 assert.match(js,/Requires backend v0\.78|Verify backend v0\.79/);
 }
+
+{
+const kit=new Function(extract('fullKitCoverage','fullKitPanel')+'return fullKitCoverage')();
+const left={rows:new Map([['mastery|skeletons',[{name:'Raise Skeletons'}]],['grant|pet',[{name:'Pet'},{name:'Pet'}]]]),playerSkills:['Bone Harvest'],kitSkills:[{name:'Raise Skeletons'},{name:'Bone Harvest'},{name:'Blood of Dreeg'}],kitDevotions:[{name:'Shepherd'}]};
+const right={rows:new Map([['mastery|skeletons',[{name:'Raise Skeletons'}]],['mastery|familiar',[{name:'Summon Familiar'}]]]),playerSkills:[],kitSkills:[{name:'Summon Familiar'}],kitDevotions:[]};
+const k=kit(left,right);
+assert.equal(k.length,6);
+assert.equal(k.find(x=>x.key==='grant|pet').ambiguous,true);
+assert.equal(k.find(x=>x.name==='Summon Familiar').current,0);
+assert.equal(k.find(x=>x.name==='Blood of Dreeg').kind,'Skill / modifier to resolve');
+assert.equal(k.find(x=>x.name==='Shepherd').kind,'Devotion to resolve');
+assert.equal(k.filter(x=>x.name==='Raise Skeletons').length,1);
+assert.equal(k.filter(x=>x.name==='Bone Harvest').length,1);
+assert.match(js,/Full-kit simulation readiness/);
+}
