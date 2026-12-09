@@ -776,3 +776,20 @@ assert.equal(api.parseCombatObservations('0,-10'),null);
 assert.equal(api.combatObservationStats(samples,{interval:0,damage:10}),null);
 assert.match(js,/Observed combat calibration/);
 }
+
+{
+const api=new Function(extract('combatObservationStats','combatCalibrationPanel')+'return {calibrationEntry,calibrationLibrary,calibrationSourceOptions}')();
+const samples=[{time:0,damage:20},{time:1,damage:30}];
+const x=api.calibrationEntry('pet|a','Normal isolated hit',samples,null);
+assert.equal(x.source,'pet|a');assert.equal(x.samples.length,2);
+assert.equal(api.calibrationEntry('','test',samples,null),null);
+assert.equal(api.calibrationEntry('pet|a',' ',samples,null),null);
+assert.equal(api.calibrationEntry('pet|a','test',[samples[0]],null),null);
+assert.deepEqual(api.calibrationLibrary(JSON.stringify({schema:1,entries:[x,null]})),[x]);
+assert.deepEqual(api.calibrationLibrary(JSON.stringify({schema:2,entries:[x]})),[]);
+assert.deepEqual(api.calibrationLibrary('bad'),[]);
+assert.deepEqual(api.calibrationLibrary(JSON.stringify({schema:1,entries:Array(31).fill(x)})),[]);
+assert.equal(api.calibrationSourceOptions({sources:[{id:'a',name:'A'},{id:'a',name:'duplicate'},{id:'b',name:'B'}]})[0].id,'b');
+assert.match(js,/Saved observation sets/);
+assert.match(js,/combatCalibrationPanel\(plan\)/);
+}
