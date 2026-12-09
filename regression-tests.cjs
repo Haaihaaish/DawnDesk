@@ -593,7 +593,7 @@ assert.match(js,/Innate abilities, modifiers and buffs/);
 }
 
 {
-const api=new Function(extract('combatKitEvidence','combatKitMarkup')+extract('petRawNumber','petBaseDamage')+'return combatKitEvidence')();
+const api=new Function(extract('combatClassCandidate','combatKitMarkup')+extract('petRawNumber','petBaseDamage')+'return combatKitEvidence')();
 const ranks=[{name:'Bone Harvest',rank:2,mastery:'Necromancer',lines:['10 Vitality Damage','3 Seconds Skill Recharge']},{name:'Raise Skeletons',rank:5},{name:'Blood of Dreeg',rank:1},{name:'Zero',rank:0}];
 const index={'records/skills/playerclass08/hit.dbr':{name:'Bone Harvest',fields:{Class:'Skill_Attack',offensiveLifeMin:'[10 20]',skillCooldownTime:'3'}},'records/skills/playerclass03/buff.dbr':{name:'Blood of Dreeg',fields:{Class:'Skill_Buff'}}};
 const out=api(ranks,[{name:'Shepherd',stars:5,max:5,lines:['Shepherd’s Call','25% Chance on Attack']}],index);
@@ -908,4 +908,27 @@ assert.deepEqual(audit,{entries:2,duplicates:1,rawDamage:1,rawTiming:1,reportedP
 assert.match(api.encounterAutoPlan(plan,[],'salazar','Veteran').blockers.join(' '),/Duplicate source/);
 assert.equal(api.encounterAutoPlan(plan,[],'salazar','Veteran').blockers.includes('Select a difficulty'),false);
 assert.match(js,/invalidateAutoEncounter/);assert.match(js,/autoCategoryCount/);
+}
+
+{
+const api=new Function(extract('combatClassCandidate','combatKitMarkup')+extract('petRawNumber','petBaseDamage')+'return {combatClassCandidate,combatKitEvidence}')();
+assert.equal(api.combatClassCandidate('Skill_AttackProjectile'),'role unresolved');
+assert.equal(api.combatClassCandidate('Skill_Attack'),'attack-class candidate');
+assert.equal(api.combatClassCandidate('Skill_Passive'),'passive-class candidate');
+assert.equal(api.combatClassCandidate('Skill_Modifier'),'modifier-class candidate');
+assert.equal(api.combatClassCandidate('Skill_Buff'),'buff-class candidate');
+assert.equal(api.combatClassCandidate('Skill_Attack_Buff'),'attack-class candidate');
+assert.equal(api.combatClassCandidate('unverified'),'role unresolved');
+const assemble=new Function(extract('automaticEncounterSources','automaticEncounterMarkup')+'return automaticEncounterSources')();
+const p=assemble([{name:'Summon Familiar',status:'rank unavailable',variants:[],attacks:[]}],[{key:'mastery|summon fixture',name:'Summon Fixture',limit:1}],[],{abilities:[{name:'Buff',role:'buff-class candidate',source:'fixture'}]});
+assert.equal(p.sources[0].investmentUnknown,true);
+assert.equal(p.sources.find(x=>x.name==='Summon Fixture').reportedLimit,1);
+const config=new Function(extract('encounterDifficulty','automaticConfigPanel')+'return encounterAutoPlan')();
+const x=config(p,[],'salazar','Elite');
+assert.equal(x.sources.some(s=>s.name==='Summon Familiar'),false);
+assert.equal(x.categories.find(c=>c.id==='effects').entries.length,1);
+assert.match(x.blockers.join(' '),/investment report incomplete/);
+assert.equal(x.eligible,0);
+assert.match(js,/autoLoadEncounterModels\(\)/);
+assert.match(js,/encounterAutoLoadKey===key/);
 }
