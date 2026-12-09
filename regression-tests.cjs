@@ -353,3 +353,15 @@ assert.match(recommendation.detail,/4% → 12%/);assert.match(recommendation.det
 console.log('Passed: Cabalist next point, budget and lock reasons, compared gear fields and unmatched protection.');
 
 assert.match(recommendation.reason,/\+8 percentage points of reported pet aether damage/);
+
+const boss=new Function(extract('bossComponent','bossUpdate')+'return bossComponent')();
+const attack={hit:50,hits:12,count:3};
+assert.deepEqual(boss(attack,attack),{index:100,verdict:'tie'});
+assert.equal(boss(attack,{...attack,hit:60}).index,120);
+assert.equal(boss(attack,{...attack,hits:15}).index,125);
+assert.equal(boss(attack,{hit:45,hits:12,count:4}).verdict,'alternative');
+assert.equal(boss(attack,{hit:45,hits:9,count:4}).verdict,'current');
+for(const field of ['hit','hits','count'])assert.equal(boss(attack,{...attack,[field]:''}),null);
+assert.equal(boss({...attack,hits:0},attack),null);
+assert.equal(boss(attack,{...attack,hits:0}).index,0);
+console.log('Passed: boss component baseline, hit and activity changes, reversal, missing coverage and zero denominator.');

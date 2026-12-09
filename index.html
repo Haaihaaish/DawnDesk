@@ -1985,7 +1985,10 @@ function armySnapshot(d){
  if(typeof r?.name!=='string'||typeof r.shown!=='number'||!Number.isFinite(r.shown))continue;
  defenses.set(r.name,defenses.has(r.name)?null:r.shown);
  }
- return {scenario,rows,notes,defenses,offense,protection,bonusEntries,skeleton:armySkeletonFields(groups,skeletonGear)};
+ // Only named reported player attacks are selectable; ranks alone provide no hit value.
+ const named=groups.flatMap(g=>g.skills).filter(s=>s.rank>0&&['Dreeg’s Evil Eye',"Dreeg's Evil Eye",'Ravenous Earth','Bone Harvest','Drain Essence','Sigil of Consumption','Doom Bolt'].includes(s.name)).map(s=>s.name);
+ const playerSkills=named.filter(n=>named.indexOf(n)===named.lastIndexOf(n));
+ return {scenario,rows,notes,defenses,offense,protection,bonusEntries,playerSkills,skeleton:armySkeletonFields(groups,skeletonGear)};
 }
 // Only compare a simple skill report containing direct numeric fields. Sub-ability
 // headings, ranges and conditional text require a richer attack identity.
@@ -2094,6 +2097,49 @@ function armyExchangePanel(){
  '<p class="muted">Hypothetical, not in-game DPS. 100% relative output means the average current pet. Estimate output on the same enemy, including how often pets attack and stay active. Use the full applicable damage bonus for each loadout. Different damage types, conversions and resistance changes are not applied automatically.</p></details>';
 }
 
+function bossComponent(current,alternative){
+ // One landed, direct nonphysical damage component. Hit counts are for the
+ // whole 30-second window per active attacker and already include downtime.
+ const output=row=>{
+ const number=v=>typeof v==='number'||(typeof v==='string'&&v.trim())?Number(v):NaN;
+ const hit=number(row.hit),hits=number(row.hits),count=number(row.count);
+ if(!Number.isFinite(hit)||hit<=0||!Number.isSafeInteger(hits)||hits<0||!Number.isSafeInteger(count)||count<1)return null;
+ const sum=hit*hits*count*0.8;
+ return Number.isFinite(sum)?sum:null;
+ };
+ const a=output(current),b=output(alternative);
+ if(a===null||b===null||a<=0)return null;
+ const index=100*(b/a);
+ if(!Number.isFinite(index))return null;
+ return {index,verdict:Math.abs(index-100)<1e-8?'tie':index>100?'alternative':'current'};
+}
+function bossUpdate(form){
+ const output=form.querySelector('[data-boss-result]'),read=side=>({
+ hit:form.elements[side+'Hit'].value,hits:form.elements[side+'Hits'].value,
+ count:form.elements.source.selectedOptions[0]?.dataset.player==='yes'?1:form.elements[side+'Count'].value
+ });
+ const player=form.elements.source.selectedOptions[0]?.dataset.player==='yes';
+ for(const side of ['current','alternative'])form.elements[side+'Count'].disabled=player;
+ const result=form.elements.source.value&&form.elements.type.value&&form.elements.basis.checked&&bossComponent(read('current'),read('alternative'));
+ if(!result){output.textContent='Insufficient data. Choose a shared source and supply its typed hit and activity for both setups.';return}
+ const rounded=Number(result.index.toFixed(1));
+ const verdict=result.verdict==='tie'?'Tie':rounded===100?'Difference below display precision':result.verdict==='alternative'?'Alternative leads':'Current leads';
+ output.textContent=verdict+' for '+form.elements.source.selectedOptions[0].text+' · '+form.elements.type.value+' component. Current 100 · alternative '+rounded+'. Other attacks and sources are outside this estimate.';
+}
+function bossPanel(a,b){
+ const difficulty=a.scenario.difficulty;
+ if(!difficulty||difficulty!==b.scenario.difficulty)return '<h3>Generic single-target boss</h3><p>Insufficient data. Both reports need the same known difficulty.</p>';
+ const options=[];
+ for(const [key,items] of a.rows){
+ if(items.length!==1||b.rows.get(key)?.length!==1)continue;
+ options.push('<option value="'+esc(key)+'">'+esc(items[0].name)+'</option>');
+ }
+ for(const name of a.playerSkills||[])if(b.playerSkills?.includes(name))options.push('<option data-player="yes" value="'+esc('player|'+name)+'">'+esc(name+' (player skill)')+'</option>');
+ const input=(side,key,label,min,step)=>'<label>'+label+'<input name="'+side+key+'" type="number" min="'+min+'" step="'+step+'"></label>';
+ const fields=side=>'<fieldset><legend>'+(side==='current'?'Current':'Alternative')+'</legend>'+input(side,'Hit','Final typed damage per landed hit before boss resistance',0,'any')+input(side,'Hits','Landed hits per attacker in 30 seconds',0,1)+input(side,'Count','Active pets represented (player skills use one attacker)',1,1)+'</fieldset>';
+ return '<h3>Generic single-target boss</h3><form oninput="if(event.target.name===\'source\'||event.target.name===\'type\')this.elements.basis.checked=false;bossUpdate(this)" onsubmit="return false"><p data-boss-result role="status">Insufficient data. '+(options.length?'Enter a supported attack component for both setups.':'No unambiguous shared source is available.')+'</p><details><summary>Boss preset, covered attack and calculation</summary><p>'+esc(difficulty)+' · 30 seconds · one stationary target with an assumed 20% resistance to the selected damage type on both sides. This preset models one direct hit component. Exclude physical mitigation, damage over time, resistance reduction, other attacks and procs.</p><label>Shared source<select name="source"><option value="">Choose a source</option>'+options.join('')+'</select></label><label>Damage component<select name="type"><option value="">Choose a type</option>'+['Fire','Cold','Lightning','Aether','Chaos','Vitality','Acid'].map(t=>'<option>'+t+'</option>').join('')+'</select></label>'+fields('current')+fields('alternative')+'<label><input type="checkbox" name="basis"> Both sets of inputs describe the same attack and damage type. Final hit values account for the setup’s rank, gear, buffs and conversion.</label><p>Use a verified, representative hit value for each setup. Count hits across the entire window, including downtime. For mixed pets, cover only attackers with the same hit and activity. Model = hit × landed hits × attackers × 0.80. The common resistance cancels in this single-type ratio. The index compares these components only. Change one input to explore sensitivity.</p></details></form>';
+}
+
 function armyReportPanel(d){
  const controls=armyExchangePanel()+'<h3>Compare army reports</h3><p>Compare your current report with a second loadout from the same Cabalist. Use the same difficulty. Both columns use the same target-independent scenario: reported summon and equipment fields before combat. Confirm matching buff and target conditions in game.</p><label>Alternative DawnDesk complete report<input type="file" accept=".json,application/json" onchange="loadArmyAlternative(this.files[0])"></label>'+
  '<button onclick="armyUseCurrent()">Use current as alternative</button>'+(armyAlternative?'<button onclick="armyClear()">Clear alternative</button>':'');
@@ -2121,7 +2167,7 @@ function armyReportPanel(d){
  const resistance=value=>value==null?'Unknown':value+'%';
  const difficultyNote=!a.scenario.difficulty||!b.scenario.difficulty?'<p>Difficulty missing from one or both reports. Verify it before interpreting resistance changes.</p>':'';
  const defense=[...new Set([...a.defenses.keys(),...b.defenses.keys()])].map(k=>'<li>'+esc(k)+' · '+resistance(a.defenses.get(k))+' → '+resistance(b.defenses.get(k))+'</li>').join('');
- return controls+difficultyNote+'<p>Reported summon sources · '+result.rows.filter(r=>r.before.length&&r.after.length).length+' shared · '+result.rows.filter(r=>!r.before.length).length+' alternative only · '+result.rows.filter(r=>!r.after.length).length+' current only. Counts describe named sources, not active creatures.</p>'+
+ return controls+bossPanel(a,b)+difficultyNote+'<p>Reported summon sources · '+result.rows.filter(r=>r.before.length&&r.after.length).length+' shared · '+result.rows.filter(r=>!r.before.length).length+' alternative only · '+result.rows.filter(r=>!r.after.length).length+' current only. Counts describe named sources, not active creatures.</p>'+
  '<details '+(unchanged===result.rows.length?'':'open')+'><summary>Summon details · '+unchanged+' identical reported sources</summary><div class="army-cards">'+roster+'</div></details>'+summary+'<h4>Skeleton capacity evidence</h4><div class="army-pair"><div><h5>Current</h5>'+armySkeletonView(a.skeleton)+'</div><div><h5>Alternative</h5>'+armySkeletonView(b.skeleton)+'</div></div>'+
  pair('Direct bonuses to all pets · equipment tooltips',a.offense,b.offense)+
  pair('Pet protection · equipment and summon reports',petDefense(a),petDefense(b))+
@@ -2214,7 +2260,7 @@ function buildAdvice(d){
  h+=card('<h2>Equipped pet bonus evidence</h2><p class="muted">'+eq.length+' / '+d.equipment.length+' equipped entries have readable evidence (including partial sources). Missing armour, mastery, devotion and buff effects are not assumed zero. These are item contributions, not total pet stats.</p>'+(active.length?active.map(({e,r})=>'<div class="ledger-line"><span>'+esc(e.name)+'<small> · '+esc(r.label)+'</small></span><b>'+esc(r.value+r.unit)+'</b></div>').join(''):'<p>No unambiguous calculated pet bonuses resolved.</p>'));
  h+=card('<h2>Owned gear shortlist</h2><p class="muted">'+rows.length+' matching entries · '+all.filter(({i})=>!!cleanRolledText(i.rolledTooltip)).length+' / '+all.length+' owned gear entries have readable calculated tooltips. Ordered by adjustable heuristic weights on reported bonuses, not proven upgrade strength. Level eligibility does not check attributes or weapon compatibility.</p><div class="shortlist">'+rows.slice(0,60).map(x=>'<article class="catalogue-entry">'+artwork(x.i)+'<div><strong class="rarity-'+esc(rarityClass(candidateInfo(x.i).rarity))+'">'+esc(x.i.name)+'</strong><small>'+esc(slot(x.i)+' · '+x.i.location)+' · level '+esc(x.req??'unknown')+' · '+(weightedEvidence(x.bonuses)+abilityPoints(x.abilities)).toFixed(1)+' evidence points'+'</small>'+x.bonuses.map(r=>'<div class="native-line">'+esc('+'+r.value+r.unit+' '+r.label)+(r.scope==='pet'?' · Pet':'')+'</div>').join('')+abilityPanel(x.abilities)+detailedGrantedPanel(x.i.rolledTooltip)+x.comparisons.filter(c=>c.rows.length).map(c=>'<details><summary>Matched changes vs '+esc(c.e.name)+' · '+(weightedEvidence(c.rows.map(r=>({...r,value:r.delta})))).toFixed(1)+' matched points</summary>'+c.rows.map(r=>'<div class="native-line">'+esc(r.label)+' <span class="'+(r.delta>0?'good':'bad')+'">'+esc((r.delta>0?'+':'')+Number(r.delta.toFixed(2))+(r.unit?' pp':''))+'</span></div>').join('')+'</details>').join('')+'</div><div><button onclick="lootPreview('+x.n+')">Inspect</button><button onclick="compare('+x.n+')">Compare</button></div></article>').join('')+'</div>'+(rows.length>60?'<p>Showing 60 matching entries. Use inventory filters for the remainder.</p>':''));
  h+=card('<h2>Export</h2><button onclick="download()">Download complete report</button>');
- if(compact)h=cabalistDecisions(d,rows)+betaDetails('Army comparison and break-even calculator',scenarioPanel(d))+betaDetails('Build settings and supporting records',h);
+ if(compact)h=cabalistDecisions(d,rows)+betaDetails('Army reports, boss comparison and break-even calculator',scenarioPanel(d))+betaDetails('Build settings and supporting records',h);
  return h;
 }
 
