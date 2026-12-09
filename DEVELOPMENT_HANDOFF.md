@@ -235,3 +235,7 @@ Add direct desktop navigation and mobile Farm/Boss shortcuts, restore Build and 
 ## v0.99.6 automatic encounter configuration
 
 Default all seven combat categories enabled, group detected sources, optional category exclusions, target/difficulty selection and one-button candidate plan plus bounded local enemy search. No inferred effective stats, DPS or kill time; all candidate inputs remain unverified. 1182 JS adapter assertions passed; syntax checked. Browser/Windows testing pending; backend v0.86 unchanged.
+
+## v0.99.7 automatic encounter evidence audit
+
+Normalize report difficulty (including Veteran as a separate selection), invalidate stale preparation output on target/difficulty changes, update category count live, and audit raw damage/timing/population fields and duplicate source identities. Counts are candidate entries, never effective stats. 1191 JavaScript adapter assertions passed; inline syntax checked. No new verified attack scheduling or scaling; browser/Windows testing pending; backend v0.86 unchanged.
