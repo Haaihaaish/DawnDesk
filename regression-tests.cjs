@@ -494,3 +494,22 @@ assert.equal(api.petBaseDamage({...attack,rankExpressions:[{expression:'skillLev
 assert.equal(api.petBaseDamage({...attack,resolved:false}).components.length,0);
 assert.match(js,/Rank-entry and base damage preview/);
 }
+
+{
+const api=new Function(extract('petCharacterRank','petReportEvidence')+'return {petCharacterRank,petGearDamageEvidence,petGearScenario}')();
+const model={name:'Raise Skeletons',rankPreviews:[{entry:12,variants:[{}]}]};
+const row={name:'Raise Skeletons',rank:12,saved:10,gear:2};
+assert.equal(api.petCharacterRank(model,[row]).entry,12);
+assert.equal(api.petCharacterRank(model,[row,row]).status,'ambiguous');
+assert.equal(api.petCharacterRank(model,[{...row,saved:12}]).status,'unconfirmed');
+assert.equal(api.petCharacterRank(model,[{...row,gear:null}]).status,'unconfirmed');
+assert.equal(api.petCharacterRank({...model,name:'unknown'},[row]).status,'unmatched');
+assert.equal(api.petCharacterRank({...model,rankPreviews:[]},[row]).entry,null);
+const gear=api.petGearDamageEvidence([{scope:'pet',unit:'%',label:'All Damage',value:100},{scope:'pet',unit:'%',label:'Fire Damage',value:50},{scope:'player',unit:'%',label:'Fire Damage',value:999},{scope:'pet',unit:'%',label:'Fire Damage',value:999,partial:true},{scope:'pet',unit:'',label:'Fire Damage',value:10},{scope:'pet',unit:'%',label:'Fire Damage',value:NaN}]);
+assert.deepEqual(gear,{sums:{All:100,Fire:50},excluded:4});
+assert.deepEqual(api.petGearScenario({type:'Fire',min:10,max:20},gear,'Pet'),{min:25,max:50,percent:150});
+assert.equal(api.petGearScenario({type:'Fire',min:10,max:20},gear,'PetPlayerScaling'),null);
+assert.equal(api.petGearScenario({type:'Fire',min:10,max:null},gear,'Pet'),null);
+assert.equal(api.petGearScenario({type:'Fire',min:10,max:5},gear,'Pet'),null);
+assert.match(js,/hypothetical additive scenario/);
+}
