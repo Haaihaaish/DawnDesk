@@ -1794,6 +1794,133 @@ function adaptivePanel(d){
 }
 
 
+let armyAlternative=null,armyMessage='',armyRead=0;
+function armySnapshot(d){
+ const c=d?.character;
+ if(!c||typeof c.name!=='string'||!c.name.trim()||!Array.isArray(c.masteries)||!c.masteries.every(m=>typeof m?.name==='string')||
+ !Array.isArray(d.equipment)||!d.equipment.every(e=>e&&typeof e.name==='string')||equipLevel(c.level)===null)throw Error('Select a DawnDesk complete report with a named character, level, masteries and equipment.');
+ const classes=c.masteries.map(m=>m.name.toLowerCase()).sort().join('/');
+ const scenario={character:c.name,level:equipLevel(c.level),classes,difficulty:c.difficulty||null};
+ const groups=nativeSkillGroups(d),rows=new Map(),notes=[],offense=[],protection=[];
+ const add=(key,row)=>{const list=rows.get(key)||[];list.push(row);rows.set(key,list)};
+ for(const g of groups)for(const s of g.skills){
+ if(!s.rank||!(/^(Raise Skeletons|Summon Familiar|Summon Hellhound|Summon Blight Fiend)$/i.test(s.name)||/^(Summon|Conjure) /i.test(s.name)))continue;
+ add('mastery|'+s.name.toLowerCase(),{name:s.name,source:g.name+' mastery report',rank:s.rank,lines:s.lines});
+ }
+ if(groups.length<2)notes.push('Mastery report coverage is incomplete.');
+ for(const e of d.equipment){
+ // Resolve the active weapon from this snapshot, independently of the selected character in S.
+ const w=d.weaponSets,active=w?.activeSet!=null&&Array.isArray(w.items)?w.items.filter(x=>x.set===w.activeSet&&x.name===e.name&&((e.slot==='Weapon'&&x.hand===0)||(e.slot==='Off-hand'&&x.hand===1))):[];
+ const text=active.length===1&&cleanRolledText(active[0].tooltip)?active[0].tooltip:e.rolledTooltip;
+ if(!cleanRolledText(text)){notes.push(e.name+' has no calculated tooltip.');continue}
+ for(const r of comparisonMap(text).values()){
+ if(r.scope!=='pet')continue;
+ const line=e.name+' · '+r.value+r.unit+' '+r.label;
+ if(/resistance|health|defensive ability/i.test(r.label))protection.push(line);
+ else offense.push(line);
+ }
+ for(const g of grantedDetails(text)){
+ if(g.kind!=='Summon'&&!g.lines.some(l=>/summon limit|scales? with .*bonuses/i.test(l))){notes.push('Unclassified granted ability: '+g.name+' ('+e.name+').');continue}
+ add('grant|'+g.name.toLowerCase(),{name:g.name,source:e.name+' · granted skill',scaling:g.scaling,lines:g.lines});
+ }
+ }
+ if(!d.equipment.length)notes.push('No equipped items reported.');
+ const defenses=new Map();
+ for(const r of d.resistances||[]){
+ if(typeof r?.name!=='string'||typeof r.shown!=='number'||!Number.isFinite(r.shown))continue;
+ defenses.set(r.name,defenses.has(r.name)?null:r.shown);
+ }
+ return {scenario,rows,notes,defenses,offense,protection};
+}
+// Only compare a simple skill report containing direct numeric fields. Sub-ability
+// headings, ranges and conditional text require a richer attack identity.
+function directArmyDamage(row){
+ const fields=new Map();
+ if(!row.rank||!row.lines.every(l=>/^\s*[+\-]?\d/.test(l)))return fields;
+ const depth=Math.min(...row.lines.map(l=>l.search(/\S/)));
+ for(const line of row.lines){
+ const m=line.trim().match(/^(\d+(?:\.\d+)?) (Physical|Fire|Cold|Lightning|Aether|Vitality|Chaos|Pierce|Acid) Damage$/i);
+ if(!m||line.search(/\S/)!==depth)continue;
+ const key=m[2].toLowerCase(),value=Number(m[1]);
+ fields.set(key,fields.has(key)||!Number.isFinite(value)?null:value);
+ }
+ return fields;
+}
+function armyDamageChanges(old,next){
+ const before=directArmyDamage(old),after=directArmyDamage(next),changes=[];
+ for(const [type,v] of before){
+ const w=after.get(type);
+ if(Number.isFinite(v)&&Number.isFinite(w)&&w!==v)changes.push(type+' damage field: '+v+' → '+w);
+ }
+ return changes;
+}
+function armyCompare(a,b){
+ const x=a.scenario,y=b.scenario;
+ if(x.classes!=='necromancer/occultist'||y.classes!==x.classes||x.character!==y.character||x.level!==y.level||
+ (x.difficulty&&y.difficulty&&x.difficulty!==y.difficulty))return {error:'Use two reports for the same Cabalist, character level and difficulty.'};
+ const rows=[];
+ for(const key of new Set([...a.rows.keys(),...b.rows.keys()])){
+ const before=a.rows.get(key)||[],after=b.rows.get(key)||[];
+ const status=before.length>1||after.length>1?'Multiple sources; stacking unresolved':before.length&&after.length?'Reported in both':after.length?'Alternative only':'Current only';
+ rows.push({before,after,status});
+ }
+ return {rows};
+}
+function armyDefenseLine(line){return /health|resistance|armo[u]?r|defensive ability/i.test(line)&&!/reduced|damage/i.test(line)}
+function armyContribution(row){
+ const evidence=row.lines.filter(l=>!armyDefenseLine(l));
+ return '<div><strong>'+esc(row.source)+'</strong><small>'+esc(row.rank?'Reported rank '+row.rank:row.scaling)+'</small>'+
+ (evidence.length?evidence.map(l=>'<div>'+esc(l)+'</div>').join(''):'<div>Attack and capacity fields unavailable</div>')+'</div>';
+}
+function armyReportPanel(d){
+ const controls='<h3>Compare army reports</h3><p>Compare your current report with a second loadout from the same Cabalist. Use the same difficulty. Both columns use the same target-independent scenario: reported summon and equipment fields before combat. Confirm matching buff and target conditions in game.</p><label>Alternative DawnDesk complete report<input type="file" accept=".json,application/json" onchange="loadArmyAlternative(this.files[0])"></label>'+
+ '<button onclick="armyUseCurrent()">Use current as alternative</button>'+(armyAlternative?'<button onclick="armyClear()">Clear alternative</button>':'');
+ if(armyMessage)return controls+'<p role="status">'+esc(armyMessage)+'</p>';
+ if(!armyAlternative)return controls+'<p>Choose a report from Build advice → Download complete report.</p>';
+ let a;try{a=armySnapshot(d)}catch(e){return controls+'<p>'+esc(e.message)+'</p>'}
+ const b=armyAlternative,result=armyCompare(a,b);
+ if(result.error)return controls+'<p role="status">'+esc(result.error)+'</p>';
+ const cell=list=>list.length?list.map(armyContribution).join(''):'No matching source reported';
+ const changeSummary=r=>{
+ if(r.before.length!==1||r.after.length!==1)return '';
+ const old=r.before[0],next=r.after[0];
+ if(old.rank!==next.rank||old.scaling!==next.scaling||old.lines.join('\n')!==next.lines.join('\n'))return '<small>Reported fields changed</small>'+armyDamageChanges(old,next).map(l=>'<small>'+esc(l)+'</small>').join('');
+ return '<small>Matching reported fields</small>';
+ };
+ const roster=result.rows.map(r=>'<tr><th>'+esc((r.before[0]||r.after[0]).name)+'<small>'+esc(r.status)+'</small>'+changeSummary(r)+'</th><td>'+cell(r.before)+'</td><td>'+cell(r.after)+'</td></tr>').join('');
+ const sourceList=lines=>lines.length?'<ul>'+lines.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul>':'No matching fields reported';
+ const petDefense=snapshot=>[...snapshot.protection,...[...snapshot.rows.values()].flat().flatMap(row=>row.lines.filter(armyDefenseLine).map(l=>row.name+' ('+row.source+') · '+l.trim()))];
+ const pair=(heading,left,right)=>'<h4>'+heading+'</h4><div class="scroll"><table class="delta-table"><thead><tr><th>Current</th><th>Alternative</th></tr></thead><tbody><tr><td>'+sourceList(left)+'</td><td>'+sourceList(right)+'</td></tr></tbody></table></div>';
+ const resistance=value=>value==null?'Unknown':value+'%';
+ const difficultyNote=!a.scenario.difficulty||!b.scenario.difficulty?'<p>Difficulty missing from one or both reports. Verify it before interpreting resistance changes.</p>':'';
+ const defense=[...new Set([...a.defenses.keys(),...b.defenses.keys()])].map(k=>'<li>'+esc(k)+' · '+resistance(a.defenses.get(k))+' → '+resistance(b.defenses.get(k))+'</li>').join('');
+ return controls+difficultyNote+'<p>Reported summon sources · '+result.rows.filter(r=>r.before.length&&r.after.length).length+' shared · '+result.rows.filter(r=>!r.before.length).length+' alternative only · '+result.rows.filter(r=>!r.after.length).length+' current only. Counts describe named sources, not active creatures.</p>'+
+ '<div class="scroll"><table class="delta-table"><thead><tr><th>Summon source</th><th>Current</th><th>Alternative</th></tr></thead><tbody>'+roster+'</tbody></table></div>'+
+ pair('Direct bonuses to all pets · equipment tooltips',a.offense,b.offense)+
+ pair('Pet protection · equipment and summon reports',petDefense(a),petDefense(b))+
+ '<h4>Player protection · displayed resistances</h4>'+(defense?'<ul>'+defense+'</ul>':'<p>No displayed resistances reported.</p>')+
+ '<p>Insufficient data for whole-army damage. The reports do not establish each active pet’s attacks, damage mix, uptime and target defenses.</p>'+
+ [...new Set([...a.notes.map(n=>'Current: '+n),...b.notes.map(n=>'Alternative: '+n)])].map(n=>'<small>'+esc(n)+'</small>').join('');
+}
+function armyClear(){armyRead++;armyAlternative=null;armyMessage='';render()}
+function armyUseCurrent(){
+ armyRead++;armyMessage='';
+ try{armyAlternative=armySnapshot(S.data)}catch(e){armyAlternative=null;armyMessage=e.message}
+ render();
+}
+async function loadArmyAlternative(file){
+ if(!file)return;
+ const id=++armyRead;
+ let snapshot=null,message='';
+ try{
+ if(file.size>32*1024*1024)throw Error('Choose a report under 32 MiB.');
+ const report=JSON.parse(await file.text());
+ snapshot=armySnapshot(report.data);
+ }catch(e){message=e instanceof SyntaxError?'The selected file is not valid JSON.':e.message}
+ if(id!==armyRead)return;
+ armyAlternative=snapshot;armyMessage=message;render();
+}
+
 let scenarioType='',scenarioAll=false;
 function scenarioEvidence(t,type,partial=false){
  const map=comparisonMap(t),mechanics=abilityEvidence(t,buildSkill,type,'Pet & summon');
@@ -1837,7 +1964,7 @@ function scenarioFarm(type){adaptiveSelect(type);document.getElementById('farmJu
 function scenarioPanel(d){
  if(buildFocus!=='Pet & summon')return '';
  const types=adaptiveMode==='Locked'?[buildDamage]:adaptiveTypes;
- const controls='<div class="filters"><label>Preview damage focus<select onchange="scenarioOpen(this.value)"><option value="">Choose a focus</option>'+types.map(t=>'<option '+(t===scenarioType?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label><button onclick="scenarioCompareAll()">Compare allowed focuses</button><button onclick="scenarioType=\'\';scenarioAll=false;render()">Clear preview</button></div>';
+ const controls=armyReportPanel(d)+'<div class="filters"><label>Preview damage focus<select onchange="scenarioOpen(this.value)"><option value="">Choose a focus</option>'+types.map(t=>'<option '+(t===scenarioType?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label><button onclick="scenarioCompareAll()">Compare allowed focuses</button><button onclick="scenarioType=\'\';scenarioAll=false;render()">Clear preview</button></div>';
  if(!scenarioAll&&!types.includes(scenarioType))return card('<div id="scenarioJump"></div><h2>Alternative loadout lab</h2><p>Build an attainable, conservative equipment preview from your owned items without changing your selected focus. Compare all focuses on demand.</p>'+controls);
  const inputs=scenarioInputs(d),results=(scenarioAll?types:[scenarioType]).map(t=>scenarioPlan(d,t,inputs)).sort((a,b)=>b.score-a.score);
  const comparison=results.length>1?'<div class="scroll"><table class="delta-table"><thead><tr><th>Focus</th><th>Current evidence</th><th>Proposed evidence</th><th>Swaps</th></tr></thead><tbody>'+results.map(x=>'<tr><td><button onclick="scenarioOpen('+esc(JSON.stringify(x.type))+')">'+esc(x.type)+'</button></td><td>'+x.currentScore.toFixed(1)+'</td><td>'+x.score.toFixed(1)+'</td><td>'+x.plan.filter(g=>g.pick).length+'</td></tr>').join('')+'</tbody></table></div>':'';
