@@ -296,3 +296,25 @@ const overNormalCap=mastery.pointRows(masteryReport(17,'Raise Skeletons 17/16'))
 assert.equal(overNormalCap.known,false);
 assert.equal(overNormalCap.room,0);
 assert.match(overNormalCap.issue,/exceeds/);
+
+const armyExchangeCalc=new Function(extract('armyExchange','armyExchangeValue')+'return armyExchange')();
+const matchingPets={current:6,retained:6,added:2,currentBonus:110,candidateBonus:90,retainedStrength:100,addedStrength:100};
+const approx=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
+const relativeArmy=armyExchangeCalc(matchingPets);
+assert.equal(relativeArmy.verdict,'candidate');
+approx(relativeArmy.index,120.63492063492063);
+approx(relativeArmy.breakEven,31.57894736842105);
+approx(armyExchangeCalc({...matchingPets,candidateBonus:100}).index,126.98412698412699);
+assert.equal(armyExchangeCalc({...matchingPets,addedStrength:20}).verdict,'current');
+assert.equal(armyExchangeCalc({...matchingPets,addedStrength:relativeArmy.breakEven}).verdict,'tie');
+assert.equal(armyExchangeCalc({...matchingPets,retained:4,added:2,addedStrength:100}).verdict,'current');
+assert.equal(armyExchangeCalc({...matchingPets,candidateBonus:130}).commonAhead,true);
+assert.equal(armyExchangeCalc({...matchingPets,candidateBonus:110}).alreadyEven,true);
+assert.equal(armyExchangeCalc({...matchingPets,added:0,addedStrength:''}).breakEven,null);
+assert.equal(armyExchangeCalc({...matchingPets,candidateBonus:-100}).index,0);
+assert.equal(armyExchangeCalc({...matchingPets,candidateBonus:-100}).breakEven,null);
+assert.equal(armyExchangeCalc({...matchingPets,retained:0,added:0,retainedStrength:'',addedStrength:''}).index,0);
+for(const input of [{current:''},{current:0},{retained:7},{retained:2.5},{added:-1},{added:true},{candidateBonus:Infinity},{currentBonus:-100},{addedStrength:''},{retainedStrength:[]}]){
+ assert.ok(armyExchangeCalc({...matchingPets,...input}).error);
+}
+console.log('Passed: army break-even, equal and unequal pet output, replaced pets, zero output and invalid count/bonus guards.');
