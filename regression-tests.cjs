@@ -440,7 +440,7 @@ assert.equal(progress(base,{...base,remaining:0}),'complete');
 assert.equal(progress(base,{...base,resolved:-1}),'invalid');
 assert.equal(progress(null,{...base,schema:2}),'invalid');
 assert.match(js,/Start \/ resume automatic extraction/);
-assert.match(js,/!petCombatBusy&&!petRootBusy&&attemptedStamp/);
+assert.match(js,/!petCombatBusy&&!petRootBusy&&!uiUpdateBusy&&attemptedStamp/);
 assert.match(js,/Requires backend v0\.78|Verify backend v0\.79/);
 }
 
@@ -857,4 +857,18 @@ assert.equal(x.total,60);assert.equal(x.rows[0].buffedHits,0);
 const y=run([{...a,buffs:[{active:1,down:1,offset:0,multiplier:2}]}],d,6,1000);
 assert.equal(y.total,90);assert.equal(y.rows[0].buffedHits,3);
 assert.match(js,/adjustedByMultiplier/);
+}
+
+{
+const fn=new Function(extract('updateBlocked','updateApp').replace(/async\s*$/,'')+'return updateBlocked')();
+assert.equal(fn([false,false]),false);assert.equal(fn([false,true]),true);assert.equal(fn([]),false);
+assert.match(js,/petCombatBusy,petRootBusy,petModelBusy,bossSearchBusy,auxBusy/);
+assert.match(js,/if\(uiUpdateBusy\)return/);
+assert.match(js,/Unexpected update response/);
+assert.match(js,/!uiUpdateBusy&&attemptedStamp/);
+assert.match(js,/switchBossView\(activeBossView\)/);
+assert.match(js,/Math.min\(8,entries.length\)/);
+assert.match(js,/generation===artHydrationGeneration/);
+assert.match(js,/if\(tab==='Inventory & stash'\)items\(\);else hydrateArt/);
+assert.match(js,/a=a\|\|candidateInfo\(i\)/);
 }
