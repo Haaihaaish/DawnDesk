@@ -525,3 +525,27 @@ assert.deepEqual(api.petRawExtraFields({resolved:true,rankExpressions:[{expressi
 assert.equal(api.petRawExtraFields({resolved:true,rankExpressions:[{expression:'0'}],fields}).length,0);
 assert.match(js,/Additional equipment evidence/);
 }
+
+{
+const api=new Function(extract('combatComponentScenario','petScenarioLab')+extract('petRawNumber','petBaseDamage')+'return {combatComponentScenario,combatTimedScenario,combatTimingScenario,petTimingEvidence}')();
+const base=[{type:'Physical',min:100,max:200}],flat=[{type:'Physical',min:20,max:40}],conv=[{from:'Physical',to:'Fire',percent:50}];
+const hit=api.combatComponentScenario(base,flat,conv,{All:100,Fire:50},0.5);
+assert.deepEqual(hit,{components:[{type:'Physical',min:110,max:220},{type:'Fire',min:137.5,max:275}],min:247.5,max:495});
+assert.equal(api.combatComponentScenario(base,[],[...conv,...conv],{},1),null);
+assert.equal(api.combatComponentScenario(base,[],[{from:'Physical',to:'Fire',percent:60},{from:'Physical',to:'Cold',percent:50}],{},1),null);
+assert.deepEqual(api.combatComponentScenario(base,[],[{from:'Physical',to:'Fire',percent:100},{from:'Fire',to:'Cold',percent:100}],{},1).components,[{type:'Fire',min:100,max:200}]);
+assert.equal(api.combatComponentScenario(base,[{type:'Fire',min:3,max:2}],[],{},1),null);
+assert.equal(api.combatComponentScenario(base,[],[],{},-1),null);
+assert.deepEqual(api.combatTimingScenario(100,2,10,0),{attacks:5,damage:500,average:50});
+assert.deepEqual(api.combatTimingScenario(100,2,10,10),{attacks:0,damage:0,average:0});
+assert.equal(api.combatTimingScenario(100,0,10,0),null);
+assert.equal(api.combatTimingScenario(100,0.00001,10,0),null);
+assert.deepEqual(api.combatTimedScenario(90,3,1,4,'refresh'),{applications:4,damage:120,average:30});
+assert.deepEqual(api.combatTimedScenario(90,3,1,4,'stack'),{applications:4,damage:270,average:67.5});
+assert.equal(api.combatTimedScenario(90,0,1,4,'refresh'),null);
+assert.equal(api.combatTimedScenario(90,3,1,4,'unknown'),null);
+const a={resolved:true,rankExpressions:[{expression:'2'}],fields:{skillCooldownTime:'[5 4]',skillActiveDuration:'3',offensiveFireMin:'10'}};
+assert.deepEqual(api.petTimingEvidence(a).map(x=>x.value),[4,3]);
+assert.equal(api.petTimingEvidence({...a,rankExpressions:[{expression:'0'}]}).length,0);
+assert.match(js,/Experimental damage and timing calculator/);
+}
