@@ -1010,3 +1010,17 @@ assert.equal(api.rawPetEffectAssumptions({...e,buffs:[{...e.buffs[0],multiplier:
 assert.equal(api.rawPetRotationScenario(p,1,4,10000,50,null),null);
 assert.match(js,/Optional assumed combat effects/);
 }
+
+{
+const api=new Function(extract('reportedPetBonusSensitivity','loadoutSensitivityMarkup')+'return reportedPetBonusSensitivity')();
+const x=api([{type:'All',current:100,alternative:100},{type:'Fire',current:50,alternative:100},{type:'Cold',current:null,alternative:20}]);
+assert.equal(x.length,1);assert.equal(x[0].current,2.5);assert.equal(x[0].alternative,3);assert.ok(Math.abs(x[0].relative-20)<1e-9);assert.equal(x[0].verified,false);
+assert.equal(api([{type:'Fire',current:0,alternative:100}]).length,0);
+assert.equal(api([{type:'All',current:0,alternative:0},{type:'Fire',current:0,alternative:0}])[0].relative,0);
+const review=new Function(extract('farmingCombatReview','farmReview')+'return farmingCombatReview')();
+const y=review({},[{}],1,true);
+assert.equal(y.rank,null);assert.match(y.issues.join(' '),/protected mechanics/);assert.match(y.issues.join(' '),/already owned/);
+assert.match(review(null,[],0,false).issues.join(' '),/tier unresolved/);
+assert.match(js,/Combat upgrade readiness/);
+assert.match(js,/Isolated reported damage multiplier comparison/);
+}
