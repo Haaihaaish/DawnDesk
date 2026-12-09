@@ -41,3 +41,38 @@ const conv=mechanics.conversionConflicts([{scope:'All pets',from:'Physical',to:'
 assert.equal(conv.length,2);assert.equal(conv[0].total,129);assert.equal(conv[0].competing,true);assert.equal(conv[0].overBudget,true);assert.equal(conv[1].competing,false);
 assert.equal(mechanics.rrMatches('Poison & Acid','Acid'),true);assert.equal(mechanics.rrMatches('Elemental','Aether'),false);assert.equal(mechanics.rrMatches('Elemental','Cold'),true);
 console.log('Passed: conversion scope conflicts and resistance type matching.');
+
+// Exercise the production scoring functions together, before the browser startup calls.
+const start=js.lastIndexOf('}restoreBuildProfile();');
+assert.ok(start>0);
+const engine=new Function(js.slice(0,start+1)+
+ 'return {scenarioEvidence,loadoutEvidence,adaptiveRank,rrCategory,rrEvidenceGroups,setup(d){S={data:d,inventory:[]}}}')();
+const pet=lines=>'Rare Ring\nBonus to All Pets\n'+lines.map(l=>'  '+l).join('\n');
+const convert='99% Physical Damage converted to Fire Damage';
+const conditional='Granted Skills\n  Battle Cry\n    Bonus to All Pets\n      +90% Elemental Damage\n      '+convert;
+const elemental=pet(['+12% Elemental Damage']);
+const mixed=pet(['+12% Elemental Damage','+3% Fire Damage',convert]);
+for(const type of ['Fire','Cold','Lightning'])assert.equal(engine.scenarioEvidence(elemental,type).score,12);
+for(const type of ['Aether','Acid','Physical','Pierce'])assert.equal(engine.scenarioEvidence(elemental,type).score,0);
+assert.equal(engine.scenarioEvidence(pet(['+9% Pierce Damage']),'Pierce').score,9);
+assert.equal(engine.scenarioEvidence(mixed,'Fire').score,15);
+assert.equal(engine.scenarioEvidence(pet(['12 Elemental Damage']),'Fire').score,0);
+for(const t of [conditional,convert,pet([convert]),'Raise Skeletons\n  '+convert]){
+ assert.equal(engine.scenarioEvidence(t,'Fire').score,0);
+ assert.equal(engine.loadoutEvidence(t).score,0);
+}
+assert.equal(engine.scenarioEvidence(conditional+'\n'+elemental,'Fire').score,12);
+assert.equal(engine.scenarioEvidence('Rare Ring\n  Bonus to All Pets\n    +12% Elemental Damage','Cold').score,12);
+const d={character:{masteries:[]},equipment:[{name:'Fixture',slot:'Ring',rolledTooltip:mixed},{name:'Proc',slot:'Ring',rolledTooltip:conditional}],
+ sections:{'Fixture 1/1 stars':'20% Reduced target’s Elemental Resistances for 3 Seconds\n25 Reduced target\'s Resistances for 6 Seconds'}};
+engine.setup(d);
+const ranked=engine.adaptiveRank(d).rows;
+assert.equal(ranked.find(r=>r.type==='Fire').signal,15);
+assert.equal(ranked.find(r=>r.type==='Fire').conversion,99);
+assert.equal(ranked.find(r=>r.type==='Cold').signal,12);
+assert.equal(ranked.find(r=>r.type==='Fire').rr.length,2);
+assert.equal(ranked.find(r=>r.type==='Aether').rr.length,1);
+assert.equal(engine.rrEvidenceGroups(d).get('Flat reduced resistance')[0].amount,25);
+assert.equal(engine.rrCategory('20% Reduced Freeze Duration'),null);
+assert.equal(engine.rrCategory('20% Chance of Reduced Resistances'),null);
+console.log('Passed: summoner ranking, conditional tooltip scope, conversion review and timed resistance wording.');
