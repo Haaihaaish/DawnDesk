@@ -885,3 +885,16 @@ assert.match(js,/buildSection\('Combat source details',automaticEncounterMarkup\
 assert.match(js,/tab==='Boss Encounter'\?'<p>'\+esc\(petModelMessage\)/);
 assert.match(js,/switchBossView\(activeBossView\)/);
 }
+
+{
+const api=new Function(extract('encounterCategories','automaticConfigPanel')+'return {encounterCategories,encounterAutoPlan}')();
+const plan={sources:[{kind:'pet attack',id:'a'},{kind:'item grant',id:'b'},{kind:'mastery ability',id:'c'},{kind:'devotion',id:'d'}]};
+const x=api.encounterAutoPlan(plan,[],'salazar','Elite');
+assert.equal(x.sources.length,4);assert.equal(x.fullKit,true);assert.equal(x.eligible,0);assert.equal(x.damage,null);assert.equal(x.killTime,null);
+assert.equal(x.categories.every(c=>c.enabled),true);
+const partial=api.encounterAutoPlan(plan,['summons'],'salazar','Elite');
+assert.equal(partial.sources.length,3);assert.equal(partial.fullKit,false);
+assert.match(api.encounterAutoPlan(plan,[],'','').blockers.join(' '),/difficulty/);
+assert.match(js,/Prepare encounter/);
+assert.match(js,/automaticConfigPanel\(plan\)/);
+}
