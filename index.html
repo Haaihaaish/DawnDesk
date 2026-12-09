@@ -23,7 +23,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 
 .beta-decision{min-width:0;overflow-wrap:anywhere;padding:.55rem 0;border-top:1px solid #544831}.beta-decision h3,.beta-decision p{margin:.25rem 0}.beta-decision details>summary,details[data-beta]>summary{cursor:pointer;padding:.45rem 0}.beta-decision details{max-width:100%}
 .boss-share{height:8px;background:#3b382e;border-radius:4px;overflow:hidden;margin-top:8px}.boss-share span{display:block;height:100%;background:#aaa79e}.boss-share.alt span{background:#c5a66a}.boss-draft-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.98.3</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.98.4</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Guide','Settings'];
@@ -1479,6 +1479,47 @@ function petTimingEvidence(attack){
  if(!attack?.resolved||!Number.isSafeInteger(rank)||rank<=0)return [];
  return Object.entries(attack.fields||{}).filter(([k])=>/^skill(?:Cooldown|Recharge|ActiveDuration)/i.test(k)).map(([field,raw])=>({field,raw,value:petRawNumber(raw,rank)}));
 }
+function combatDefenceScenario(components,defence){
+ // Explicit hypothetical order, not a verified game-specific mitigation formula.
+ const types=['Physical','Pierce','Fire','Cold','Lightning','Poison','Life','Aether','Chaos'];
+ if(!Array.isArray(components)||!defence||typeof defence.resists!=='object'||!defence.resists||typeof defence.reduction!=='object'||!defence.reduction)return null;
+ const armour=defence.armour,absorption=defence.absorption;
+ if(!Number.isFinite(armour)||armour<0||armour>1e12||!Number.isFinite(absorption)||absorption<0||absorption>100)return null;
+ const rows=[],seen=new Set();
+ for(const c of components){
+ if(!c||!types.includes(c.type)||seen.has(c.type)||!Number.isFinite(c.min)||!Number.isFinite(c.max)||c.min<0||c.max<c.min||c.max>1e12)return null;
+ seen.add(c.type);
+ // Missing resistances are not silently treated as zero.
+ const r=defence.resists[c.type],rr=defence.reduction[c.type];
+ if(!Number.isFinite(r)||r< -100||r>100||!Number.isFinite(rr)||rr<0||rr>200)return null;
+ const effective=r-rr,multiplier=1-effective/100;
+ const apply=x=>{const post=x*multiplier;return c.type==='Physical'?post-Math.min(post,armour)*absorption/100:post};
+ rows.push({type:c.type,min:apply(c.min),max:apply(c.max),effectiveResistance:effective});
+ }
+ return {components:rows,min:rows.reduce((s,c)=>s+c.min,0),max:rows.reduce((s,c)=>s+c.max,0)};
+}
+function combatBossScenario(hit,defence,interval,horizon,health){
+ if(!hit||!Number.isFinite(health)||health<=0||health>1e15)return null;
+ const post=combatDefenceScenario(hit.components,defence);
+ if(!post)return null;
+ const averageHit=(post.min+post.max)/2;
+ const result=combatTimingScenario(averageHit,interval,horizon,0);
+ if(!result)return null;
+ const hitsToKill=averageHit>0?Math.ceil(health/averageHit):null;
+ return {post,...result,hitsToKill,timeToKill:hitsToKill===null?null:(hitsToKill-1)*interval};
+}
+function bossDefenceLab(){
+ return '<details class="army-card"><summary>Experimental boss defence calculator</summary><p>Uses the physical/fire direct-hit scenario above. Enter hypothetical boss stats; no actual boss database binding. Order assumed: resistance minus percentage-point reduction, then physical armour absorption per hit. No other resistance reduction categories, critical hits, DoT, regeneration or AI.</p><div class="filters"><label>Physical resistance % <input id="bossPhysical" type="number" value="25"></label><label>Fire resistance % <input id="bossFire" type="number" value="50"></label><label>Physical reduction (points) <input id="bossPhysicalRR" type="number" value="0"></label><label>Fire reduction (points) <input id="bossFireRR" type="number" value="0"></label><label>Armour <input id="bossArmour" type="number" min="0" value="50"></label><label>Armour absorption % <input id="bossAbsorb" type="number" min="0" max="100" value="70"></label><label>Boss health <input id="bossHealth" type="number" min="1" value="10000"></label><button onclick="runBossDefenceLab()">Calculate hypothetical encounter</button></div><div id="bossLabResult" role="status"></div></details>';
+}
+function runBossDefenceLab(){
+ const n=el('bossLabResult');if(!n)return;
+ const read=id=>{const v=el(id)?.value;return typeof v==='string'&&v.trim()!==''?Number(v):NaN};
+ const hit=combatComponentScenario([{type:'Physical',min:read('petLabBase'),max:read('petLabBase')}],[{type:'Physical',min:read('petLabFlat'),max:read('petLabFlat')}],[{from:'Physical',to:'Fire',percent:read('petLabConvert')}],{All:read('petLabAll'),Fire:read('petLabFire')},read('petLabWeapon')/100);
+ const defence={resists:{Physical:read('bossPhysical'),Fire:read('bossFire')},reduction:{Physical:read('bossPhysicalRR'),Fire:read('bossFireRR')},armour:read('bossArmour'),absorption:read('bossAbsorb')};
+ const x=combatBossScenario(hit,defence,read('petLabInterval'),read('petLabHorizon'),read('bossHealth'));
+ if(!x){n.textContent='Invalid or missing scenario inputs.';return}
+ n.innerHTML='<p>Direct hit after hypothetical mitigation: '+x.post.min.toFixed(2)+'–'+x.post.max.toFixed(2)+'</p>'+x.post.components.map(c=>'<p>'+esc(c.type)+' · effective resistance '+c.effectiveResistance+'% · damage '+c.min.toFixed(2)+'–'+c.max.toFixed(2)+'</p>').join('')+'<p>Scenario direct DPS: '+x.average.toFixed(2)+' · potential damage before encounter termination: '+x.damage.toFixed(2)+'</p><p>Constant mean-hit kill-time scenario: '+(x.timeToKill===null?'No damage':x.timeToKill.toFixed(2)+' s')+'</p><p class="muted">Assumes first hit at time zero, constant defences and uninterrupted attacks. Not a prediction for any actual Grim Dawn boss.</p>';
+}
 function petScenarioLab(){
  return '<details class="army-card"><summary>Experimental damage and timing calculator</summary><p>Illustrative inputs only; not automatically derived from your character. No boss defences, AI, crits, buffs or attack animations. Conversion is single-pass and flat damage uses the entered weapon fraction.</p><div class="filters"><label>Physical base <input id="petLabBase" type="number" min="0" value="100"></label><label>Flat physical <input id="petLabFlat" type="number" min="0" value="20"></label><label>Weapon damage % <input id="petLabWeapon" type="number" min="0" max="1000" value="100"></label><label>Physical to fire % <input id="petLabConvert" type="number" min="0" max="100" value="50"></label><label>All damage % <input id="petLabAll" type="number" min="0" value="100"></label><label>Fire damage % <input id="petLabFire" type="number" min="0" value="50"></label><label>Assumed attack interval (s) <input id="petLabInterval" type="number" min="0.01" step="0.1" value="1.5"></label><label>Encounter duration (s) <input id="petLabHorizon" type="number" min="0.01" value="30"></label><label>DoT total/application <input id="petLabDot" type="number" min="0" value="90"></label><label>DoT duration (s) <input id="petLabDotDuration" type="number" min="0.01" value="3"></label><label>DoT policy <select id="petLabPolicy"><option value="refresh">Refresh</option><option value="stack">Independent stacking</option></select></label><button onclick="runPetScenarioLab()">Calculate illustrative scenario</button></div><div id="petLabResult" role="status"></div></details>';
 }
@@ -1631,7 +1672,7 @@ function combatKitMarkup(evidence,index){
 }
 function petRankPanel(){
  if(!Array.isArray(petModelData?.models))return '';
- return petAutomaticMarkup(petModelData.models,petReportEvidence())+combatKitMarkup(petReportEvidence(),skillDB)+petScenarioLab()+petExtraEvidenceMarkup(petReportEvidence().extra)+'<h3>Rank-entry and base damage preview</h3><p>Select a database array entry to inspect candidate creatures and raw attack damage. This is not your confirmed effective skill rank or DPS. Isolated gear-percent examples include only unambiguous pet-scope percentage lines from complete equipped item reports. They exclude innate modifiers, conversions, flat damage, buffs, crits, weapon damage, mitigation and timing; the displayed multiplier is a hypothetical additive scenario, not a validated Grim Dawn damage formula.</p>'+petModelData.models.map((m,i)=>{
+ return petAutomaticMarkup(petModelData.models,petReportEvidence())+combatKitMarkup(petReportEvidence(),skillDB)+petScenarioLab()+bossDefenceLab()+petExtraEvidenceMarkup(petReportEvidence().extra)+'<h3>Rank-entry and base damage preview</h3><p>Select a database array entry to inspect candidate creatures and raw attack damage. This is not your confirmed effective skill rank or DPS. Isolated gear-percent examples include only unambiguous pet-scope percentage lines from complete equipped item reports. They exclude innate modifiers, conversions, flat damage, buffs, crits, weapon damage, mitigation and timing; the displayed multiplier is a hypothetical additive scenario, not a validated Grim Dawn damage formula.</p>'+petModelData.models.map((m,i)=>{
  const evidence=petReportEvidence(),candidate=petCharacterRank(m,evidence.ranks);
  const entries=(m.rankPreviews||[]).filter(x=>Number.isSafeInteger(x.entry)&&x.entry>0);
  if(!entries.length)return '<p>'+esc(m.name||m.record)+': requires rank-aware backend v0.84.</p>';
