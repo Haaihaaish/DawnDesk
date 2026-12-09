@@ -207,3 +207,7 @@ Diagnostics supports bounded isolated-source timestamp/damage samples with conte
 ## v0.98.14 source-linked local calibration library
 
 Save up to 30 validated self-entered observation sets (500 KB serialized limit) in browser local storage, with unique current candidate source IDs, context, timestamps, hit damage and optional assumptions. Load for review and delete with confirmation. Duplicate IDs omitted; stale source not silently rebound. No automatic scheduler binding or effective stats inferred. 1102 JS adapter assertions passed; inline syntax checked. Browser storage interaction and Windows runtime not tested. Backend v0.86 unchanged.
+
+## v0.99 initial stability pass
+
+Reuse one report evidence snapshot during rank-panel construction rather than reparse per model. Fail closed for malformed, oversized, unsupported or unreadable calibration storage; do not overwrite/delete on corrupt reads. Existing valid schema retained. 1110 JS adapter assertions passed; inline syntax checked. Actual performance benchmark, browser storage and Windows testing pending. Backend v0.86 unchanged. No simulator validation claim.
