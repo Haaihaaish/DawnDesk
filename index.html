@@ -23,7 +23,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 
 .beta-decision{min-width:0;overflow-wrap:anywhere;padding:.55rem 0;border-top:1px solid #544831}.beta-decision h3,.beta-decision p{margin:.25rem 0}.beta-decision details>summary,details[data-beta]>summary{cursor:pointer;padding:.45rem 0}.beta-decision details{max-width:100%}
 .boss-share{height:8px;background:#3b382e;border-radius:4px;overflow:hidden;margin-top:8px}.boss-share span{display:block;height:100%;background:#aaa79e}.boss-share.alt span{background:#c5a66a}.boss-draft-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.92</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.93</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Guide','Settings'];
@@ -1304,7 +1304,7 @@ async function petCombatFetch(resolve){
 }
 function pausePetCombat(){petCombatPause=true;petCombatMessage='Pausing after the current request. Checkpoints are retained.';paintPetCombat()}
 async function petCombatRequest(mode='status'){
- if(petCombatBusy||mobileMode())return;
+ if(petCombatBusy||petRootBusy||mobileMode())return;
  if(mode!=='status'&&(bulkRunning||skillBusy||recipeBusy||nativeBusy)){petCombatMessage='Another database task is active. Pause it before starting pet extraction.';paintPetCombat();return}
  petCombatBusy=true;petCombatPause=false;petCombatMessage='Checking saved pet database checkpoint.';paintPetCombat();
  try{
@@ -1356,9 +1356,40 @@ async function loadPetModels(){
  paint();
  try{const r=await fetch('/api/pet-combat-models',{cache:'no-store'});if(!r.ok)throw Error('Backend v0.81 required (HTTP '+r.status+').');const x=await r.json();if(!petModelSummary(x))throw Error('Invalid combat model response.');petModelData=x;petModelMessage='Local combat evidence loaded.'}catch(e){petModelData=null;petModelMessage=e.message}finally{petModelBusy=false;paint()}
 }
+let petRootBusy=false,petRootPause=false,petRootMessage='',petRootState=null;
+function petRootProgress(before,next){
+ if(!next||!['rootCandidates','rootRemaining','rootChecked'].every(k=>Number.isSafeInteger(next[k])&&next[k]>=0)||next.rootChecked+next.rootRemaining!==next.rootCandidates)return 'invalid';
+ if(!next.rootRemaining)return 'complete';
+ return before&&next.rootChecked<=before.rootChecked?'stalled':'continue';
+}
+function paintPetRoots(){
+ const n=el('petRootStatus'),b=el('petRootStart'),p=el('petRootPause');
+ if(n)n.textContent=petRootMessage+(petRootState?' · '+petRootState.rootChecked+'/'+petRootState.rootCandidates+' candidate paths checked · '+petRootState.remaining+' linked records queued':'');
+ if(b)b.disabled=petRootBusy||petCombatBusy;
+ if(p)p.disabled=!petRootBusy||petRootPause;
+}
+async function discoverPetRoots(){
+ if(petRootBusy||petCombatBusy||mobileMode())return;
+ if(bulkRunning||skillBusy||recipeBusy||nativeBusy){petRootMessage='Pause other database tasks before starting.';paintPetRoots();return}
+ petRootBusy=true;petRootPause=false;petRootMessage='Checking Occultist and Necromancer mastery root paths.';paintPetRoots();
+ try{
+ while(!petRootPause){
+ const r=await fetch('/api/pet-root-discover',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+ if(!r.ok)throw Error('Backend v0.82 required (HTTP '+r.status+').');
+ const x=await r.json();if(!x.ok)throw Error(x.message||'Root discovery failed.');
+ const progress=petRootProgress(petRootState,x);if(progress==='invalid')throw Error('Invalid root discovery response.');
+ petRootState=x;petRootMessage='Mastery root checkpoint saved.';paintPetRoots();
+ if(progress==='complete'){petRootMessage='Candidate scan finished. Resume automatic extraction if linked records remain.';break}
+ if(progress==='stalled')throw Error('Candidate scan stopped making progress.');
+ await new Promise(resolve=>setTimeout(resolve,300));
+ }
+ if(petRootPause)petRootMessage='Paused at saved root checkpoint.';
+ }catch(e){petRootMessage=e.message}finally{petRootBusy=false;paintPetRoots()}
+}
+function petRootPanel(){return '<h3>Targeted Cabalist root discovery</h3><p>Scan existing discovered Occultist and Necromancer mastery paths, including previously unresolved entries. Only exact spawn skill records are added to the pet index. No full database reset.</p><button id="petRootStart" onclick="discoverPetRoots()" '+(petRootBusy||petCombatBusy?'disabled':'')+'>Discover missing summon roots</button> <button id="petRootPause" onclick="petRootPause=true;paintPetRoots()" '+(!petRootBusy||petRootPause?'disabled':'')+'>Pause root scan</button><p id="petRootStatus" role="status">'+esc(petRootMessage||'Requires backend v0.82.')+(petRootState?' · '+petRootState.rootChecked+'/'+petRootState.rootCandidates+' paths checked':'')+'</p>'}
 function petModelPanel(){
  if(mobileMode())return '';
- return card('<h2>Summon combat evidence</h2><p>Inspect exact summon roots, creature variants and linked attack fields from the existing checkpoint.</p><button id="petModelLoad" onclick="loadPetModels()" '+(petModelBusy?'disabled':'')+'>Load combat models</button><div id="petModelStatus" role="status">'+petModelMarkup()+'</div>');
+ return card('<h2>Summon combat evidence</h2><p>Inspect exact summon roots, creature variants and linked attack fields from the existing checkpoint.</p><button id="petModelLoad" onclick="loadPetModels()" '+(petModelBusy?'disabled':'')+'>Load combat models</button><div id="petModelStatus" role="status">'+petModelMarkup()+'</div>'+petRootPanel());
 }
 function petCombatPanel(){
  if(mobileMode())return '';
@@ -2736,5 +2767,5 @@ async function refresh(){try{await post('/api/refresh',{});el('status').textCont
 async function configure(){try{await post('/api/config',{tool:el('tool').value,save:el('save').value,interval:el('interval').value});tab='Overview';await poll(true)}catch(e){alert(e)}}
 async function detect(){let a=await(await fetch('/api/saves')).json();el('found').replaceChildren();for(let p of a){let b=document.createElement('button');b.textContent=p;b.onclick=()=>el('save').value=p;el('found').append(b,document.createElement('br'))}if(!a.length)el('found').textContent='No saves found. Paste your player.gdc path.'}
 function download(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({data:S.data,inventory:S.inventory,raw:S.raw,updated:S.updated},null,2)],{type:'application/json'}));a.download='DawnDesk-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-async function poll(force=false){try{let n=await(await fetch('/api/state')).json();let changed=!S||n.updated!==S.updated||n.status!==S.status||n.error!==S.error;if(S&&n.updated!==S.updated){loadItemIndex();chosen=-1;const dlg=el('lootDialog');if(dlg?.open)dlg.close();}trackLoot(n);captureProgress(n);S=n;if(n.updated&&n.config?.save&&!n.mobileReadOnly&&!nativeBusy&&!bulkRunning&&!skillBusy&&!recipeBusy&&!petCombatBusy&&attemptedStamp!==equipmentStamp()&&/sync|ready|loaded/i.test(String(n.status||''))&&!/reading|error|failed|requested/i.test(String(n.status||'')))nativeSheet(false);if(force||first){first=false;if(!S.config.save)tab='Settings';render()}else if(changed&&!(tab==='Equipment'&&(el('sheetBtn')?.disabled||el('sheetActions')?.childElementCount))&&tab!=='Settings'&&!(tab==='Inventory & stash'&&document.activeElement?.id==='search')&&!(tab==='Catalogue'&&['catalogueSearch','librarySearch','auxSearch','recipeSearch'].includes(document.activeElement?.id))&&!(tab==='Skills & devotions'&&['skillDbSearch','journalSkillSearch'].includes(document.activeElement?.id)))render();else{el('status').textContent=S.status;el('err').textContent=S.error||''}}catch(e){el('status').textContent='Local server disconnected'}}restoreBuildProfile();loadSkillArt();loadArt();loadGameArtwork();loadItemIndex();loadDiscovery();loadBulkStatus();poll();setInterval(poll,4000);
+async function poll(force=false){try{let n=await(await fetch('/api/state')).json();let changed=!S||n.updated!==S.updated||n.status!==S.status||n.error!==S.error;if(S&&n.updated!==S.updated){loadItemIndex();chosen=-1;const dlg=el('lootDialog');if(dlg?.open)dlg.close();}trackLoot(n);captureProgress(n);S=n;if(n.updated&&n.config?.save&&!n.mobileReadOnly&&!nativeBusy&&!bulkRunning&&!skillBusy&&!recipeBusy&&!petCombatBusy&&!petRootBusy&&attemptedStamp!==equipmentStamp()&&/sync|ready|loaded/i.test(String(n.status||''))&&!/reading|error|failed|requested/i.test(String(n.status||'')))nativeSheet(false);if(force||first){first=false;if(!S.config.save)tab='Settings';render()}else if(changed&&!(tab==='Equipment'&&(el('sheetBtn')?.disabled||el('sheetActions')?.childElementCount))&&tab!=='Settings'&&!(tab==='Inventory & stash'&&document.activeElement?.id==='search')&&!(tab==='Catalogue'&&['catalogueSearch','librarySearch','auxSearch','recipeSearch'].includes(document.activeElement?.id))&&!(tab==='Skills & devotions'&&['skillDbSearch','journalSkillSearch'].includes(document.activeElement?.id)))render();else{el('status').textContent=S.status;el('err').textContent=S.error||''}}catch(e){el('status').textContent='Local server disconnected'}}restoreBuildProfile();loadSkillArt();loadArt();loadGameArtwork();loadItemIndex();loadDiscovery();loadBulkStatus();poll();setInterval(poll,4000);
 </script></body></html>
