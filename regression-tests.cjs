@@ -743,3 +743,20 @@ assert.equal(api.combatRotationPreview([{...a,cooldown:0}],3).events.length,3);
 assert.equal(api.combatRotationPreview([{...a,lock:0.01,cooldown:0}],3600),null);
 assert.match(js,/Priority rotation preview/);
 }
+
+{
+const api=new Function(extract('loadoutSimulationReadiness','loadoutSimulationMarkup')+extract('fullKitCoverage','loadoutSimulationReadiness')+extract('petGearDamageEvidence','petGearScenario')+'return loadoutSimulationReadiness')();
+const scenario={character:'Haai',classes:'necromancer/occultist',level:50,difficulty:'Normal'};
+const a={scenario,rows:new Map([['mastery|raise skeletons',[{name:'Raise Skeletons'}]]]),bonusEntries:[{scope:'pet',unit:'%',label:'fire damage',value:20},{scope:'pet',unit:'%',label:'cold damage',value:10}],notes:[]};
+const b={...a,rows:new Map(),bonusEntries:[{scope:'pet',unit:'%',label:'fire damage',value:35},{scope:'pet',unit:'%',label:'cold damage',value:100,partial:true}]};
+const x=api(a,b);
+assert.equal(x.winner,null);assert.equal(x.status,'incomplete');
+assert.equal(x.gear.find(g=>g.type==='Fire').delta,15);
+assert.equal(x.gear.find(g=>g.type==='Cold').alternative,null);
+assert.equal(x.gear.find(g=>g.type==='Cold').delta,null);
+assert.equal(x.excluded[1],1);
+assert.match(x.sources[0].issues.join(' '),/absence unverified/);
+assert.equal(api(a,{...b,scenario:{...scenario,difficulty:'Elite'}}),null);
+assert.equal(api(a,{...b,scenario:{...scenario,difficulty:null}}),null);
+assert.match(js,/Automatic loadout evidence comparison/);
+}
