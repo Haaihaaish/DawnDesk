@@ -579,3 +579,15 @@ assert.equal(api.petPopulationRoster(new Map([['grant|duplicate',[grant,grant]]]
 assert.equal(api.petPopulationRoster(null).length,0);
 assert.match(js,/Synced summon population and item grants/);
 }
+
+{
+const api=new Function(extract('petEffectRows','petEffectMarkup')+extract('petRawNumber','petBaseDamage')+'return petEffectRows')();
+const row={record:'records/p.dbr',class:'Skill_Passive',resolved:true,rankExpression:'2',fields:{offensiveTotalDamageModifier:'[10 20]'},payloadFields:{offensiveFireMin:'[1 2]'}};
+const x=api({effectEvidence:[row]})[0];
+assert.equal(x.status,'innate passive candidate');assert.equal(x.fields[0].entry,20);assert.equal(x.payload[0].value,'[1 2]');
+assert.equal(api({effectEvidence:[{...row,rankExpression:'0'}]})[0].status,'base rank zero');
+assert.equal(api({effectEvidence:[{...row,rankExpression:'charLevel/4+1'}]})[0].rank,null);
+assert.equal(api({effectEvidence:[{...row,class:'Skill_Modifier'}]})[0].status,'modifier target unresolved');
+assert.equal(api({effectEvidence:[{...row,resolved:false}]})[0].status,'missing record');
+assert.match(js,/Innate abilities, modifiers and buffs/);
+}
