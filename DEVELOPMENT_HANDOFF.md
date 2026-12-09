@@ -84,6 +84,10 @@ In Build advice, a Necromancer/Occultist with Pet & summon focus sees Equip, Far
 
 Cloud Chromium fixtures at 1280 and 360 pixels covered an owned ring with 4% versus 12% pet Aether Damage, a manually accessible Salazar family route and one available skill point. With a missing equipped tooltip, unchecked Elite access and zero points, each decision stated what prevented action. During Windows review repeat these checks with an authorised report and a real owned candidate.
 
+## v0.86 Cabalist beta release preparation
+
+PR #4 identifies the frontend as v0.86 in the DawnDesk header. The backend remains v0.77. On Windows, check the header after reloading, compare an owned ring against the intended equipped ring, and use Overview → Open farming assistant with the route details initially collapsed.
+
 ## Generic single-target boss comparison (separate review branch)
 
 In Build advice, expand Army reports, boss comparison and break-even calculator and supply a second complete report. The same-character, class, level and difficulty checks apply. The preset requires a known matching difficulty. Pick a shared, unambiguous summon source or a supported reported Cabalist player attack. Supply the final direct damage of one type per representative landed hit, hits per attacker over 30 seconds including downtime, and actual active attackers with that profile. Player skills use one attacker. Confirm attack identity and comparable inputs for both setups. The existing report fields identify the source but cannot supply final hit size or activity automatically.
@@ -91,3 +95,7 @@ In Build advice, expand Army reports, boss comparison and break-even calculator 
 The generic target has a fixed assumed 20% resistance to the selected nonphysical direct damage type on both sides. This common factor cancels in the index. Only the entered component is compared; other skills, summons, physical damage, damage over time, procs and resistance reduction are outside coverage. Current = 100 requires positive baseline output. Missing inputs block the verdict. No absolute or measured DPS is displayed.
 
 For Windows validation, pair two reports for one Cabalist at the same level and difficulty. Keep target, buffs and attack identity fixed. Validate the final typed hit, homogeneous active attacker counts and landed hits over the window for one gear-only and one skill-only change. Log the covered source alongside the other attacks omitted from the result. The cloud tests use deliberately synthetic inputs.
+
+## v0.87-preview.1 resumed development
+
+Resumed on existing boss comparison review branch after Friday's Work limit. Reconstructed candidate frontend from current main v0.86 plus the existing boss prototype; retained main's ring target comparison, matched stat labels, mastery guards and farming navigation. Added conditional component damage over 30 seconds, component scenario DPS and relative index; switching source/type clears previous numeric inputs and confirmation. 751 assertions passed using JavaScript adapter environment, not native Node or Windows. Latest frontend commit 9d27b62820f4f89f3a92cd6ad59372d368dc50b1; tests 0b20470bec589b28592c1b7f5b602997929d0038. Main and backend unchanged. No release until candidate browser/Windows validation; no new installation. Actual whole-army DPS remains unsupported. This branch's content incorporates main fixes but its Git ancestry still diverges; reconcile before release. User authorises manual backend installs when necessary; none needed for this batch.
