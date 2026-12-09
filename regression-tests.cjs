@@ -995,3 +995,18 @@ assert.equal(api.rawEnemyHealthCandidate({...boss,fields:{characterLife:'unknown
 assert.match(js,/Use raw health assumption/);
 assert.match(js,/rawPetRotationPanel\(plan,evidence.gear\)/);
 }
+
+{
+const api=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+extract('petGearScenario','petExtraTooltipEvidence')+'return {rawPetEffectAssumptions,rawPetRotationScenario,rawPetGearComparison}')();
+const p={actors:[{id:'pet',count:1,actions:[{id:'hit',cooldown:1,components:[{type:'Fire',min:100,max:100}]}]}]};
+const e={rr:20,buffs:[{active:1,down:1,offset:0,multiplier:2}]};
+assert.equal(api.rawPetRotationScenario(p,1,4,10000,50).total,200);
+const x=api.rawPetRotationScenario(p,1,4,10000,50,e);
+assert.equal(x.total,420);assert.equal(x.rows[0].buffedHits,2);assert.equal(x.verified,false);
+assert.equal(api.rawPetGearComparison(p,{sums:{All:100},excluded:0},1,4,10000,50,e).adjusted.total,840);
+assert.equal(api.rawPetEffectAssumptions({...e,rr:-1}),null);
+assert.equal(api.rawPetEffectAssumptions({...e,buffs:[{...e.buffs[0],active:0}]}),null);
+assert.equal(api.rawPetEffectAssumptions({...e,buffs:[{...e.buffs[0],multiplier:11}]}),null);
+assert.equal(api.rawPetRotationScenario(p,1,4,10000,50,null),null);
+assert.match(js,/Optional assumed combat effects/);
+}
