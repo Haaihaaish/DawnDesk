@@ -424,3 +424,8 @@ assert.equal(shares({currentDamage:0,alternativeDamage:0,breakdown:[{current:0,a
 assert.match(js,/data-boss-context/);assert.match(js,/Drafts stay in this browser/);
 console.log('Passed: safe scenario draft restoration, coverage changes, reconfirmation and damage contribution shares.');
 }
+
+assert.match(js,/\/api\/pet-combat-status/);
+assert.match(js,/\/api\/pet-combat-resolve/);
+assert.match(js,/petCombatPanel\(\)/);
+assert.match(js,/Requires backend v0\.78/);
