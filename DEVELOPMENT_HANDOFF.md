@@ -231,3 +231,7 @@ Filter inventory before candidate detail calculation and reuse grid candidate me
 ## v0.99.5 dedicated farming and boss workspaces
 
 Add direct desktop navigation and mobile Farm/Boss shortcuts, restore Build and Equipment in More, home actions and farming jump fallback. Dedicated Cabalist farming workspace with explicit non-Cabalist coverage notice. Dedicated desktop combat workspace uses existing loaded models, collapses source details and retains diagnostic/extraction access. Phone boss page explicitly limited by existing read-only model pathway. 1170 JS adapter assertions passed; integrated syntax checked. Browser visual and Windows testing pending, backend v0.86 unchanged. No new drop or effective combat claims.
+
+## v0.99.6 automatic encounter configuration
+
+Default all seven combat categories enabled, group detected sources, optional category exclusions, target/difficulty selection and one-button candidate plan plus bounded local enemy search. No inferred effective stats, DPS or kill time; all candidate inputs remain unverified. 1182 JS adapter assertions passed; syntax checked. Browser/Windows testing pending; backend v0.86 unchanged.
