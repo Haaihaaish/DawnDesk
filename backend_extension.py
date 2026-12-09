@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.85"
+VERSION = "0.86"
 
 def configure_workspace(app):
     import os
@@ -853,6 +853,31 @@ def pet_effect_evidence(records, creature):
         rows.append({"slot":slot,"record":key,"rankExpression":rank,"class":cls,"resolved":bool(fields),"fields":stats(fields),"payloadRecord":payload,"payloadResolved":bool(linked),"payloadClass":linked.get("Class"),"payloadFields":stats(linked)})
     return rows
 
+def boss_candidate_paths(raw):
+    paths=set()
+    for line in raw.splitlines():
+        key=pet_record_key(line.strip())
+        if key and re.fullmatch(r"records/(?:xpack[0-9]+/)?creatures/enemies/[a-z0-9_./@%-]+\.dbr",key):
+            if not any(part in key.split("/") for part in ("anm","bio","animations","bios")):
+                paths.add(key)
+    return sorted(paths)
+
+def boss_record_evidence(key,fields):
+    if fields.get("Class")!="Monster":return None
+    return {"record":key,"name":fields.get("description") or fields.get("monsterName") or key,"class":"Monster","fields":{k:v for k,v in fields.items() if isinstance(v,str) and len(v)<=16000 and re.match(r"^(character|defensive|monster|difficulty|skillName|skillLevel|controller|charLevel|offensive|racial|templateName)",k)},"effectiveStatsVerified":False}
+
+def boss_record_query(app,c,query):
+    # Restrict query input to simple literal name fragments; no arbitrary gd-edit commands.
+    if not isinstance(query,str) or not re.fullmatch(r"[a-zA-Z0-9_ -]{3,48}",query):raise ValueError("Enter a 3–48 character record-name fragment.")
+    fragment=query.strip().lower().replace(" ","_")
+    if len(fragment)<3:raise ValueError("Search fragment too short.")
+    raw=skill_batch_command(app,c,'q recordname~"'+fragment+'"\n'+"qn\n"*20,360)
+    paths=boss_candidate_paths(raw)
+    keys=paths[:20]
+    parsed=parse_batch_records(skill_batch_command(app,c,"\n".join("db "+key for key in keys),360),keys) if keys else {}
+    models=[row for k in keys if (row:=boss_record_evidence(k,parsed.get(k,{}))) is not None]
+    return {"schema":1,"query":fragment,"candidates":len(paths),"checked":len(keys),"models":models,"limited":True,"note":"Bounded record-name search, not a comprehensive boss catalogue. Monster records are candidates, not verified bosses. Effective level and difficulty statistics are not calculated."}
+
 def pet_combat_models(data):
     """Exact root -> creature -> attack evidence; never assume array index or frequency."""
     records=data.get("records",{})
@@ -1050,12 +1075,24 @@ def live_update_handler(app):
                 content=p.read_bytes();self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(content)));self.end_headers();self.wfile.write(content);return
             return super().do_GET()
         def do_POST(self):
-            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry","/api/skill-discover","/api/skill-resolve","/api/skill-retry","/api/skill-art-extract","/api/blueprint-resolve","/api/blueprint-retry","/api/pet-combat-resolve","/api/pet-root-discover"):
+            if urlparse(self.path).path not in ("/api/update-ui","/api/character-sheet","/api/weapon-diagnostic","/api/texture-diagnostic","/api/extract-artwork","/api/db-record","/api/discover-items","/api/bulk-resolve","/api/bulk-retry","/api/skill-discover","/api/skill-resolve","/api/skill-retry","/api/skill-art-extract","/api/blueprint-resolve","/api/blueprint-retry","/api/pet-combat-resolve","/api/pet-root-discover","/api/boss-record-search"):
                 return super().do_POST()
             if (self.headers.get("Host") not in ("127.0.0.1:8765","localhost:8765")
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
                 or self.headers.get("Content-Type") != "application/json"):
                 return self.send_error(403)
+            if urlparse(self.path).path == "/api/boss-record-search":
+                import json
+                try:
+                    length=int(self.headers.get("Content-Length","0"))
+                    if not 0<length<=1024:return self.send_error(400)
+                    payload=json.loads(self.rfile.read(length))
+                    if not isinstance(payload,dict):return self.send_error(400)
+                    if not config:raise RuntimeError("Sync your character first.")
+                    if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Database busy; retry after active processing."})
+                    try:return self.send({"ok":True,**boss_record_query(app,dict(config),payload.get("query"))})
+                    finally:sheet_lock.release()
+                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
             if urlparse(self.path).path == "/api/db-record":
                 import json
                 try:
@@ -1245,6 +1282,9 @@ if __name__=="__main__":
         effect=pet_effect_evidence(effect_fixture,{"skillName1":"records/p.dbr","skillLevel1":"0"})[0]
         assert effect["rankExpression"]=="0" and effect["payloadFields"]["offensiveFireModifier"]=="[10 20]"
         assert effect["payloadResolved"]
+        assert boss_candidate_paths("records/creatures/enemies/boss/test.dbr\n  description: records/creatures/enemies/other.dbr\nrecords/creatures/enemies/anm/test.dbr\n")==["records/creatures/enemies/boss/test.dbr"]
+        assert boss_record_evidence("records/test.dbr",{"Class":"Pet"}) is None
+        assert boss_record_evidence("records/test.dbr",{"Class":"Monster","characterLife":"charLevel*100","defensiveFire":"50"})["effectiveStatsVerified"] is False
         assert pet_direct_root_paths("records/skills/playerclass03/summon.dbr\n  spawnObjects: records/skills/playerclass08/not_a_header.dbr\nrecords/skills/playerclass08/sub/root.dbr\nrecords/skills/playerclass03/pets/creature.dbr\n")==["records/skills/playerclass03/summon.dbr","records/skills/playerclass08/sub/root.dbr"]
         assert pet_root_candidates(["records/skills/playerclass03/a.dbr","records/skills/playerclass08/pets/a.dbr","records/skills/playerclass08/b.dbr","records/skills/playerclass06/a.dbr"])==["records/skills/playerclass03/a.dbr","records/skills/playerclass08/b.dbr"]
         import json, threading, types
