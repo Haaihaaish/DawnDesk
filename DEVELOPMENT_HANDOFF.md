@@ -143,3 +143,7 @@ Exact recognized display-name matching only. Suggest rank entry when saved inves
 ## v0.96 additional damage evidence
 
 Collect explicit direct pet-scope flat damage, conversions and timed damage lines from complete equipped item tooltips, preserve item attribution. Exclude nested conditional effects and partial reports; expose raw timed/conversion/weapon attack fields for consistent positive literal ranks. Not included in effective damage scenario until game semantics verified. Isolated and integrated syntax checks plus 865 JS adapter assertions passed. Windows runtime validation pending. Backend v0.84 unchanged.
+
+## v0.97 explicit mathematical combat scenarios
+
+Added pure component conversion/flat scaling, continuous DoT refresh or independent stack, bounded deterministic attack event calculation; single-pass conversion and weapon fraction explicitly hypothetical. Isolated scenario lab, not automatic character simulation. Expose raw rank-resolved cooldown/recharge/duration without inferring attack interval. 884 JS adapter assertions passed; Windows and game mechanic verification pending. Backend v0.84 unchanged. No whole-army DPS claim.
