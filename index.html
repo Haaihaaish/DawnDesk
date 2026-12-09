@@ -80,7 +80,7 @@ function* tooltipRows(text){
  if(!line)continue;
  while(parents.length && parents[parents.length-1].indent>=indent)parents.pop();
  yield {line,indent,parent:parents.at(-1)?.line,context:parents.map(p=>p.line).join(' / '),depth:parents.length};
- if(!/^(?:Soulbound|(?:Rare|Epic|Legendary|Common|Magical|Unique) .+|Item bonuses)$/i.test(line) || parents.length)parents.push({line,indent});
+ if(!/^(?:Soulbound|(?:Rare|Epic|Legendary|Common|Magical|Unique|Quest) .+|Item bonuses)$/i.test(line) || parents.length)parents.push({line,indent});
  }
 }
 function directPetBonus(row){
@@ -290,8 +290,8 @@ function statGroup(title,values,cls=''){return values.length?'<section class="it
 
 function weaponMatch(i){
  const w=S?.data?.weaponSets;
- if(!w||w.activeSet===null)return null;
- return w.items.find(x=>x.set===w.activeSet&&x.name===i.name&&((i.slot==='Weapon'&&x.hand===0)||(i.slot==='Off-hand'&&x.hand===1)))||null;
+ if(!w||w.activeSet==null||!Array.isArray(w.items))return null;
+ const matches=w.items.filter(x=>x.set===w.activeSet&&x.name===i.name&&((i.slot==='Weapon'&&x.hand===0)||(i.slot==='Off-hand'&&x.hand===1)));return matches.length===1?matches[0]:null;
 }
 
 function rollLine(raw){
@@ -667,7 +667,7 @@ function grantedDetails(t){
  if(!entry)continue;
  if(/scales? with (?:your )?pet bonuses|scales? with bonuses to pets/i.test(l))entry.scaling='Pet-scaled (explicit tooltip)';
  else if(/scales? with (?:your )?(?:player|damage) bonuses/i.test(l))entry.scaling='Player-scaled (explicit tooltip)';
- if(/chance|when |on attack|on hit|on block|on critical|on kill|recharge|cooldown|summon limit|\+\d+\s+summon\b|resistance|damage|energy cost|duration|scales/i.test(l))entry.lines.push(l);
+ if(/chance|when |on attack|on hit|on block|on critical|on kill|recharge|cooldown|summon limit|\+\d+\s+summon\b|resistance|damage|energy cost|duration|scales|health|defensive ability|armo[u]?r/i.test(l))entry.lines.push(raw);
  }
  return out;
 }
@@ -710,10 +710,10 @@ function abilityEvidence(t,target,damage,focus){
  add('Conversion',owner,l,Number(conv[1]),points);
  continue;
  }
- if(granted&&/^(Summon|Conjure)\s+[\w '’()-]+$/i.test(l)){skill=l;skillIndent=indent;add('Granted summon',l,'Grants a separate summon ability',1,focus==='Pet & summon'&&grantedInfo.some(x=>x.name===l&&x.scaling.startsWith('Pet-scaled'))?weightAbility:0);continue}
+ if(granted&&row.parent&&/^Granted Skills?$/i.test(row.parent)&&/^(Summon|Conjure)\s+[\w '’()-]+$/i.test(l)){skill=l;skillIndent=indent;add('Granted summon',l,'Grants a separate summon ability',1,focus==='Pet & summon'&&grantedInfo.some(x=>x.name===l&&x.scaling.startsWith('Pet-scaled'))?weightAbility:0);continue}
  if(granted&&/^[A-Z][\w '’()-]+$/.test(l)&&!skill&&!/^(Required|Item Level|Bonus)/i.test(l)){skill=l;skillIndent=indent;add('Granted ability',l,'Granted skill or effect; trigger and scaling need review',1,0);continue}
- if(!granted&&scope==='player'&&chosen&&(focus==='Pet & summon'?minionSkill(l,chosen):l.toLowerCase()===chosen)){skill=l;skillIndent=indent;continue}
- if(skill&&!granted&&(focus==='Pet & summon'?minionSkill(skill,chosen):skill.toLowerCase()===chosen)&&indent>skillIndent){
+ if(!granted&&row.depth===0&&scope==='player'&&chosen&&(focus==='Pet & summon'?minionSkill(l,chosen):l.toLowerCase()===chosen)){skill=l;skillIndent=indent;continue}
+ if(skill&&!granted&&row.parent===skill&&row.depth===1&&(focus==='Pet & summon'?minionSkill(skill,chosen):skill.toLowerCase()===chosen)&&indent>skillIndent){
  const m=l.match(/^([+-]?\d+(?:\.\d+)?)\s+(Summon Limit|Seconds? Skill Recharge|Seconds? Recharge)$/i);
  if(m){const val=Number(m[1]),limit=/limit/i.test(m[2]);add(limit?'Summon capacity':'Recharge modifier',skill,l,val,focus==='Defense'?0:limit&&focus==='Pet & summon'?val*weightLimit:!limit?-val*weightRecharge:0)}
  }
@@ -1811,6 +1811,7 @@ function armySnapshot(d){
  for(const e of d.equipment){
  // Resolve the active weapon from this snapshot, independently of the selected character in S.
  const w=d.weaponSets,active=w?.activeSet!=null&&Array.isArray(w.items)?w.items.filter(x=>x.set===w.activeSet&&x.name===e.name&&((e.slot==='Weapon'&&x.hand===0)||(e.slot==='Off-hand'&&x.hand===1))):[];
+ if(active.length>1){notes.push(e.name+' has ambiguous active weapon records.');continue}
  const text=active.length===1&&cleanRolledText(active[0].tooltip)?active[0].tooltip:e.rolledTooltip;
  if(!cleanRolledText(text)){notes.push(e.name+' has no calculated tooltip.');continue}
  for(const r of comparisonMap(text).values()){
@@ -1820,13 +1821,14 @@ function armySnapshot(d){
  else offense.push(line);
  }
  for(const g of grantedDetails(text)){
- if(g.kind!=='Summon'&&!g.lines.some(l=>/summon limit|scales? with .*bonuses/i.test(l))){notes.push('Unclassified granted ability: '+g.name+' ('+e.name+').');continue}
+ if(g.kind!=='Summon'&&!g.lines.some(l=>/\bsummon limit\b/i.test(l))){notes.push('Unclassified granted ability: '+g.name+' ('+e.name+').');continue}
  add('grant|'+g.name.toLowerCase(),{name:g.name,source:e.name+' · granted skill',scaling:g.scaling,lines:g.lines});
  }
  }
  if(!d.equipment.length)notes.push('No equipped items reported.');
  const defenses=new Map();
- for(const r of d.resistances||[]){
+ if(d.resistances!=null&&!Array.isArray(d.resistances))notes.push('Displayed resistance data has an unsupported format.');
+ for(const r of Array.isArray(d.resistances)?d.resistances:[]){
  if(typeof r?.name!=='string'||typeof r.shown!=='number'||!Number.isFinite(r.shown))continue;
  defenses.set(r.name,defenses.has(r.name)?null:r.shown);
  }
@@ -1836,7 +1838,7 @@ function armySnapshot(d){
 // headings, ranges and conditional text require a richer attack identity.
 function directArmyDamage(row){
  const fields=new Map();
- if(!row.rank||!row.lines.every(l=>/^\s*[+\-]?\d/.test(l)))return fields;
+ if(!row.rank||!row.lines.length||!row.lines.every(l=>typeof l==='string'&&/^\s*[+\-]?\d/.test(l)))return fields;
  const depth=Math.min(...row.lines.map(l=>l.search(/\S/)));
  for(const line of row.lines){
  const m=line.trim().match(/^(\d+(?:\.\d+)?) (Physical|Fire|Cold|Lightning|Aether|Vitality|Chaos|Pierce|Acid) Damage$/i);
