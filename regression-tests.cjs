@@ -402,3 +402,25 @@ const optsTest=sourceOptionsTest({rows:new Map([['a',[{name:'A'}]],['b',[{name:'
 assert.deepEqual(optsTest.map(x=>[x.key,x.current,x.alternative]),[['a',true,false],['c',false,true],['player|Bone Harvest',true,false]]);
 console.log('Passed: multi-component encounters, one-sided sources, duplicate rejection, resistance and duration guards.');
 }
+
+{
+const drafts=new Function(extract('bossDraftClean','bossDraftStorageKey')+'return bossDraftClean')();
+const options=[{key:'mastery|skeletons',current:true,alternative:true}];
+const row={source:'mastery|skeletons',attack:'Basic',type:'Vitality',resistance:'20',currentAvailable:true,alternativeAvailable:true,currentHit:'50',currentHits:'12',currentCount:'3',alternativeHit:'60',alternativeHits:'12',alternativeCount:'3',confirmed:true};
+const cleaned=drafts({duration:'30',rows:[row]},options);
+assert.equal(cleaned.rows[0].confirmed,false);
+assert.equal(cleaned.rows[0].currentHit,'50');
+assert.equal(cleaned.rows[0].alternativeHit,'60');
+assert.equal(drafts({duration:'30',rows:[row]},[{...options[0],alternative:false}]).rows[0].alternativeHit,'');
+assert.equal(drafts({duration:'30',rows:[{...row,currentHit:'<script>'}]},options).rows[0].currentHit,'');
+assert.equal(drafts({duration:'30',rows:[{...row,resistance:'999'}]},options).rows[0].resistance,'20');
+assert.equal(drafts({duration:'4',rows:[row]},options),null);
+assert.equal(drafts({duration:'30',rows:[{...row,source:'unknown'}]},options).rows.length,0);
+assert.equal(drafts({duration:'30',rows:Array(33).fill(row)},options),null);
+const shares=new Function(extract('bossContributionRows','bossRowMarkup')+'return bossContributionRows')();
+const result=shares({currentDamage:100,alternativeDamage:200,breakdown:[{current:50,alternative:80,delta:30},{current:50,alternative:120,delta:70}]});
+assert.equal(result[0].delta,70);assert.equal(result[0].currentShare,50);assert.equal(result[0].alternativeShare,60);
+assert.equal(shares({currentDamage:0,alternativeDamage:0,breakdown:[{current:0,alternative:0,delta:0}]})[0].currentShare,0);
+assert.match(js,/data-boss-context/);assert.match(js,/Drafts stay in this browser/);
+console.log('Passed: safe scenario draft restoration, coverage changes, reconfirmation and damage contribution shares.');
+}
