@@ -203,3 +203,7 @@ Compare supported explicit pet-scope percentage bonuses from both reports with u
 ## v0.98.13 manual combat observation calibration
 
 Diagnostics supports bounded isolated-source timestamp/damage samples with context and optional assumed interval/hit damage comparison. Strict monotonic times, finite bounds, mean/median/ranges, errors relative to assumed means. No automatic telemetry, persistence, actual in-game observation, verified timings, or binding to the whole-kit scheduler. 1089 JS adapter assertions passed; inline syntax checked. Backend v0.86 unchanged; Windows/browser testing pending.
+
+## v0.98.14 source-linked local calibration library
+
+Save up to 30 validated self-entered observation sets (500 KB serialized limit) in browser local storage, with unique current candidate source IDs, context, timestamps, hit damage and optional assumptions. Load for review and delete with confirmation. Duplicate IDs omitted; stale source not silently rebound. No automatic scheduler binding or effective stats inferred. 1102 JS adapter assertions passed; inline syntax checked. Browser storage interaction and Windows runtime not tested. Backend v0.86 unchanged.
