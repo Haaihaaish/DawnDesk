@@ -41,3 +41,214 @@ const conv=mechanics.conversionConflicts([{scope:'All pets',from:'Physical',to:'
 assert.equal(conv.length,2);assert.equal(conv[0].total,129);assert.equal(conv[0].competing,true);assert.equal(conv[0].overBudget,true);assert.equal(conv[1].competing,false);
 assert.equal(mechanics.rrMatches('Poison & Acid','Acid'),true);assert.equal(mechanics.rrMatches('Elemental','Aether'),false);assert.equal(mechanics.rrMatches('Elemental','Cold'),true);
 console.log('Passed: conversion scope conflicts and resistance type matching.');
+
+// Exercise the production scoring functions together, before the browser startup calls.
+const start=js.lastIndexOf('}restoreBuildProfile();');
+assert.ok(start>0);
+const engine=new Function(js.slice(0,start+1)+
+ 'return {scenarioEvidence,loadoutEvidence,adaptiveRank,rrCategory,rrEvidenceGroups,setup(d){S={data:d,inventory:[]}}}')();
+const pet=lines=>'Rare Ring\nBonus to All Pets\n'+lines.map(l=>'  '+l).join('\n');
+const convert='99% Physical Damage converted to Fire Damage';
+const conditional='Granted Skills\n  Battle Cry\n    Bonus to All Pets\n      +90% Elemental Damage\n      '+convert;
+const elemental=pet(['+12% Elemental Damage']);
+const mixed=pet(['+12% Elemental Damage','+3% Fire Damage',convert]);
+for(const type of ['Fire','Cold','Lightning'])assert.equal(engine.scenarioEvidence(elemental,type).score,12);
+for(const type of ['Aether','Acid','Physical','Pierce'])assert.equal(engine.scenarioEvidence(elemental,type).score,0);
+assert.equal(engine.scenarioEvidence(pet(['+9% Pierce Damage']),'Pierce').score,9);
+assert.equal(engine.scenarioEvidence(mixed,'Fire').score,15);
+assert.equal(engine.scenarioEvidence(pet(['12 Elemental Damage']),'Fire').score,0);
+for(const t of [conditional,convert,pet([convert]),'Raise Skeletons\n  '+convert]){
+ assert.equal(engine.scenarioEvidence(t,'Fire').score,0);
+ assert.equal(engine.loadoutEvidence(t).score,0);
+}
+assert.equal(engine.scenarioEvidence(conditional+'\n'+elemental,'Fire').score,12);
+assert.equal(engine.scenarioEvidence('Rare Ring\n  Bonus to All Pets\n    +12% Elemental Damage','Cold').score,12);
+const d={character:{masteries:[]},equipment:[{name:'Fixture',slot:'Ring',rolledTooltip:mixed},{name:'Proc',slot:'Ring',rolledTooltip:conditional}],
+ sections:{'Fixture 1/1 stars':'20% Reduced target’s Elemental Resistances for 3 Seconds\n25 Reduced target\'s Resistances for 6 Seconds'}};
+engine.setup(d);
+const ranked=engine.adaptiveRank(d).rows;
+assert.equal(ranked.find(r=>r.type==='Fire').signal,15);
+assert.equal(ranked.find(r=>r.type==='Fire').conversion,99);
+assert.equal(ranked.find(r=>r.type==='Cold').signal,12);
+assert.equal(ranked.find(r=>r.type==='Fire').rr.length,2);
+assert.equal(ranked.find(r=>r.type==='Aether').rr.length,1);
+assert.equal(engine.rrEvidenceGroups(d).get('Flat reduced resistance')[0].amount,25);
+assert.equal(engine.rrCategory('20% Reduced Freeze Duration'),null);
+assert.equal(engine.rrCategory('20% Chance of Reduced Resistances'),null);
+console.log('Passed: summoner ranking, conditional tooltip scope, conversion review and timed resistance wording.');
+
+// One item family, two equip tiers, and one exact table entry. All paths are synthetic.
+const acquisition=new Function('localStorage',js.slice(0,start+1)+
+ 'return {farmRows,acquisitionLinks,acquisitionEvidence,acquisitionShortlist,setup(d,items,aux,recipes,owned){S={data:d,inventory:owned};learnedItems=items;auxData=aux;recipeData=recipes}}')(
+ {getItem:()=>JSON.stringify({difficulty:'Elite',Elite:{'Depraved Sanctuary':true}})});
+const family="Salazar's Sovereign Blade",itemDir='records/items/gearweapons/swords/';
+const low={record:itemDir+'low.dbr',name:family,level:10,stats:{petBonusName:'fixture'}};
+const high={...low,record:itemDir+'high.dbr',level:'20'};
+const table='records/items/loottables/direct.dbr',parent='records/items/loottables/parent.dbr';
+const auxRows=[
+ {kind:'loot table',record:table,fields:{lootName1:low.record.toUpperCase().replaceAll('/','\\'),lootName2:'text '+high.record,description:high.record,lootName3:table}},
+ {kind:'loot table',record:parent,fields:{lootName1:table}}
+];
+const recipes=[{kind:'blueprint',record:'records/items/blueprints/fixture.dbr',fields:{reagent:high.record}}];
+const character={character:{name:'Fixture',level:20},equipment:[]};
+function routeRows(items,owned=[],level=20){
+ const report={...character,character:{...character.character,level}};
+ acquisition.setup(report,items,auxRows,recipes,owned);
+ return acquisition.farmRows(report).find(row=>row.x.name===family);
+}
+const ownedLow={name:family,fields:{basename:low.record}};
+assert.equal(routeRows([low,high],[ownedLow]).status,'Review route');
+assert.equal(acquisition.acquisitionEvidence(high.record).length,1);
+assert.equal(acquisition.acquisitionEvidence(low.record)[0].field,'lootName1');
+assert.match(acquisition.acquisitionLinks(low.record),/Referenced by table records\/items\/loottables\/parent.dbr/);
+assert.match(acquisition.acquisitionLinks(high.record),/Blueprint reference · role unverified/);
+assert.doesNotMatch(acquisition.acquisitionLinks(high.record),/Exact table entry/);
+assert.equal(routeRows([low,high],[ownedLow],12).status,'Already owned');
+assert.equal(routeRows([low,high],[],5).status,'Future level');
+for(const bad of [null,'',true,[],1.5,-1])assert.equal(routeRows([{...low,level:bad}]).status,'Check item tier');
+assert.equal(routeRows([low],[],null).status,'Check item tier');
+const tied={...high,record:itemDir+'other.dbr'};
+for(const variants of [[low,high,tied],[tied,high,low]]){
+ const row=routeRows(variants,[ownedLow]);
+ assert.equal(row.status,'Check item tier');assert.equal(row.base,null);assert.equal(row.top.length,2);
+}
+assert.equal(routeRows([{...low,record:'records/items/gearhead/same.dbr'}]).variants.length,0);
+console.log('Passed: exact loot and parent fields, blueprint-only reference, tier identity, ties, unknown levels and ownership.');
+assert.equal(acquisition.farmRows(character).find(row=>row.x.name==='Death-Watcher Pendant').status,'Check route');
+
+const army=new Function(js.slice(0,start+1)+'return {armySnapshot,armyCompare}')();
+function cabalist(hit,grant,overrides={}){
+ const grantText=grant?'\nGranted Skills\n  Summon Ember\n    1 Summon Limit\n    6 Fire Damage':'';
+ return {character:{name:'Test',level:35,difficulty:'Elite',masteries:[{name:'Necromancer'},{name:'Occultist'}],...overrides},
+ sections:{'Necromancer (10)':'Raise Skeletons 3/16\n  '+hit+' Physical Damage\n  2 Summon Limit','Occultist (10)':'Summon Familiar 1/16\n  20 Health'},
+ equipment:[{slot:'Ring',name:'Test ring',rolledTooltip:'Rare Ring\nBonus to All Pets\n  +15% Fire Damage\n  +5% Health'+grantText}],
+ resistances:[{name:'Fire',shown:60}]};
+}
+const baseline=army.armySnapshot(cabalist(12,false)),morePets=army.armySnapshot(cabalist(9,true));
+assert.ok(army.armyCompare(baseline,baseline).rows.every(r=>r.status==='Reported in both'));
+const trade=army.armyCompare(baseline,morePets);
+assert.match(trade.rows[0].before[0].lines.join(' '),/12 Physical Damage/);
+assert.match(trade.rows[0].after[0].lines.join(' '),/9 Physical Damage/);
+assert.equal(trade.rows.find(r=>r.status==='Alternative only').after[0].scaling,'Unknown');
+assert.ok(army.armyCompare(morePets,baseline).rows.some(r=>r.status==='Current only'));
+assert.equal(baseline.defenses.get('Fire'),60);assert.match(baseline.protection[0],/5% Health/);
+assert.match(baseline.offense[0],/15% Fire Damage/);
+for(const change of [{name:'Other'},{level:36},{difficulty:'Normal'},{masteries:[{name:'Necromancer'}]}]){
+ assert.ok(army.armyCompare(baseline,army.armySnapshot(cabalist(12,false,change))).error);
+}
+const incomplete=cabalist(12,false);
+incomplete.equipment[0].rolledTooltip=null;delete incomplete.sections['Occultist (10)'];
+assert.equal(army.armySnapshot(incomplete).notes.length,2);
+console.log('Passed: paired army sources, changed attack fields, added/lost summon, unknown scaling, protection and incompatible scenarios.');
+const changes=new Function(js.slice(0,start+1)+'return armyDamageChanges')();
+const direct=lines=>({rank:3,lines});
+assert.deepEqual(changes(direct(['  12 Physical Damage']),direct(['  9 Physical Damage'])),['physical damage field: 12 → 9']);
+for(const lines of [['Ability:','  9 Physical Damage'],['  9 Physical Damage','  4 Physical Damage'],['  9-12 Physical Damage'],[]]){
+ assert.deepEqual(changes(direct(['  12 Physical Damage']),direct(lines)),[]);
+}
+
+
+const hardening=new Function(js.slice(0,start+1)+'return {armySnapshot,grantedDetails,abilityEvidence,weaponMatch,setup(d){S={data:d,inventory:[]}}}')();
+const buffOnly=cabalist(12,false);
+buffOnly.equipment[0].rolledTooltip='Rare Ring\nGranted Skills\n  Battle Cry\n    Scales with your pet bonuses\n    +20% Fire Damage';
+const buffSnapshot=hardening.armySnapshot(buffOnly);
+assert.ok(!buffSnapshot.rows.has('grant|battle cry'));
+assert.ok(buffSnapshot.notes.some(n=>n.includes('Unclassified granted ability')));
+const granted=hardening.grantedDetails('Rare Ring\nGranted Skills\n  Summon Ember\n    1 Summon Limit\n    +50 Health\n    +12 Defensive Ability\n    20 Armor')[0];
+assert.ok(granted.lines.some(l=>l.includes('+50 Health')));
+assert.ok(granted.lines.some(l=>l.includes('+12 Defensive Ability')));
+assert.ok(granted.lines.some(l=>l.includes('20 Armor')));
+assert.ok(granted.lines.every(l=>l.startsWith('    ')));
+const conditionalCapacity='Rare Ring\nTriggered Effects\n  Raise Skeletons\n    +1 Summon Limit';
+assert.ok(!hardening.abilityEvidence(conditionalCapacity,'Raise Skeletons','Aether','Pet & summon').some(m=>m.kind==='Summon capacity'));
+const directCapacity='Rare Ring\nRaise Skeletons\n  +1 Summon Limit';
+assert.ok(hardening.abilityEvidence(directCapacity,'Raise Skeletons','Aether','Pet & summon').some(m=>m.kind==='Summon capacity'&&m.value===1));
+const nestedGrant='Rare Ring\nGranted Skills\n  Battle Cry\n    Summon Ember\n      1 Summon Limit';
+assert.ok(!hardening.abilityEvidence(nestedGrant,'Raise Skeletons','Aether','Pet & summon').some(m=>m.kind==='Granted summon'));
+const ambiguous=cabalist(12,false);
+ambiguous.equipment=[{name:'Fixture weapon',slot:'Weapon',rolledTooltip:'Rare Sword\nBonus to All Pets\n  +10% Fire Damage'}];
+const activeWeapon={name:'Fixture weapon',set:0,hand:0,tooltip:'Rare Sword\nBonus to All Pets\n  +20% Fire Damage'};
+ambiguous.weaponSets={activeSet:0,items:[activeWeapon,{...activeWeapon}]};
+hardening.setup(ambiguous);
+assert.equal(hardening.weaponMatch(ambiguous.equipment[0]),null);
+const ambiguousSnapshot=hardening.armySnapshot(ambiguous);
+assert.ok(ambiguousSnapshot.notes.some(n=>n.includes('ambiguous active weapon')));
+assert.equal(ambiguousSnapshot.offense.length,0);
+ambiguous.weaponSets.items=[activeWeapon];
+assert.equal(hardening.weaponMatch(ambiguous.equipment[0]),activeWeapon);
+assert.match(hardening.armySnapshot(ambiguous).offense[0],/20% Fire Damage/);
+const malformed=cabalist(12,false);malformed.resistances={Fire:60};
+assert.ok(hardening.armySnapshot(malformed).notes.some(n=>n.includes('unsupported format')));
+console.log('Passed: grant classification, conditional summon scope, protection fields, active weapon ambiguity and malformed defenses.');
+
+const compatibility=new Function(js.slice(0,start+1)+'return {armySnapshot,armyCompare,equippedEvidenceSource,setup(d){S={data:d,inventory:[]}}}')();
+const objectNormal=compatibility.armySnapshot(cabalist(12,false,{difficulty:{index:0,name:'Normal'}}));
+const objectNormal2=compatibility.armySnapshot(cabalist(9,true,{difficulty:{index:0,name:'Normal'}}));
+assert.ok(!compatibility.armyCompare(objectNormal,objectNormal2).error);
+assert.ok(!compatibility.armyCompare(objectNormal,compatibility.armySnapshot(cabalist(9,true,{difficulty:' normal '}))).error);
+assert.ok(compatibility.armyCompare(objectNormal,compatibility.armySnapshot(cabalist(9,true,{difficulty:{index:1,name:'Elite'}}))).error);
+assert.equal(compatibility.armySnapshot(cabalist(12,false,{difficulty:{index:0}})).scenario.difficulty,null);
+const mismatched=cabalist(12,false);
+mismatched.equipment=[{name:'Old weapon',slot:'Weapon',rolledTooltip:'Rare Sword\nBonus to All Pets\n  +10% Fire Damage'}];
+mismatched.weaponSets={activeSet:0,items:[{name:'Other weapon',set:0,hand:0,tooltip:'Rare Sword\nBonus to All Pets\n  +20% Fire Damage'}]};
+compatibility.setup(mismatched);
+assert.equal(compatibility.equippedEvidenceSource(mismatched.equipment[0]).partial,true);
+assert.equal(compatibility.armySnapshot(mismatched).offense.length,0);
+mismatched.weaponSets.items.push({name:'Old weapon',set:0,hand:0,tooltip:mismatched.equipment[0].rolledTooltip});
+assert.equal(compatibility.equippedEvidenceSource(mismatched.equipment[0]).text,null);
+assert.equal(compatibility.armySnapshot(mismatched).offense.length,0);
+console.log('Passed: gd-edit difficulty object compatibility and conflicting active weapon records.');
+
+const realGrant=new Function(js.slice(0,start+1)+'return {grantedDetails,armySnapshot}')();
+const windowsTooltip="    Epic Offhand\n    Bonus to All Pets\n      +5% Total Speed [4-6]\n      +20% to All Damage [15-21]\n    Granted Skills\n      Summon Revenant of Og'Napesh\n      Channel the dark writings of Og'Napesh to summon his most foul revenant back\n      into the world of the living. Only one revenant can be summoned at any one\n      time. The revenant scales with Pet Bonuses.\n\n      1 Summon Limit\n      30 Second Skill Recharge\n      180 Energy Cost\n    Mark of Dreeg\n      Granted Skills\n        Dreeg's Infinite Gaze\n        Unleash the infinite gaze of Dreeg around you.\n        55 Acid Damage\n    Required Player Level: 40\n    Item Level: 40";
+const actualGrants=realGrant.grantedDetails(windowsTooltip);
+assert.equal(actualGrants.length,2);
+assert.equal(actualGrants[0].name,"Summon Revenant of Og'Napesh");
+assert.equal(actualGrants[0].scaling,'Pet-scaled (explicit tooltip)');
+assert.ok(actualGrants[0].lines.some(l=>l.includes('1 Summon Limit')));
+assert.equal(actualGrants[1].name,"Dreeg's Infinite Gaze");
+const actualFixture=cabalist(12,false);
+actualFixture.equipment=[{name:'Fixture offhand',slot:'Off-hand',rolledTooltip:windowsTooltip}];
+const actualSnapshot=realGrant.armySnapshot(actualFixture);
+assert.equal([...actualSnapshot.rows.keys()].filter(k=>k.startsWith('grant|')).length,1);
+console.log('Passed: redacted Windows tooltip structure, wrapped grant descriptions, one Revenant source.');
+
+const partialArmy=new Function(js.slice(0,start+1)+'return {armySnapshot,armySectionEvidence,armyReportPanel,setup(d){S={data:d,inventory:[]};armyAlternative=armySnapshot(d)}}')();
+const partialFixture=cabalist(12,false);
+partialFixture.equipment=[{slot:'Chest',name:'Fixture chest'},{slot:'Ring',name:'Fixture ring'}];
+partialFixture.sections['Chest: Fixture chest']='Common Caster Chest Armor · item level 41 · seed 1\n  Required Spirit: 333\n\n    +4% Physique\n    Bonus to All Pets\n      +25% to All Damage\n      +7% Health\n    Granted Skills\n      Battle Cry\n        Bonus to All Pets\n          +90% Fire Damage\n\n  Silk Swatch · Common Component\n    18% Pierce Resistance';
+partialFixture.sections['Ring: Fixture ring']='Common Ring · item level 42 · seed 2\n  Required Spirit: 197\n    Bonus to All Pets\n      +7% Health\n      4% Physical Resistance';
+const partialSnapshot=partialArmy.armySnapshot(partialFixture);
+assert.equal(partialSnapshot.offense.length,1);
+assert.match(partialSnapshot.offense[0],/25% to All Damage \(partial report\)/);
+assert.equal(partialSnapshot.protection.length,3);
+assert.ok(partialSnapshot.notes.every(n=>n.includes('partial saved-section')));
+assert.ok(!partialSnapshot.rows.has('grant|battle cry'));
+partialArmy.setup(partialFixture);
+const armyHtml=partialArmy.armyReportPanel(partialFixture);
+assert.match(armyHtml,/class="army-card"/);
+assert.match(armyHtml,/Report quality warnings/);
+assert.doesNotMatch(armyHtml,/class="delta-table army-roster"/);
+assert.match(armyHtml,/Insufficient data for whole-army damage/);
+partialFixture.equipment.push({...partialFixture.equipment[1]});
+assert.equal(partialArmy.armySectionEvidence(partialFixture,partialFixture.equipment[1]),null);
+console.log('Passed: saved-section pet evidence, conditional exclusion, duplicate equipment ambiguity, responsive army cards.');
+
+const totalsEngine=new Function(js.slice(0,start+1)+'return {armyBonusTotals,armyBonusComparison,armySkeletonFields,armySnapshot}')();
+const entries=[{label:'to All Damage',unit:'%',value:25,partial:true},{label:'All Damage',unit:'%',value:20,partial:false},{label:'Health',unit:'%',value:7,partial:true},{label:'Health',unit:'',value:100,partial:false}];
+const totals=totalsEngine.armyBonusTotals(entries);
+assert.equal(totals.get('all damage|%').value,45);
+assert.equal(totals.get('all damage|%').partial,1);
+assert.equal(totals.size,3);
+const delta=totalsEngine.armyBonusComparison(entries,[]);
+assert.ok(delta.every(r=>r.after===null));
+const skeletonFixture=cabalist(12,false);
+skeletonFixture.sections['Necromancer (10)']+='\nUndead Legion 12/12\n  5 Summon Limit\n  -6 Second Skill Recharge';
+skeletonFixture.equipment=[{name:'Fixture weapon',slot:'Weapon',rolledTooltip:'Rare Mace\nRaise Skeletons\n  1 Summon Limit\n  -1 Second Skill Recharge'}];
+const sk=totalsEngine.armySnapshot(skeletonFixture).skeleton;
+assert.equal(sk.stats.limit,2);assert.equal(sk.limit,5);assert.equal(sk.recharge,-6);assert.equal(sk.gear.length,2);
+assert.equal(sk.finalCapacity,undefined);
+console.log('Passed: partial bonus sums, unit isolation, missing comparison fields and skeleton modifier evidence.');
+
+assert.match(js,/army-bonus-value/);
+assert.match(js,/army-bonus-evidence/);
