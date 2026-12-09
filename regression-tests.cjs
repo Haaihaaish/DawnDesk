@@ -887,7 +887,7 @@ assert.match(js,/switchBossView\(activeBossView\)/);
 }
 
 {
-const api=new Function(extract('encounterCategories','automaticConfigPanel')+'return {encounterCategories,encounterAutoPlan}')();
+const api=new Function(extract('encounterDifficulty','automaticConfigPanel')+'return {encounterCategories,encounterAutoPlan}')();
 const plan={sources:[{kind:'pet attack',id:'a'},{kind:'item grant',id:'b'},{kind:'mastery ability',id:'c'},{kind:'devotion',id:'d'}]};
 const x=api.encounterAutoPlan(plan,[],'salazar','Elite');
 assert.equal(x.sources.length,4);assert.equal(x.fullKit,true);assert.equal(x.eligible,0);assert.equal(x.damage,null);assert.equal(x.killTime,null);
@@ -897,4 +897,15 @@ assert.equal(partial.sources.length,3);assert.equal(partial.fullKit,false);
 assert.match(api.encounterAutoPlan(plan,[],'','').blockers.join(' '),/difficulty/);
 assert.match(js,/Prepare encounter/);
 assert.match(js,/automaticConfigPanel\(plan\)/);
+}
+
+{
+const api=new Function(extract('encounterDifficulty','automaticConfigPanel')+'return {encounterDifficulty,encounterEvidenceAudit,encounterAutoPlan}')();
+assert.equal(api.encounterDifficulty('elite'),'Elite');assert.equal(api.encounterDifficulty('veteran'),'Veteran');assert.equal(api.encounterDifficulty('unknown'),'');
+const plan={sources:[{id:'a',kind:'pet attack',record:'r',components:[{}],rawTiming:[{}],reportedLimit:3},{id:'a',kind:'pet attack',record:'r'},{id:'b',kind:'item grant'}]};
+const audit=api.encounterEvidenceAudit(plan);
+assert.deepEqual(audit,{entries:2,duplicates:1,rawDamage:1,rawTiming:1,reportedPopulation:1,unresolved:1,verified:0});
+assert.match(api.encounterAutoPlan(plan,[],'salazar','Veteran').blockers.join(' '),/Duplicate source/);
+assert.equal(api.encounterAutoPlan(plan,[],'salazar','Veteran').blockers.includes('Select a difficulty'),false);
+assert.match(js,/invalidateAutoEncounter/);assert.match(js,/autoCategoryCount/);
 }
