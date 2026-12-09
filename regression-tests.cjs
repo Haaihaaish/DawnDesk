@@ -477,3 +477,20 @@ assert.match(js,/\/api\/pet-root-discover/);
 assert.match(js,/Discover missing summon roots/);
 assert.match(js,/petCombatBusy\|\|petRootBusy\|\|mobileMode/);
 }
+
+{
+const api=new Function(extract('petRawNumber','petRankMarkup')+'return {petRawNumber,petAttackRank,petBaseDamage}')();
+assert.equal(api.petRawNumber('[10 20]',2),20);
+assert.equal(api.petRawNumber('[10 20]',3),null);
+assert.equal(api.petRawNumber('10',3),10);
+assert.equal(api.petRawNumber('[1 invalid]',1),null);
+assert.equal(api.petRawNumber('1 2',1),null);
+assert.equal(api.petAttackRank({rankExpressions:[{expression:'1'},{expression:'2'}]}),null);
+assert.equal(api.petAttackRank({rankExpressions:[{expression:'0'}]}),0);
+const attack={resolved:true,rankExpressions:[{expression:'2'}],fields:{offensiveFireMin:'[10 20]',offensiveFireMax:'[20 40]',offensivePhysicalMin:'5',offensiveColdMin:'10',offensiveColdMax:'2'}};
+assert.deepEqual(api.petBaseDamage(attack),{rank:2,components:[{type:'Physical',min:5,max:null},{type:'Fire',min:20,max:40}]});
+assert.equal(api.petBaseDamage({...attack,rankExpressions:[{expression:'0'}]}).components.length,0);
+assert.equal(api.petBaseDamage({...attack,rankExpressions:[{expression:'skillLevel'}]}).components.length,0);
+assert.equal(api.petBaseDamage({...attack,resolved:false}).components.length,0);
+assert.match(js,/Rank-entry and base damage preview/);
+}
