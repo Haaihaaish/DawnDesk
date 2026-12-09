@@ -686,3 +686,23 @@ assert.equal(fn({schema:2,checked:1,models:[]}),null);
 assert.match(js,/Find actual enemy records/);
 assert.match(js,/\/api\/boss-record-search/);
 }
+
+{
+const run=new Function(extract('combatArmyScenario','armyEncounterLab')+extract('combatDefenceScenario','combatBossScenario')+'return combatArmyScenario')();
+const d={resists:{Physical:0},reduction:{Physical:0},armour:5,absorption:100};
+const a={id:'pets',count:2,interval:1,first:0,components:[{type:'Physical',min:10,max:10}]};
+assert.equal(run([a],d,6,1000).total,60);
+const cycle={active:2,down:1,offset:0};
+const x=run([{...a,availability:cycle}],d,6,1000);
+assert.equal(x.total,40);assert.equal(x.attacks,8);assert.equal(x.rows[0].skippedHits,4);
+const buff={active:1,down:2,offset:0,multiplier:2};
+const y=run([{...a,availability:cycle,buffs:[buff]}],d,6,1000);
+assert.equal(y.total,80);assert.equal(y.rows[0].buffedHits,4);
+assert.equal(run([{...a,buffs:[{...buff,offset:6}]}],d,6,1000).total,60);
+assert.equal(run([{...a,availability:{...cycle,active:0}}],d,6,1000).status,'incomplete');
+assert.equal(run([{...a,buffs:[{...buff,multiplier:-1}]}],d,6,1000).status,'incomplete');
+assert.equal(run([{...a,buffs:[{...buff,multiplier:0,down:0}]}],d,6,1000).total,0);
+assert.equal(run([{...a,availability:{...cycle,offset:6}}],d,6,1000).total,0);
+assert.equal(run([{...a,availability:cycle,buffs:[buff]}],d,6,25).killTime,0);
+assert.match(js,/Optional uptime and buffs/);
+}
