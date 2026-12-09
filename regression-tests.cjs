@@ -623,3 +623,22 @@ assert.equal(api.combatBossScenario({components:c},d,2,10,0),null);
 assert.equal(api.combatBossScenario({components:[{type:'Fire',min:100,max:100}]},{...d,resists:{Fire:100},reduction:{Fire:0}},2,10,1000).timeToKill,null);
 assert.match(js,/Experimental boss defence calculator/);
 }
+
+{
+const api=new Function(extract('combatArmyScenario','armyEncounterLab')+extract('combatDefenceScenario','combatBossScenario')+'return combatArmyScenario')();
+const d={resists:{Fire:0},reduction:{Fire:0},armour:0,absorption:0};
+const a={id:'pets',count:2,interval:2,first:0,components:[{type:'Fire',min:10,max:10}]};
+const b={id:'player',count:1,interval:3,first:0,components:[{type:'Fire',min:30,max:30}]};
+const x=api([a,b],d,6,1000);
+assert.equal(x.total,120);assert.equal(x.attacks,8);assert.equal(x.remaining,880);assert.equal(x.killTime,null);assert.equal(x.rows[0].damage,60);assert.equal(x.rows[1].damage,60);
+const y=api([a,b],d,6,40);
+assert.equal(y.killTime,0);assert.equal(y.total,40);assert.equal(y.rows[0].damage,16);assert.equal(y.rows[1].damage,24);
+assert.equal(api([a,{...b,interval:null}],d,6,1000).status,'incomplete');
+assert.equal(api([a,{...b,interval:null}],d,6,1000).total,undefined);
+assert.equal(api([a,a],d,6,1000),null);
+assert.equal(api([{...a,interval:0.00001}],d,6,1000),null);
+assert.equal(api([{...a,first:6}],d,6,1000).total,0);
+assert.equal(api([a],{...d,resists:{}},6,1000).status,'incomplete');
+assert.equal(api([a],d,0,1000),null);
+assert.match(js,/Multi-source encounter scenario/);
+}
