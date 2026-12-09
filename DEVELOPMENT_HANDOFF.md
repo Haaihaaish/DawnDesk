@@ -63,3 +63,9 @@ User supplied screenshots of v0.83-preview.1 on Windows: identical reports showe
 - The existing Cabalist planner now checks the reported normal cap, available points, and saved versus mastery-report ranks before suggesting an allocation. Missing, duplicate, inconsistent and gear-only evidence stays unresolved. The planner does not modify saves or allocate locked skills.
 - Native Node regression suite passed. On Windows, exact preview UI with synthetic reports passed add/remove, normal cap, shared budget, reload persistence, conflicting rank exclusion and zero-point guards. A private real Windows report also verified the zero-point and capped-skill behavior. The stable frontend changes only the displayed version from preview.1. Backend remains v0.77.
 - Verified mastery-bar prerequisites and devotion graph/refund checks are separate milestones. Phone sync remains deferred to v1.0.
+
+## v0.85 army break-even release
+
+- Build advice > Alternative loadout lab > More summons or stronger pets? compares a manually defined active army and bonuses. Enter retained/new pet output relative to the average current pet. The break-even threshold answers how much each added pet needs to contribute before the swap wins. The normalized scenario index is not measured DPS and is never populated from counts of named sources or partial bonus totals.
+- Native Node tests passed. The Windows browser used the exact draft with a synthetic Cabalist: the six-versus-eight example reported +20.6% under equal-output assumptions, with new pets breaking even at about 31.6% of the average current pet’s pre-bonus output. Weaker new pets reversed the verdict; changed inputs cleared stale output, and invalid retained counts were rejected. Stable frontend changes only the displayed version from the tested preview.
+- Backend v0.77 unchanged. No live combat data, game-save edits, automatic DPS estimate or new reports required to try the calculator.
