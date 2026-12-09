@@ -706,3 +706,20 @@ assert.equal(run([{...a,availability:{...cycle,offset:6}}],d,6,1000).total,0);
 assert.equal(run([{...a,availability:cycle,buffs:[buff]}],d,6,25).killTime,0);
 assert.match(js,/Optional uptime and buffs/);
 }
+
+{
+const api=new Function(extract('bossLevelExpression','renderBossLevelPreview')+'return {bossLevelExpression,bossLevelPreview}')();
+const e=api.bossLevelExpression;
+assert.equal(e('charLevel*100+25',50),5025);
+assert.equal(e('((charLevel*9)^1.29)+15',50),Math.pow(450,1.29)+15);
+assert.equal(e('2^3^2',50),512);
+assert.equal(e('-2^2',50),-4);
+assert.equal(e('2^-2',50),0.25);
+assert.equal(e('1e2 + .5',50),100.5);
+for(const v of ['charLevel+lifeRegen','[10 20]','1/0','Math.pow(2,3)','2**3','2(3)','1;2','1 2','(2','', '1e999','2^1000'])assert.equal(e(v,50),null,v);
+assert.equal(e('charLevel',0),null);
+assert.equal(e('charLevel',1.5),null);
+const p=api.bossLevelPreview({characterLife:'charLevel*100',defensiveFire:'50',characterMana:'unknown',description:'boss'},50);
+assert.equal(p.length,3);assert.equal(p[0].value,5000);assert.equal(p[1].value,50);assert.equal(p[2].status,'unresolved');
+assert.match(js,/Level expression preview/);
+}
