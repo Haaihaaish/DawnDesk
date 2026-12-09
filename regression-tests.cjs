@@ -259,7 +259,7 @@ const mastery=new Function(
  "const buildSkill='',buildDamage='',localStorage={getItem:()=>JSON.stringify({'Raise Skeletons':8})};return {pointRows,cleanPointPlan,pointBudget};"
 )();
 function masteryReport(level,report,budget=4){
- return {character:{name:'Fixture',masteries:[{name:'Necromancer'}],unspent:{skill:budget}},
+ return {character:{name:'Fixture',masteries:[{name:'Necromancer',level:12}],unspent:{skill:budget}},
  skills:[{name:'Raise Skeletons',level}],sections:{'Necromancer (12)':report}};
 }
 const skillName='Raise Skeletons';
@@ -318,3 +318,44 @@ for(const input of [{current:''},{current:0},{retained:7},{retained:2.5},{added:
  assert.ok(armyExchangeCalc({...matchingPets,...input}).error);
 }
 console.log('Passed: army break-even, equal and unequal pet output, replaced pets, zero output and invalid count/bonus guards.');
+
+for(const level of [null,undefined,'',true,0,-1,1.5]){
+ const d=masteryReport(14,'Raise Skeletons 14/16');
+ d.character.masteries[0].level=level;
+ assert.equal(room(d),0);
+ assert.deepEqual(mastery.cleanPointPlan(d),{});
+}
+const twoBars=masteryReport(14,'Raise Skeletons 14/16');
+twoBars.character.masteries.push({name:'NECROMANCER',level:12});
+assert.equal(room(twoBars),0);
+const firstRank=masteryReport(0,'Raise Skeletons 0/16');
+assert.match(mastery.pointRows(firstRank).find(r=>r.name===skillName).issue,/First rank blocked/);
+const spell=masteryReport(14,'Raise Skeletons 14/16');
+spell.character.masteries.push({name:'Occultist',level:0});
+spell.sections['Occultist (0)']='Blood of Dreeg 1/16';
+spell.skills.push({name:'Blood of Dreeg',level:1});
+assert.equal(room(spell),2);
+assert.equal(mastery.pointRows(spell).find(r=>r.name==='Blood of Dreeg').room,0);
+console.log('Passed: independent mastery investment, invalid or duplicate bars, blocked first ranks and plan cleaning.');
+
+const nextPoint=new Function('pointBudget','cleanPointPlan','pointRows',extract('cabalistPointAction','cabalistGearAction')+'return cabalistPointAction')(
+ d=>d.budget,d=>d.plan||{},d=>d.rows||[]);
+const invested={name:'Raise Skeletons',level:3,cap:16,room:13,known:true,reason:'Core army damage and summon strength'};
+assert.match(nextPoint({budget:2,plan:{'Raise Skeletons':1},rows:[invested]}).action,/Plan one point in Raise Skeletons/);
+assert.match(nextPoint({budget:1,plan:{'Raise Skeletons':1}}).reason,/already have a plan/);
+assert.match(nextPoint({budget:0}).reason,/No unspent/);
+assert.match(nextPoint({budget:null}).reason,/no valid budget/);
+assert.match(nextPoint({budget:1,rows:[{name:'Raise Skeletons',issue:'No points reported in the mastery bar'}]}).reason,/No points reported/);
+const gearAction=new Function('bonusWeight','buildRelevant','buildFocus','buildDamage','buildSkill',extract('cabalistGearAction','cabalistDecisions')+'return cabalistGearAction')(()=>1,()=>true,'Pet & summon','Aether','Raise Skeletons');
+const bonus=(label,value)=>({label,value,unit:'%',scope:'pet'});
+const recommendation=gearAction({current:{map:new Map([['damage',bonus('Aether Damage',4)],['health',bonus('Health',5)]]),mechanics:[{kind:'Granted summon',key:'pet',name:'Summon Ember'}]},pick:{next:{map:new Map([['damage',bonus('Aether Damage',12)]]),mechanics:[]}}});
+assert.match(recommendation.detail,/4% → 12%/);assert.match(recommendation.detail,/Health 5% → unmatched/);assert.match(recommendation.detail,/unmatched summon grant/);
+console.log('Passed: Cabalist next point, budget and lock reasons, compared gear fields and unmatched protection.');
+
+assert.match(recommendation.reason,/\+8 percentage points of reported pet aether damage/);
+
+const compareRows=new Function(extract('swapEvidence','reviewSwap')+'return swapEvidence')();
+const matchedRing=compareRows(new Map([['pet',bonus('Aether Damage',12)]]),new Map([['pet',bonus('Aether Damage',4)]])).gains[0];
+assert.equal(matchedRing.label,'Aether Damage');
+assert.equal(matchedRing.delta,8);
+console.log('Passed: Compare retains matched stat labels for the build verdict.');
