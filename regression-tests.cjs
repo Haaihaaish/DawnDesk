@@ -458,3 +458,10 @@ assert.equal(k.filter(x=>x.name==='Raise Skeletons').length,1);
 assert.equal(k.filter(x=>x.name==='Bone Harvest').length,1);
 assert.match(js,/Full-kit simulation readiness/);
 }
+
+{
+const summary=new Function(extract('petModelSummary','petModelMarkup')+'return petModelSummary')();
+const attack={record:'records/hit.dbr',resolved:true,slots:['specialAttackSkillName'],fields:{offensiveFireMin:'[1 2]'}};
+const m=summary({schema:1,models:[{record:'records/root.dbr',variants:[{resolved:true,attacks:[attack]},{resolved:true,attacks:[{...attack,slots:['dyingSkillName']}]},{resolved:false}]}]})[0];
+assert.equal(m.variants,3);assert.equal(m.resolved,2);assert.equal(m.attacks.length,1);assert.equal(m.attacks[0].slots.length,2);assert.equal(m.attacks[0].fields.offensiveFireMin,'[1 2]');assert.equal(summary({schema:2,models:[]}),null);assert.match(js,/\/api\/pet-combat-models/);
+}
