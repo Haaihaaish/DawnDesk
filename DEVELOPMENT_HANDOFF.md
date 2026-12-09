@@ -239,3 +239,7 @@ Default all seven combat categories enabled, group detected sources, optional ca
 ## v0.99.7 automatic encounter evidence audit
 
 Normalize report difficulty (including Veteran as a separate selection), invalidate stale preparation output on target/difficulty changes, update category count live, and audit raw damage/timing/population fields and duplicate source identities. Counts are candidate entries, never effective stats. 1191 JavaScript adapter assertions passed; inline syntax checked. No new verified attack scheduling or scaling; browser/Windows testing pending; backend v0.86 unchanged.
+
+## v0.99.8 automatic model loading and source-role candidates
+
+Auto-load existing local models once per character report when opening desktop Boss Encounter (idle only; retry via refresh). Classify explicit raw Skill_Attack/Passive/Modifier/Buff/Spawn/Summon class prefixes with underscore boundaries as candidate roles, not verified activation. Separate effect candidates from attack category; exclude unknown-investment core summon placeholders from enabled sources while retaining incompleteness warning. Preserve other reported mastery summon candidates not covered by four roots. 1210 JS adapter assertions passed, inline syntax checked. No verified damage/rotation or new enemy data; browser/Windows testing pending; backend v0.86 unchanged.
