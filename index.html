@@ -1282,10 +1282,10 @@ function atlasInspect(n){
 function skillAtlas(d){
  const index=skillAtlasIndex(),groups=nativeSkillGroups(d);skillAtlasSelection=[];
  if(!groups.length)return '';
- return card('<h2>Mastery skill atlas</h2><p class="muted">Visual overview of your reported skills. This is not the complete mastery tree; positions and dependency links are not inferred.</p><div class="mastery-columns">'+groups.map(g=>'<section><h3>'+esc(g.name)+'</h3><div class="atlas-grid">'+g.skills.map(x=>{
+ return card('<h2>Mastery skill atlas</h2><p class="muted">Reported skills grouped by mastery. A matched game record identifies a skill by name. Unlocking its first rank requires the installed tree’s tier threshold and parent links.</p><div class="mastery-columns">'+groups.map(g=>{const bar=masteryBarEvidence(d,g.name);return '<section><h3>'+esc(g.name)+'</h3><p>'+esc(bar.issue||('Reported mastery investment: '+bar.points))+'</p><div class="atlas-grid">'+g.skills.map(x=>{
  const matches=index.names.get(cleanGameName(x.name).toLowerCase())||[],n=matches.length===1?skillAtlasSelection.push(matches[0])-1:-1;
  return '<div class="atlas-node">'+(n>=0?iconForSkill(matches[0]):'')+'<strong>'+esc(x.name)+'</strong><span>'+x.rank+'/'+x.normalMax+'</span><progress max="'+Math.max(1,x.rank,x.normalMax)+'" value="'+x.rank+'"></progress><small>'+esc(x.gear===null?'Gear rank not reported':'+'+x.gear+' gear (reported)')+'</small>'+(n>=0?'<button onclick="atlasInspect('+n+')">Game record</button>':'<small>'+esc(matches.length?'Multiple matches':'No exact named match')+'</small>')+'</div>';
- }).join('')+'</div></section>').join('')+'</div>');
+ }).join('')+'</div></section>'}).join('')+'</div>');
 }
 let relicShown=[];
 function relicLeads(d){
@@ -1656,6 +1656,16 @@ function reportedPoints(value){
  if(typeof value==='string' && /^\d+$/.test(value.trim()))value=Number(value.trim());
  return Number.isSafeInteger(value)&&value>=0?value:null;
 }
+// A positive mastery bar is a necessary condition even for an already invested
+// skill. It supplies neither the skill's tier threshold nor a parent edge.
+function masteryBarEvidence(d,mastery){
+ const entries=(d.character.masteries||[]).filter(m=>String(m.name).toLowerCase()===mastery.toLowerCase());
+ if(entries.length!==1)return {issue:'One unambiguous '+mastery+' mastery entry is required'};
+ const points=reportedPoints(entries[0].level);
+ if(points===null)return {issue:mastery+' mastery investment is missing or invalid'};
+ if(!points)return {issue:'No points reported in the '+mastery+' mastery bar'};
+ return {points,issue:''};
+}
 function pointRows(d){
  const evidence=rankEvidence(d);
  const classes=new Set((d.character.masteries||[]).map(x=>String(x.name).toLowerCase()));
@@ -1666,13 +1676,15 @@ function pointRows(d){
  let issue='';
  if(!r)issue=matches.length?'Multiple mastery report rows match':'No matching mastery report row';
  else if(level===null)issue='A single valid saved rank is needed';
- else if(level===0)issue='No invested rank confirmed';
+ else if(level===0)issue='First rank blocked: the installed mastery tier and parent requirements are unverified';
  else if(!cap||reportedPoints(r.rank)===null)issue='Invalid reported rank or normal cap';
  else if(level>cap)issue='Saved rank exceeds the reported normal cap';
  else if(r.rank===level && r.gear!==null && r.gear>=level)issue='Reported gear could account for the entire rank';
  else if(r.rank!==level && !(reportedPoints(r.gear)!==null && r.rank-level===r.gear))issue='Saved and reported ranks do not reconcile';
+ const bar=masteryBarEvidence(d,mastery);
+ if(!issue)issue=bar.issue;
  const known=!issue;
- return {name,mastery,reason,priority:priority-(name===buildSkill?3:0)-(name==='Spectral Wrath'&&buildDamage==='Aether'?2:0),level,cap,known,issue,room:known?Math.max(0,cap-level):0};
+ return {name,mastery,bar,reason,priority:priority-(name===buildSkill?3:0)-(name==='Spectral Wrath'&&buildDamage==='Aether'?2:0),level,cap,known,issue,room:known?Math.max(0,cap-level):0};
  }).sort((a,b)=>a.priority-b.priority);
 }
 function pointBudget(d){return reportedPoints(d.character.unspent?.skill)}
@@ -1682,7 +1694,7 @@ function resetPointPlan(){try{localStorage.removeItem(pointPlanKey(S.data))}catc
 function pointPlanner(d){
  const rows=pointRows(d),budget=pointBudget(d),p=cleanPointPlan(d),used=Object.values(p).reduce((a,b)=>a+b,0);
  if(!rows.length)return '';
- return card('<h2>Cabalist skill point planner</h2><p class="muted">Plan additions to invested skills. The saved rank must match the mastery report directly or after accounting for an explicit gear bonus. Remaining room uses the saved rank and reported normal cap. Verify prerequisites in game.</p><div class="ledger-line"><span>Unspent points reported</span><b>'+esc(budget??'Unknown')+'</b></div><div class="ledger-line"><span>Planned / remaining</span><b>'+used+' / '+esc(budget===null?'Unknown':budget-used)+'</b></div><button onclick="resetPointPlan()">Clear plan</button>'+rows.map((r,n)=>'<article class="farm-card"><div class="planner-option">'+nativeSkillIcon(r.name)+'<div><strong>'+esc(r.name)+'</strong><small>'+esc(r.mastery)+'</small></div></div><p>'+esc(r.reason)+'</p><p class="muted">'+(r.known?'Saved '+r.level+' / normal cap '+r.cap:esc(r.issue))+'</p>'+(r.known&&r.room>0?'<div class="filters"><button aria-label="Remove planned point" onclick="changePointPlan('+n+',-1)" '+(!p[r.name]?'disabled':'')+'>−</button><strong>+'+(p[r.name]||0)+' planned</strong><button aria-label="Add planned point" onclick="changePointPlan('+n+',1)" '+(budget===null||used>=budget||(p[r.name]||0)>=r.room?'disabled':'')+'>+</button></div>':'')+'</article>').join('')+'<p class="muted">Advisory priorities, not simulated DPS. No save file modifications. Verify allocation in Grim Dawn before spending points.</p>');
+ return card('<h2>Cabalist skill point planner</h2><p class="muted">Plan additions to invested skills. The saved rank must match the mastery report directly or after accounting for an explicit gear bonus. A positive reported mastery bar is required. First ranks stay blocked until the installed skill tree supplies the tier and parent requirements.</p><div class="ledger-line"><span>Unspent points reported</span><b>'+esc(budget??'Unknown')+'</b></div><div class="ledger-line"><span>Planned / remaining</span><b>'+used+' / '+esc(budget===null?'Unknown':budget-used)+'</b></div><button onclick="resetPointPlan()">Clear plan</button>'+rows.map((r,n)=>'<article class="farm-card"><div class="planner-option">'+nativeSkillIcon(r.name)+'<div><strong>'+esc(r.name)+'</strong><small>'+esc(r.mastery)+'</small></div></div><p>'+esc(r.reason)+'</p><p class="muted">'+(r.known?'Saved '+r.level+' / normal cap '+r.cap+' · '+r.bar.points+' mastery points reported':esc(r.issue))+'</p>'+(r.known&&r.room>0?'<div class="filters"><button aria-label="Remove planned point" onclick="changePointPlan('+n+',-1)" '+(!p[r.name]?'disabled':'')+'>−</button><strong>+'+(p[r.name]||0)+' planned</strong><button aria-label="Add planned point" onclick="changePointPlan('+n+',1)" '+(budget===null||used>=budget||(p[r.name]||0)>=r.room?'disabled':'')+'>+</button></div>':'')+'</article>').join('')+'<p class="muted">Advisory priorities, not simulated DPS. No save file modifications. Verify allocation in Grim Dawn before spending points.</p>');
 }
 function campaignEvidence(d){
  const c=d.character||{},keys=Object.keys(d.sections||{}).filter(k=>/^(?:quests?|campaign|riftgates?|waypoints?|factions?|reputation|difficulty)(?:\b|:)/i.test(k));
