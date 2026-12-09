@@ -219,3 +219,7 @@ Verified Smart farming remains in full Pet & summon Build advice. Add clickable 
 ## v0.99.2 Smart farming tier identity hardening
 
 Deduplicate indexed variants by normalized exact record path. Conflicting levels for a path and unknown levels block automatic tier selection rather than recommending a potentially wrong tier. Preserve unique eligible tiers, tie handling, manual area access, and name-only ownership caveats. 1130 JS adapter assertions passed; inline syntax checked. No new enemy/drop sources verified; Windows/browser testing pending. Backend v0.86 unchanged.
+
+## v0.99.3 bundled combat/farming/performance stability
+
+Surface saved source-ID observation coverage without granting verified status; grouped accessible farming shortlist (not optimal route or drop-rate model); index learned items by normalized name once per farming pass; cache hypothetical per-multiplier defence calculations and exclude neutral buffs from buffed-hit counts. 1147 JS adapter assertions passed and inline syntax checked. Browser, actual performance, game semantics and Windows tests pending. Backend v0.86 unchanged.
