@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.84"
+VERSION = "0.85"
 
 def configure_workspace(app):
     import os
@@ -835,6 +835,24 @@ def pet_rank_preview(groups,rank):
     for row in rows:row["probability"]=row["weight"]/total
     return rows
 
+def pet_effect_evidence(records, creature):
+    """Keep ownership, rank and linked buff payloads explicit; never activate by class alone."""
+    rows=[]
+    for slot,value in creature.items():
+        if not re.fullmatch(r"skillName\d+|initialSkillName|buffSelfSkillName|buffOtherSkillName|healSkillName",slot):continue
+        key=pet_record_key(value)
+        if not key:continue
+        fields=records.get(key,{}).get("fields",{})
+        cls=fields.get("Class","")
+        if not (cls.startswith(("Skill_Passive","Skill_Modifier","Skill_Buff","SkillBuff_")) or not slot.startswith("skillName")):continue
+        rank=creature.get("skillLevel"+slot[9:]) if slot.startswith("skillName") else None
+        payload=pet_record_key(fields.get("buffSkillName",""))
+        linked=records.get(payload,{}).get("fields",{}) if payload else {}
+        def stats(source):
+            return {k:v for k,v in source.items() if re.match(r"^(offensive|defensive|character|retaliation|conversion|skillActiveDuration|skillCooldown|skillRecharge|skillTargetRadius|weaponDamagePct)",k) and isinstance(v,str)}
+        rows.append({"slot":slot,"record":key,"rankExpression":rank,"class":cls,"resolved":bool(fields),"fields":stats(fields),"payloadRecord":payload,"payloadResolved":bool(linked),"payloadClass":linked.get("Class"),"payloadFields":stats(linked)})
+    return rows
+
 def pet_combat_models(data):
     """Exact root -> creature -> attack evidence; never assume array index or frequency."""
     records=data.get("records",{})
@@ -856,7 +874,7 @@ def pet_combat_models(data):
                 target=pet_record_key(value)
                 if not target:continue
                 attack=records.get(target,{}).get("fields",{})
-                row=attacks.setdefault(target,{"record":target,"slots":[],"resolved":bool(attack),"class":attack.get("Class"),"fields":{k:v for k,v in attack.items() if re.match(r"^(offensive|skillCooldown|skillRecharge|skillActiveDuration|skillWeaponDamage)",k)},"rankExpressions":[]})
+                row=attacks.setdefault(target,{"record":target,"slots":[],"resolved":bool(attack),"class":attack.get("Class"),"fields":{k:v for k,v in attack.items() if re.match(r"^(offensive|skillCooldown|skillRecharge|skillActiveDuration|skillWeaponDamage|weaponDamagePct|conversion)",k)},"rankExpressions":[]})
                 row["slots"].append(slot)
                 prefix=slot[:-len("SkillName")]
                 row.setdefault("slotEvidence",{})[slot]={k:creature[k] for k in (prefix+"Chance",prefix+"Delay",prefix+"Range",prefix+"Timeout") if k in creature}
@@ -865,7 +883,7 @@ def pet_combat_models(data):
                 if m and pet_record_key(value) in attacks:
                     attacks[pet_record_key(value)]["rankExpressions"].append({"slot":m[1],"expression":creature.get("skillLevel"+m[1])})
             skillEvidence=[{"slot":slot,"record":pet_record_key(value),"rankExpression":creature.get("skillLevel"+slot[9:]),"class":records.get(pet_record_key(value),{}).get("fields",{}).get("Class")} for slot,value in creature.items() if re.fullmatch(r"skillName\d+",slot) and pet_record_key(value)]
-            variants.append({"skillEvidence":skillEvidence,"record":path,"resolved":True,"name":creature.get("description"),"scalingClass":creature.get("Class"),"attackSpeedRaw":creature.get("characterAttackSpeed"),"animationRecord":creature.get("charAnimationTableName"),"attacks":list(attacks.values()),"basicAttackTimingKnown":False})
+            variants.append({"effectEvidence":pet_effect_evidence(records,creature),"skillEvidence":skillEvidence,"record":path,"resolved":True,"name":creature.get("description"),"scalingClass":creature.get("Class"),"attackSpeedRaw":creature.get("characterAttackSpeed"),"animationRecord":creature.get("charAnimationTableName"),"attacks":list(attacks.values()),"basicAttackTimingKnown":False})
         models.append({"spawnGroups":groups,"rankPreviews":[{"entry":i,"variants":pet_rank_preview(groups,i)} for i in range(1,max((len(g["records"]) for g in groups),default=0)+1)],"record":key,"name":f.get("skillDisplayName") or f.get("skillNameTag") or key,"petLimitRaw":f.get("petLimit"),"variants":variants})
     return {"schema":1,"models":models,"note":"Exact explicit attack slots only. Variant selection, basic weapon attacks, rank expressions, effective damage and timing remain unresolved."}
 
@@ -1223,6 +1241,10 @@ if __name__=="__main__":
         assert pet_rank_preview(groups,1)[0]["probability"]==0.85
         assert pet_rank_preview(groups,3) is None
         assert pet_numeric_array("[1 invalid]") is None
+        effect_fixture={"records/p.dbr":{"fields":{"Class":"Skill_BuffRadiusToggled","buffSkillName":"records/b.dbr"}},"records/b.dbr":{"fields":{"Class":"SkillBuff_Passive","offensiveFireModifier":"[10 20]"}}}
+        effect=pet_effect_evidence(effect_fixture,{"skillName1":"records/p.dbr","skillLevel1":"0"})[0]
+        assert effect["rankExpression"]=="0" and effect["payloadFields"]["offensiveFireModifier"]=="[10 20]"
+        assert effect["payloadResolved"]
         assert pet_direct_root_paths("records/skills/playerclass03/summon.dbr\n  spawnObjects: records/skills/playerclass08/not_a_header.dbr\nrecords/skills/playerclass08/sub/root.dbr\nrecords/skills/playerclass03/pets/creature.dbr\n")==["records/skills/playerclass03/summon.dbr","records/skills/playerclass08/sub/root.dbr"]
         assert pet_root_candidates(["records/skills/playerclass03/a.dbr","records/skills/playerclass08/pets/a.dbr","records/skills/playerclass08/b.dbr","records/skills/playerclass06/a.dbr"])==["records/skills/playerclass03/a.dbr","records/skills/playerclass08/b.dbr"]
         import json, threading, types
