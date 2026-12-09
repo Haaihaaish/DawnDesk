@@ -175,3 +175,7 @@ Bounded deterministic shared timeline, independent source counts/intervals/first
 ## v0.98.6 boss workspace and scenario comparison
 
 Tabbed responsive encounter/compare/diagnostics workspace; synced roster summary and explicit blockers; raw rank details hidden outside diagnostics. Shared target settings and two hypothetical independent-source scenarios with no winner for incomplete inputs. Comparison prioritizes kill then kill time or damage if neither kills. Not actual loadout DPS or boss binding. 981 JS adapter assertions passed; browser visual/Windows testing pending. Backend v0.85 unchanged.
+
+## v0.98.7 automatic source plan
+
+Assemble candidate source rows from mastery variants, active attack slot evidence, reported population, equipment grants, other mastery abilities and constellations. Raw damage and cooldown fields retained, actual population and timing left null. Per-source blockers and duplicate identity protection; no verified scheduler inputs or aggregate result yet. 997 JS adapter assertions passed; Windows runtime and actual mechanics verification pending. Backend v0.85 unchanged.
