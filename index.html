@@ -23,7 +23,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 
 .beta-decision{min-width:0;overflow-wrap:anywhere;padding:.55rem 0;border-top:1px solid #544831}.beta-decision h3,.beta-decision p{margin:.25rem 0}.beta-decision details>summary,details[data-beta]>summary{cursor:pointer;padding:.45rem 0}.beta-decision details{max-width:100%}
 .boss-share{height:8px;background:#3b382e;border-radius:4px;overflow:hidden;margin-top:8px}.boss-share span{display:block;height:100%;background:#aaa79e}.boss-share.alt span{background:#c5a66a}.boss-draft-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.94</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v0.95</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Guide','Settings'];
@@ -1368,13 +1368,50 @@ function petBaseDamage(attack){
  const key='offensive'+type,min=petRawNumber(fields[key+'Min'],rank);
  if(min===null)continue;
  const max=Object.hasOwn(fields,key+'Max')?petRawNumber(fields[key+'Max'],rank):null;
- if(max!==null&&max<min)continue;
+ if(Object.hasOwn(fields,key+'Max')&&(max===null||max<min))continue;
  components.push({type,min,max});
  }
  return {rank,components};
 }
+function petCharacterRank(model,rows){
+ const norm=x=>String(x||'').trim().toLowerCase();
+ const name=norm(model.name);
+ const aliases={'raise skeletons':'raise skeletons','summon familiar':'summon familiar','summon hellhound':'summon hellhound','summon blight fiend':'summon blight fiend','familiar':'summon familiar','hellhound':'summon hellhound','blight fiend':'summon blight fiend'};
+ if(!Object.hasOwn(aliases,name))return {status:'unmatched'};
+ const matches=rows.filter(r=>norm(r.name)===aliases[name]);
+ if(matches.length!==1)return {status:matches.length?'ambiguous':'unmatched'};
+ const row=matches[0],rank=row.rank,saved=row.saved,gear=row.gear;
+ const supported=Number.isSafeInteger(rank)&&rank>0&&Number.isSafeInteger(saved)&&saved>=0&&Number.isSafeInteger(gear)&&gear>=0&&saved+gear===rank;
+ const entry=supported&&model.rankPreviews?.some(p=>p.entry===rank&&Array.isArray(p.variants)&&p.variants.length)?rank:null;
+ return {status:entry!==null?'candidate':'unconfirmed',rank,saved,gear,entry};
+}
+function petGearDamageEvidence(entries){
+ const types={'physical damage':'Physical','piercing damage':'Pierce','pierce damage':'Pierce','fire damage':'Fire','cold damage':'Cold','lightning damage':'Lightning','acid damage':'Poison','vitality damage':'Life','aether damage':'Aether','chaos damage':'Chaos','all damage':'All','total damage':'All'};
+ const sums={},excluded=[];
+ for(const e of entries||[]){
+ const label=String(e.label||'').trim().toLowerCase().replace(/^to /,'');
+ const type=Object.hasOwn(types,label)?types[label]:null;
+ if(e.scope!=='pet'||e.partial||e.unit!=='%'||!type||typeof e.value!=='number'||!Number.isFinite(e.value)||e.value<0||e.value>100000){excluded.push(e);continue}
+ sums[type]=(sums[type]||0)+e.value;
+ }
+ return {sums,excluded:excluded.length};
+}
+function petGearScenario(component,gear,scaling){
+ if(scaling!=='Pet'||!component||!Number.isFinite(component.min)||component.min<0||!Number.isFinite(component.max)||component.max<component.min)return null;
+ const all=gear?.sums?.All||0,typed=gear?.sums?.[component.type]||0;
+ if(!Number.isFinite(all)||!Number.isFinite(typed)||all<0||typed<0||all+typed>100000)return null;
+ const multiplier=1+(all+typed)/100;
+ return {min:component.min*multiplier,max:component.max*multiplier,percent:all+typed};
+}
+function petReportEvidence(){
+ try{
+ const d=S?.data;if(!d?.character)return {ranks:[],gear:null,notes:[]};
+ const ranks=rankEvidence(d),snapshot=armySnapshot(d);
+ return {ranks,gear:petGearDamageEvidence(snapshot.bonusEntries),notes:snapshot.notes};
+ }catch(e){return {ranks:[],gear:null,notes:['Character report evidence unavailable.']}}
+}
 function petRankMarkup(m,entry){
- const preview=m.rankPreviews?.find(x=>x.entry===entry);
+ const preview=m.rankPreviews?.find(x=>x.entry===entry),evidence=petReportEvidence();
  if(!Array.isArray(preview?.variants)||!preview.variants.length)return '<p>Rank-entry mapping unavailable. No variant assumed.</p>';
  return preview.variants.map(v=>{
  const creature=m.variants.find(x=>x.record===v.record);
@@ -1382,8 +1419,9 @@ function petRankMarkup(m,entry){
  if(!Number.isFinite(weight)||weight<0||weight>1)return '<p>Invalid probability evidence.</p>';
  return '<div class="army-card"><strong>'+esc(creature?.name||v.record.split('/').pop())+'</strong><p>'+esc(v.record)+'</p><p>Base spawn weight: '+(weight*100).toFixed(2)+'% · '+(creature?.resolved?'Creature resolved':'Missing creature')+'</p>'+((creature?.attacks||[]).map(a=>{
  const raw=petBaseDamage(a);
+ const scenario=evidence.gear?raw.components.map(c=>({c,scaled:petGearScenario(c,evidence.gear,creature?.scalingClass)})).filter(x=>x.scaled):[];
  const details=raw.rank===0?'Base rank zero; activation not established':raw.rank===null?'Attack rank unresolved':raw.components.length?raw.components.map(x=>esc(x.type)+': '+x.min+(x.max===null?' (minimum field only)':'–'+x.max)).join(' · '):'No supported direct damage fields';
- return '<details><summary>'+esc(a.record.split('/').pop())+'</summary><p>Slots: '+esc((a.slots||[]).join(', '))+'</p><p>'+details+'</p><p>Raw ability rank: '+(raw.rank===null?'Unknown':raw.rank)+'</p><p>'+esc(JSON.stringify(a.slotEvidence||{}))+'</p></details>';
+ return '<details><summary>'+esc(a.record.split('/').pop())+'</summary><p>Slots: '+esc((a.slots||[]).join(', '))+'</p><p>'+details+'</p>'+(scenario.length?'<p>Isolated gear-percent scenario (not effective hit): '+scenario.map(x=>esc(x.c.type)+': '+x.scaled.min.toFixed(1)+'–'+x.scaled.max.toFixed(1)+' (+'+x.scaled.percent+'%)').join(' · ')+'</p>':'')+'<p>Raw ability rank: '+(raw.rank===null?'Unknown':raw.rank)+'</p><p>'+esc(JSON.stringify(a.slotEvidence||{}))+'</p></details>';
  }).join('')||'<p>No explicit attack slot evidence.</p>')+'</div>';
  }).join('');
 }
@@ -1395,11 +1433,13 @@ function changePetRank(select){
 }
 function petRankPanel(){
  if(!Array.isArray(petModelData?.models))return '';
- return '<h3>Rank-entry and base damage preview</h3><p>Select a database array entry to inspect candidate creatures and raw attack damage. This is not your confirmed effective skill rank or DPS.</p>'+petModelData.models.map((m,i)=>{
+ return '<h3>Rank-entry and base damage preview</h3><p>Select a database array entry to inspect candidate creatures and raw attack damage. This is not your confirmed effective skill rank or DPS. Isolated gear-percent examples include only unambiguous pet-scope percentage lines from complete equipped item reports. They exclude innate modifiers, conversions, flat damage, buffs, crits, weapon damage, mitigation and timing; the displayed multiplier is a hypothetical additive scenario, not a validated Grim Dawn damage formula.</p>'+petModelData.models.map((m,i)=>{
+ const evidence=petReportEvidence(),candidate=petCharacterRank(m,evidence.ranks);
  const entries=(m.rankPreviews||[]).filter(x=>Number.isSafeInteger(x.entry)&&x.entry>0);
  if(!entries.length)return '<p>'+esc(m.name||m.record)+': requires rank-aware backend v0.84.</p>';
- const saved=petPreviewEntries.get(m.record),entry=entries.some(x=>x.entry===saved)?saved:entries[0].entry;
- return '<details class="army-card"><summary>'+esc(m.name||m.record)+'</summary><label>Database array entry <select data-model="'+i+'" onchange="changePetRank(this)">'+entries.map(x=>'<option value="'+x.entry+'" '+(x.entry===entry?'selected':'')+'>'+x.entry+'</option>').join('')+'</select></label><div id="petRankPreview'+i+'">'+petRankMarkup(m,entry)+'</div></details>';
+ const saved=petPreviewEntries.get(m.record),entry=entries.some(x=>x.entry===saved)?saved:candidate.entry??entries[0].entry;
+ const rankNote=candidate.status==='candidate'?'Report rank '+candidate.rank+' matches saved '+candidate.saved+' + gear '+candidate.gear+'; suggested array entry, not verified variant.':candidate.status==='unconfirmed'?'Reported rank '+candidate.rank+'; gear inclusion or array mapping unresolved.':'No unique matching mastery report; manual preview only.';
+ return '<details class="army-card"><summary>'+esc(m.name||m.record)+'</summary><p>'+esc(rankNote)+'</p><label>Database array entry <select data-model="'+i+'" onchange="changePetRank(this)">'+entries.map(x=>'<option value="'+x.entry+'" '+(x.entry===entry?'selected':'')+'>'+x.entry+'</option>').join('')+'</select></label><div id="petRankPreview'+i+'">'+petRankMarkup(m,entry)+'</div></details>';
  }).join('');
 }
 function petModelMarkup(){
