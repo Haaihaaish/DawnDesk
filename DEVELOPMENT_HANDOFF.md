@@ -139,3 +139,7 @@ Frontend integrates v0.84 model rank previews and exact variant references. Raw 
 ## v0.95 guarded character rank and gear evidence
 
 Exact recognized display-name matching only. Suggest rank entry when saved invested points plus explicit gear equals report rank and preview exists. Never confirm effective rank or select unknown tags. Isolated additive gear percent scenario on complete pet-scope equipment lines for Pet class only, full min/max required. Explicitly hypothetical, excludes flat/innate/buff/conversion/timing/crit/weapon/mitigation. Malformed maximum no longer treated as missing. 853 JS adapter assertions passed. Backend v0.84 unchanged. Windows runtime and DB semantics validation outstanding. No automatic DPS.
+
+## v0.96 additional damage evidence
+
+Collect explicit direct pet-scope flat damage, conversions and timed damage lines from complete equipped item tooltips, preserve item attribution. Exclude nested conditional effects and partial reports; expose raw timed/conversion/weapon attack fields for consistent positive literal ranks. Not included in effective damage scenario until game semantics verified. Isolated and integrated syntax checks plus 865 JS adapter assertions passed. Windows runtime validation pending. Backend v0.84 unchanged.
