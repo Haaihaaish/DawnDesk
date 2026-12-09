@@ -179,3 +179,7 @@ Tabbed responsive encounter/compare/diagnostics workspace; synced roster summary
 ## v0.98.7 automatic source plan
 
 Assemble candidate source rows from mastery variants, active attack slot evidence, reported population, equipment grants, other mastery abilities and constellations. Raw damage and cooldown fields retained, actual population and timing left null. Per-source blockers and duplicate identity protection; no verified scheduler inputs or aggregate result yet. 997 JS adapter assertions passed; Windows runtime and actual mechanics verification pending. Backend v0.85 unchanged.
+
+## v0.98.8 / backend v0.86 bounded local enemy evidence search
+
+Read-only, validated literal record-name query using existing gd-edit interface and sheet lock. Exact monster candidates, bounded 20 resolved paths per request, raw fields only. No claim of boss identity, complete catalogue, level/difficulty scaling or effective statistics. Frontend encounter search and collapsible raw evidence. 1004 JS adapter assertions passed, Python fixtures added but not executed, Windows query semantics pending. No automatic DPS or changes to existing indexes.
