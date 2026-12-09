@@ -604,3 +604,22 @@ assert.equal(api(ranks,[],{...index,'records/skills/playerclass08/other.dbr':ind
 assert.match(js,/Synced player and devotion combat kit/);
 assert.match(js,/await refreshSkillDB\(true\);petModelMessage/);
 }
+
+{
+const api=new Function(extract('combatDefenceScenario','bossDefenceLab')+extract('combatTimingScenario','petTimingEvidence')+'return {combatDefenceScenario,combatBossScenario}')();
+const c=[{type:'Physical',min:100,max:200},{type:'Fire',min:100,max:200}];
+const d={resists:{Physical:20,Fire:50},reduction:{Physical:0,Fire:20},armour:50,absorption:70};
+const x=api.combatDefenceScenario(c,d);
+assert.deepEqual(x,{components:[{type:'Physical',min:45,max:125,effectiveResistance:20},{type:'Fire',min:70,max:140,effectiveResistance:30}],min:115,max:265});
+assert.equal(api.combatDefenceScenario(c,{...d,resists:{Physical:20}}),null);
+assert.equal(api.combatDefenceScenario(c,{...d,absorption:101}),null);
+assert.equal(api.combatDefenceScenario([...c,c[0]],d),null);
+assert.equal(api.combatDefenceScenario(c,{...d,reduction:{Physical:0,Fire:201}}),null);
+assert.equal(api.combatDefenceScenario([{type:'Fire',min:100,max:100}],{...d,resists:{Fire:0},reduction:{Fire:50}}).min,150);
+const y=api.combatBossScenario({components:c},d,2,10,1000);
+assert.equal(y.attacks,5);assert.equal(y.average,95);assert.equal(y.hitsToKill,6);assert.equal(y.timeToKill,10);
+assert.equal(api.combatBossScenario({components:c},d,0,10,1000),null);
+assert.equal(api.combatBossScenario({components:c},d,2,10,0),null);
+assert.equal(api.combatBossScenario({components:[{type:'Fire',min:100,max:100}]},{...d,resists:{Fire:100},reduction:{Fire:0}},2,10,1000).timeToKill,null);
+assert.match(js,/Experimental boss defence calculator/);
+}
