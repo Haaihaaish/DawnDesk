@@ -675,3 +675,14 @@ assert.match(api(coverage,[],[],{}).sources[0].issues.join(' '),/limit unresolve
 assert.equal(api([],[],[{name:'Revenant',source:'Off-hand',status:'multiple candidate roots',population:{limit:1}}],{}).sources[0].kind,'item grant');
 assert.match(js,/Automatic encounter source plan/);
 }
+
+{
+const fn=new Function(extract('bossRecordSummary','bossRecordResult')+'return bossRecordSummary')();
+const row={record:'records/creatures/enemies/boss/test.dbr',class:'Monster',fields:{characterLife:'charLevel*100'},effectiveStatsVerified:false};
+assert.equal(fn({schema:1,checked:1,models:[row]}).length,1);
+assert.equal(fn({schema:1,checked:1,models:[{...row,effectiveStatsVerified:true}]}).length,0);
+assert.equal(fn({schema:1,checked:21,models:[]}),null);
+assert.equal(fn({schema:2,checked:1,models:[]}),null);
+assert.match(js,/Find actual enemy records/);
+assert.match(js,/\/api\/boss-record-search/);
+}
