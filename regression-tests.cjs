@@ -760,3 +760,19 @@ assert.equal(api(a,{...b,scenario:{...scenario,difficulty:'Elite'}}),null);
 assert.equal(api(a,{...b,scenario:{...scenario,difficulty:null}}),null);
 assert.match(js,/Automatic loadout evidence comparison/);
 }
+
+{
+const api=new Function(extract('combatObservationStats','combatCalibrationPanel')+'return {combatObservationStats,parseCombatObservations}')();
+const samples=api.parseCombatObservations('0, 10\n2, 20\n5, 30');
+const x=api.combatObservationStats(samples,{interval:2,damage:10});
+assert.equal(x.count,3);assert.equal(x.elapsed,5);assert.equal(x.timing.mean,2.5);assert.equal(x.damage.median,20);assert.equal(x.intervalError,25);assert.equal(x.damageError,100);assert.equal(x.verified,false);
+assert.equal(api.combatObservationStats(samples,{interval:2,damage:0}).damageError,null);
+assert.equal(api.combatObservationStats(samples,null).intervalError,null);
+assert.equal(api.combatObservationStats([{time:1,damage:10},{time:1,damage:20}],null),null);
+assert.equal(api.combatObservationStats([{time:2,damage:10},{time:1,damage:20}],null),null);
+assert.equal(api.combatObservationStats([{time:0,damage:10}],null),null);
+assert.equal(api.parseCombatObservations('0,10\nabc'),null);
+assert.equal(api.parseCombatObservations('0,-10'),null);
+assert.equal(api.combatObservationStats(samples,{interval:0,damage:10}),null);
+assert.match(js,/Observed combat calibration/);
+}
