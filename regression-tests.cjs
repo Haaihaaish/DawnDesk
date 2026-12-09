@@ -832,3 +832,29 @@ assert.equal(unknown.base,null);assert.equal(unknown.tierUnresolved,true);
 assert.equal(routeRows([low,high], [{name:family,fields:{basename:'records/items/gearweapons/swords/unrelated.dbr'}}]).status,'Review route');
 assert.match(js,/Conflicting or unknown item levels/);
 }
+
+{
+const api=new Function(extract('combatObservationStats','combatCalibrationPanel')+'return {calibrationCoverage}')();
+const plan={sources:[{id:'a',name:'A'},{id:'b',name:'B'},{id:'dup'},{id:'dup'}]};
+const c=api.calibrationCoverage(plan,[{source:'a'},{source:'a'},{source:'old'},{source:'dup'}]);
+assert.deepEqual(c,{total:2,matched:1,sets:2,unmatched:2,verified:0});
+assert.equal(api.calibrationCoverage(plan,[]).matched,0);
+assert.match(js,/Observation coverage/);
+}
+{
+const fn=new Function(extract('farmRouteGroups','farmRouteSummary')+'return farmRouteGroups')();
+const row=(area,name,score,status='Review route')=>({x:{area,name,enemy:'fixture'},score,status,open:true,base:{level:20}});
+const groups=fn([row('A','one',3),row('A','two',5),row('B','three',7),row('C','owned',10,'Already owned'),{...row('D','closed',99),open:false},{...row('E','unknown',99),base:null}]);
+assert.equal(groups.length,2);assert.equal(groups[0].area,'B');assert.equal(groups[1].targets.length,2);assert.equal(groups[1].score,5);
+assert.match(js,/Accessible farming shortlist/);
+}
+{
+const run=new Function(extract('combatArmyScenario','armyEncounterLab')+extract('combatDefenceScenario','combatBossScenario')+'return combatArmyScenario')();
+const a={id:'pet',count:1,interval:1,first:0,components:[{type:'Fire',min:10,max:10}]};
+const d={resists:{Fire:0},reduction:{Fire:0},armour:0,absorption:0};
+const x=run([{...a,buffs:[{active:1,down:1,offset:0,multiplier:1}]}],d,6,1000);
+assert.equal(x.total,60);assert.equal(x.rows[0].buffedHits,0);
+const y=run([{...a,buffs:[{active:1,down:1,offset:0,multiplier:2}]}],d,6,1000);
+assert.equal(y.total,90);assert.equal(y.rows[0].buffedHits,3);
+assert.match(js,/adjustedByMultiplier/);
+}
