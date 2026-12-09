@@ -171,3 +171,7 @@ Pure resistance/percentage-point reduction and per-hit physical armour absorptio
 ## v0.98.5 multi-source encounter scheduling
 
 Bounded deterministic shared timeline, independent source counts/intervals/first hits, per-hit hypothetical defence, proportional simultaneous overkill, health termination, source contribution and timeline sample. Any incomplete source suppresses aggregate. Manual two-source lab only, not automatic character or actual boss simulation. 968 JS adapter assertions passed; Windows and game semantics validation pending. Backend v0.85 unchanged.
+
+## v0.98.6 boss workspace and scenario comparison
+
+Tabbed responsive encounter/compare/diagnostics workspace; synced roster summary and explicit blockers; raw rank details hidden outside diagnostics. Shared target settings and two hypothetical independent-source scenarios with no winner for incomplete inputs. Comparison prioritizes kill then kill time or damage if neither kills. Not actual loadout DPS or boss binding. 981 JS adapter assertions passed; browser visual/Windows testing pending. Backend v0.85 unchanged.
