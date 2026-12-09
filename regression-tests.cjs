@@ -354,9 +354,15 @@ console.log('Passed: Cabalist next point, budget and lock reasons, compared gear
 
 assert.match(recommendation.reason,/\+8 percentage points of reported pet aether damage/);
 
+const compareRows=new Function(extract('swapEvidence','reviewSwap')+'return swapEvidence')();
+const matchedRing=compareRows(new Map([['pet',bonus('Aether Damage',12)]]),new Map([['pet',bonus('Aether Damage',4)]])).gains[0];
+assert.equal(matchedRing.label,'Aether Damage');
+assert.equal(matchedRing.delta,8);
+console.log('Passed: Compare retains matched stat labels for the build verdict.');
+
 const boss=new Function(extract('bossComponent','bossUpdate')+'return bossComponent')();
 const attack={hit:50,hits:12,count:3};
-assert.deepEqual(boss(attack,attack),{index:100,verdict:'tie'});
+assert.deepEqual(boss(attack,attack),{index:100,currentDamage:1440,alternativeDamage:1440,currentDps:48,alternativeDps:48,verdict:'tie'});
 assert.equal(boss(attack,{...attack,hit:60}).index,120);
 assert.equal(boss(attack,{...attack,hits:15}).index,125);
 assert.equal(boss(attack,{hit:45,hits:12,count:4}).verdict,'alternative');
@@ -365,3 +371,9 @@ for(const field of ['hit','hits','count'])assert.equal(boss(attack,{...attack,[f
 assert.equal(boss({...attack,hits:0},attack),null);
 assert.equal(boss(attack,{...attack,hits:0}).index,0);
 console.log('Passed: boss component baseline, hit and activity changes, reversal, missing coverage and zero denominator.');
+
+assert.equal(boss(attack,{...attack,hit:60}).alternativeDps,57.6);
+assert.equal(boss(null,attack),null);
+assert.equal(boss(attack,{...attack,count:1.5}),null);
+assert.equal(boss(attack,{...attack,hit:Infinity}),null);
+assert.match(js,/Not measured or whole-army DPS/);
