@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.88"
+VERSION = "0.89"
 
 def configure_workspace(app):
     import os
@@ -1050,8 +1050,10 @@ def client_disconnected(exc):
     return isinstance(exc,(BrokenPipeError,ConnectionResetError,ConnectionAbortedError)) or (
         isinstance(exc,OSError) and getattr(exc,"winerror",None) in (10053,10054))
 
-def live_update_handler(app):
-    import threading, update_ui
+def live_update_handler(app, updater=None):
+    import threading
+    if updater is None:
+        import update_ui as updater
     from urllib.parse import urlparse
     update_lock = threading.Lock()
     sheet_lock = threading.Lock()
@@ -1100,122 +1102,69 @@ def live_update_handler(app):
                 or self.headers.get("Origin") not in ("http://127.0.0.1:8765","http://localhost:8765")
                 or self.headers.get("Content-Type") != "application/json"):
                 return self.send_error(403)
-            if urlparse(self.path).path == "/api/boss-record-search":
+            path=urlparse(self.path).path
+            if path in ("/api/boss-record-search","/api/db-record"):
                 import json
                 try:
                     length=int(self.headers.get("Content-Length","0"))
-                    if not 0<length<=1024:return self.send_error(400)
-                    payload=json.loads(self.rfile.read(length))
-                    if not isinstance(payload,dict):return self.send_error(400)
+                    valid=0<length<=(1024 if path=="/api/boss-record-search" else 2048)
+                    payload=json.loads(self.rfile.read(length)) if valid else None
+                except (ValueError,TypeError):
+                    payload=None
+                if not isinstance(payload,dict):return self.send_error(400)
+                if path=="/api/db-record" and not isinstance(payload.get("record",""),str):return self.send_error(400)
+                def query():
                     if not config:raise RuntimeError("Sync your character first.")
-                    if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Database busy; retry after active processing."})
-                    try:return self.send({"ok":True,**boss_record_query(app,dict(config),payload.get("query"))})
-                    finally:sheet_lock.release()
-                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
-            if urlparse(self.path).path == "/api/db-record":
-                import json
-                try:
-                    length=int(self.headers.get("Content-Length","0"))
-                    if not 0<length<=2048:return self.send_error(400)
-                    payload=json.loads(self.rfile.read(length))
-                    key=payload.get("record","")
-                    if not isinstance(key,str):return self.send_error(400)
-                    if not config:raise RuntimeError("Sync your character first.")
-                    if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Another database report is running; retry."})
-                    try:return self.send({"ok":True,"item":lookup_game_record(app,dict(config),key)})
-                    finally:sheet_lock.release()
-                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
+                    if path=="/api/boss-record-search":return boss_record_query(app,dict(config),payload.get("query"))
+                    return {"item":lookup_game_record(app,dict(config),payload.get("record",""))}
+                return self.run_json_operation(query,sheet_lock,busy="Database busy; retry after active processing.")
             if self.headers.get("Content-Length") != "2" or self.rfile.read(2) != b"{}":
                 return self.send_error(400)
-            if urlparse(self.path).path in ("/api/pet-combat-resolve","/api/pet-root-discover"):
-                if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Database busy; pause other indexing and retry."})
-                try:
-                    if not config:raise RuntimeError("Sync your character first.")
-                    return self.send({"ok":True,**(pet_root_discovery(app,dict(config)) if urlparse(self.path).path=="/api/pet-root-discover" else pet_combat_batch(app,dict(config)))})
-                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
-                finally:sheet_lock.release()
-            if urlparse(self.path).path in ("/api/skill-discover","/api/skill-resolve","/api/skill-retry"):
-                if not sheet_lock.acquire(timeout=120):return self.send({"ok":False,"message":"Database busy; pause item indexing and retry."})
-                try:
-                    if not config:raise RuntimeError("Sync your character first.")
-                    path=urlparse(self.path).path
-                    if path=="/api/skill-retry":
-                        save_json_file(app.ROOT/"skill-failures.json",{})
-                        return self.send({"ok":True,**skill_status(app)})
-                    result=discover_skills(app,dict(config)) if path=="/api/skill-discover" else resolve_skill_batch(app,dict(config))
-                    return self.send({"ok":True,**result})
-                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
-                finally:sheet_lock.release()
-            if urlparse(self.path).path in ("/api/blueprint-resolve","/api/blueprint-retry"):
-                if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Database busy; retry after active processing."})
-                try:
-                    if not config:raise RuntimeError("Sync your character first.")
-                    if urlparse(self.path).path=="/api/blueprint-retry":
-                        save_json_file(app.ROOT/"blueprint-failures.json",{})
-                        return self.send({"ok":True,**blueprint_status(app)})
-                    return self.send({"ok":True,**resolve_blueprints(app,dict(config))})
-                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
-                finally:sheet_lock.release()
-            if urlparse(self.path).path in ("/api/bulk-resolve","/api/bulk-retry"):
-                if not sheet_lock.acquire(timeout=120):return self.send({"ok":False,"message":"Database busy; resume later."})
-                try:
-                    if not config:raise RuntimeError("Sync your character first.")
-                    if urlparse(self.path).path=="/api/bulk-retry":
-                        save_json_file(app.ROOT/"bulk-item-failures.json",{})
-                        return self.send({"ok":True,**bulk_status(app)})
-                    return self.send({"ok":True,**bulk_resolve(app,dict(config))})
-                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
-                finally:sheet_lock.release()
-            if urlparse(self.path).path == "/api/discover-items":
-                if not sheet_lock.acquire(timeout=120):return self.send({"ok":False,"message":"Database remained busy; retry after the active report completes."})
-                try:
-                    if not config:raise RuntimeError("Sync your character first.")
-                    return self.send({"ok":True,**discover_items(app,dict(config))})
-                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
-                finally:sheet_lock.release()
-            if urlparse(self.path).path == "/api/skill-art-extract":
-                if not art_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Artwork extraction already running."})
-                try:return self.send({"ok":True,**extract_skill_artwork(app)})
-                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
-                finally:art_lock.release()
-            if urlparse(self.path).path == "/api/extract-artwork":
-                if not art_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Extraction already running."})
-                try:return self.send({"ok":True,**extract_artwork(app)})
-                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
-                finally:art_lock.release()
-            if urlparse(self.path).path == "/api/texture-diagnostic":
-                try:return self.send({"ok":True,**texture_diagnostic(app)})
-                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
-            if urlparse(self.path).path == "/api/weapon-diagnostic":
-                if not sheet_lock.acquire(blocking=False):return self.send({"ok":False,"message":"Report already running."})
-                try:
-                    if not config:raise RuntimeError("Sync the character first.")
-                    return self.send({"ok":True,**weapon_diagnostic(app,dict(config))})
-                except Exception as exc:return self.send({"ok":False,"message":str(exc)})
-                finally:sheet_lock.release()
-            if urlparse(self.path).path == "/api/character-sheet":
-                if not sheet_lock.acquire(blocking=False):
-                    return self.send({"ok":False,"message":"Report already running."})
-                try:
-                    if not config:raise RuntimeError("Sync the character first.")
-                    report=character_sheet(app,dict(config),None)
-                    return self.send({"ok":True,**report})
-                except Exception as exc:
-                    return self.send({"ok":False,"message":str(exc)})
-                finally:
-                    sheet_lock.release()
-            if not update_lock.acquire(blocking=False):
-                return self.send({"ok":False,"message":"An update is already running."})
-            try:
+            def require_config():
+                if not config:raise RuntimeError("Sync your character first.")
+                return dict(config)
+            def retry_file(filename,status):
+                require_config()
+                save_json_file(app.ROOT/filename,{})
+                return status(app)
+            operations={
+                "/api/pet-combat-resolve":(lambda:pet_combat_batch(app,require_config()),sheet_lock,None),
+                "/api/pet-root-discover":(lambda:pet_root_discovery(app,require_config()),sheet_lock,None),
+                "/api/skill-discover":(lambda:discover_skills(app,require_config()),sheet_lock,120),
+                "/api/skill-resolve":(lambda:resolve_skill_batch(app,require_config()),sheet_lock,120),
+                "/api/skill-retry":(lambda:retry_file("skill-failures.json",skill_status),sheet_lock,120),
+                "/api/blueprint-resolve":(lambda:resolve_blueprints(app,require_config()),sheet_lock,None),
+                "/api/blueprint-retry":(lambda:retry_file("blueprint-failures.json",blueprint_status),sheet_lock,None),
+                "/api/bulk-resolve":(lambda:bulk_resolve(app,require_config()),sheet_lock,120),
+                "/api/bulk-retry":(lambda:retry_file("bulk-item-failures.json",bulk_status),sheet_lock,120),
+                "/api/discover-items":(lambda:discover_items(app,require_config()),sheet_lock,120),
+                "/api/skill-art-extract":(lambda:extract_skill_artwork(app),art_lock,None),
+                "/api/extract-artwork":(lambda:extract_artwork(app),art_lock,None),
+                "/api/texture-diagnostic":(lambda:texture_diagnostic(app),None,None),
+                "/api/weapon-diagnostic":(lambda:weapon_diagnostic(app,require_config()),sheet_lock,None),
+                "/api/character-sheet":(lambda:character_sheet(app,require_config(),None),sheet_lock,None),
+            }
+            if path in operations:
+                operation,lock,timeout=operations[path]
+                return self.run_json_operation(operation,lock,timeout)
+            def update():
                 target=app.ROOT/"index.html"
                 before=target.read_bytes()
-                update_ui.update()
+                updater.update()
                 changed=before!=target.read_bytes()
-                return self.send({"ok":True,"changed":changed,"message":"Interface updated." if changed else "Interface is already up to date."})
-            except Exception:
-                return self.send({"ok":False,"message":"Update failed. Your existing interface has been retained. Check your connection and try again."})
+                return {"changed":changed,"message":"Interface updated." if changed else "Interface is already up to date."}
+            return self.run_json_operation(update,update_lock,busy="An update is already running.",failure="Update failed. Check your connection and try again.")
+        def run_json_operation(self,operation,lock=None,timeout=None,busy="Another operation is running; retry.",failure=None):
+            # Build exactly one response; transport errors are not operation errors.
+            acquired=lock is None or (lock.acquire(blocking=False) if timeout is None else lock.acquire(timeout=timeout))
+            if not acquired:return self.send({"ok":False,"message":busy})
+            try:
+                payload={"ok":True,**operation()}
+            except Exception as exc:
+                payload={"ok":False,"message":failure or str(exc)}
             finally:
-                update_lock.release()
+                if lock is not None:lock.release()
+            return self.send(payload)
     return LiveHandler
 
 
@@ -1328,7 +1277,45 @@ if __name__=="__main__":
             def log_message(self,*args):pass
         with tempfile.TemporaryDirectory() as root:
             test_app=types.SimpleNamespace(ROOT=Path(root),Handler=TestHandler,run_export=lambda c:None)
-            server=ThreadingHTTPServer(("127.0.0.1",0),live_update_handler(test_app))
+            def unexpected_update():
+                raise AssertionError("Routing fixture must not execute the real updater")
+            handler=live_update_handler(test_app,updater=types.SimpleNamespace(update=unexpected_update))
+            # Exercise transport failure independently from report generation.
+            from unittest.mock import patch
+            lock=threading.Lock()
+            request=object.__new__(handler)
+            attempts=[]
+            def fail_write(self,payload):
+                attempts.append(payload)
+                raise OSError("injected unrelated write error")
+            with patch.object(TestHandler,"send",fail_write):
+                try:
+                    request.run_json_operation(lambda:{"html":"fixture"},lock)
+                except OSError as exc:
+                    assert str(exc)=="injected unrelated write error"
+                else:
+                    raise AssertionError("Unrelated transport error was suppressed")
+            assert attempts==[{"ok":True,"html":"fixture"}]
+            assert lock.acquire(blocking=False)
+            lock.release()
+            attempts.clear()
+            def capture(self,payload):
+                attempts.append(payload)
+            def failed_operation():
+                raise ValueError("report failure")
+            with patch.object(TestHandler,"send",capture):
+                request.run_json_operation(failed_operation,lock)
+            assert attempts==[{"ok":False,"message":"report failure"}]
+            attempts.clear()
+            def disconnect(self,payload):
+                attempts.append(payload)
+                raise BrokenPipeError()
+            with patch.object(TestHandler,"send",disconnect):
+                request.run_json_operation(lambda:{"html":"fixture"},lock)
+            assert attempts==[{"ok":True,"html":"fixture"}] and request.close_connection
+            assert lock.acquire(blocking=False)
+            lock.release()
+            server=ThreadingHTTPServer(("127.0.0.1",0),handler)
             worker=threading.Thread(target=server.serve_forever,daemon=True)
             worker.start()
             try:
