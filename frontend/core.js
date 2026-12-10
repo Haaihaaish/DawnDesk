@@ -2348,10 +2348,10 @@ function bossPanel(a,b){
 }
 
 function armyReportPanel(d){
- const controls=armyExchangePanel()+'<h3>Compare army reports</h3><p>Compare your current report with a second loadout from the same Cabalist. Matching exported campaign labels do not prove matching session modes. Use the same difficulty. Both columns use the same target-independent scenario: reported summon and equipment fields before combat. Confirm matching buff and target conditions in game.</p><label>Alternative DawnDesk complete report<input type="file" accept=".json,application/json" onchange="loadArmyAlternative(this.files[0])"></label>'+
+ const controls=armyExchangePanel()+'<h3>Compare army reports</h3><p>Compare your current report with a second complete loadout report from the same Cabalist. A report is a saved snapshot, not proof of a live weapon swap. Matching exported campaign labels do not prove matching session modes. Use the same difficulty. Both columns use the same target-independent scenario: reported summon and equipment fields before combat. Confirm matching buff and target conditions in game.</p><label>Alternative DawnDesk complete report<input type="file" accept=".json,application/json" onchange="loadArmyAlternative(this.files[0])"></label>'+
  '<button onclick="armyUseCurrent()">Use current as alternative</button>'+(armyAlternative?'<button onclick="armyClear()">Clear alternative</button>':'');
  if(armyMessage)return controls+'<p role="status">'+esc(armyMessage)+'</p>';
- if(!armyAlternative)return controls+'<p>Choose a report from Build advice → Download complete report.</p>';
+ if(!armyAlternative)return controls+'<p>Choose a complete report from Build advice → Download complete report. Export both weapon sets separately after syncing. Redacted calibration excerpts may omit required fields; do not substitute them for complete reports.</p>';
  let a;try{a=armySnapshot(d)}catch(e){return controls+'<p>'+esc(e.message)+'</p>'}
  const b=armyAlternative,result=armyCompare(a,b);
  if(result.error)return controls+'<p role="status">'+esc(result.error)+'</p>';
