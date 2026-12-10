@@ -1755,3 +1755,17 @@ assert.equal(f.summonArmyGroups([x,x])[0].reportedLimit,null);
 assert.equal(f.summonArmySchedule(groups,[A],0),null);
 assert.match(js,/summonArmyMarkup\(x\)/);
 }
+
+{
+const f=new Function(extract('cabalistRankAudit','cabalistRankAuditMarkup')+extract('petRawNumber','petCharacterRank')+extract('petCharacterRank','petGearDamageEvidence')+extract('calibratedCreatureCoverage','calibratedCreatureMarkup')+'return calibratedCreatureCoverage')();
+const r={name:'Raise Skeletons',mastery:'Necromancer',saved:16,rank:16,gear:5,normalMax:16};
+const m={name:'Raise Skeletons',rankPreviews:[{entry:21,variants:[{record:'skeleton',probability:1}]}],variants:[{record:'skeleton',resolved:true,attacks:[]}]};
+const x=f([m],[r])[0];assert.equal(x.entry,21);assert.equal(x.variants.length,1);assert.equal(x.verified,false);assert.equal(x.basis,'Conditional paired-export estimate');
+assert.equal(f([m],[{...r,gear:null}])[0].entry,null);
+assert.equal(f([m],[r,r])[0].entry,null);
+assert.equal(f([m,m],[r])[0].variants.length,0);
+assert.equal(f([{...m,rankPreviews:[m.rankPreviews[0],m.rankPreviews[0]]}],[r])[0].variants.length,0);
+assert.equal(f([m],[{...r,rank:21}])[0].entry,21);
+assert.equal(f([m],[{...r,rank:21}])[0].basis,'Reported rank agreement');
+assert.match(js,/calibratedCreatureMarkup\(models,evidence\)/);
+}
