@@ -303,3 +303,7 @@ Respect category exclusions in raw summon, optional gear, conversion and generic
 ## Frontend source migration — compatibility stage
 
 Production stays RC13 and index.html remains byte-for-byte identical. New frontend/shell.html, frontend/styles.css, frontend/core.js are build-time source files; scripts/build-frontend.cjs reassembles a single legacy-compatible bundle with --check mode. Edit sources and rebuild together; index.html remains the distribution artifact. Exact reconstruction, inline syntax and 1400 JS adapter assertions verified. No runtime module loading or backend changes. The existing 500000-byte release guard stays until local updater migration is verified. Windows, live updater and real game tests pending.
+
+## Frontend source migration — combat workspace separation
+
+Move contiguous pet extraction, combat modelling and Boss Encounter workspace source into frontend/combat.js; build inserts it at its original position before skillDatabasePanel. This is build-time separation, not runtime ES modules. Generated index.html remains exactly identical to RC13; 1400 JS adapter assertions and build --check adapter passed; integrated JS syntax checked. Legacy 500000-byte guard retained pending installed updater verification. No backend or data changes.
