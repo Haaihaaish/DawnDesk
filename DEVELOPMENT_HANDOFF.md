@@ -307,3 +307,7 @@ Production stays RC13 and index.html remains byte-for-byte identical. New fronte
 ## Frontend source migration — combat workspace separation
 
 Move contiguous pet extraction, combat modelling and Boss Encounter workspace source into frontend/combat.js; build inserts it at its original position before skillDatabasePanel. This is build-time separation, not runtime ES modules. Generated index.html remains exactly identical to RC13; 1400 JS adapter assertions and build --check adapter passed; integrated JS syntax checked. Legacy 500000-byte guard retained pending installed updater verification. No backend or data changes.
+
+## Frontend source migration — farming workspace separation
+
+Extracted the contiguous farming source and nearby workspace navigation into frontend/farming.js. Build-time marker insertion preserves the RC13 distribution exactly. Verified reconstructed HTML equality, integrated JavaScript syntax and all 1400 regression assertions in the JavaScript adapter (not native Node). No runtime or backend change. Publish source-only; no new app version or Windows installation. Native browser/Windows validation of RC13 remains outstanding.
