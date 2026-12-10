@@ -1872,6 +1872,7 @@ function armySnapshot(d){
  const classes=c.masteries.map(m=>m.name.toLowerCase()).sort().join('/');
  const scenario={character:c.name,level:equipLevel(c.level),classes,difficulty:reportDifficulty(c.difficulty)};
  const groups=nativeSkillGroups(d),rows=new Map(),notes=[],offense=[],protection=[],bonusEntries=[],skeletonGear=[],summonGear=[],extraPetEvidence=[],equipmentTriggers=[];
+ const namedSkills=new Set(groups.flatMap(g=>g.skills).map(s=>s.name.toLowerCase()));
  const add=(key,row)=>{const list=rows.get(key)||[];list.push(row);rows.set(key,list)};
  for(const g of groups)for(const s of g.skills){
  if(!s.rank||!(/^(Raise Skeletons|Summon Familiar|Summon Hellhound|Summon Blight Fiend)$/i.test(s.name)||/^(Summon|Conjure) /i.test(s.name)))continue;
@@ -1902,7 +1903,7 @@ function armySnapshot(d){
  else offense.push(line);
  }
  if(!partial)for(const row of tooltipRows(text)){
- if(row.depth===1&&row.parent&&groups.some(g=>g.skills.some(s=>s.name.toLowerCase()===row.parent.toLowerCase()))&&/damage|summon|recharge|cooldown|duration|health|resistance|speed|to all pets|armor|armour|chance/i.test(row.line)){
+ if(row.depth===1&&row.parent&&namedSkills.has(row.parent.toLowerCase())&&/damage|summon|recharge|cooldown|duration|health|resistance|speed|to all pets|armor|armour|chance/i.test(row.line)){
  summonGear.push({target:row.parent,item:e.name,slot:e.slot,line:row.line});
  }
  if(row.depth!==1||!/^Raise Skeletons$/i.test(row.parent||''))continue;
