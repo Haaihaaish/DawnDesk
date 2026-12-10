@@ -1720,3 +1720,18 @@ assert.ok(f([{...x,populationAmbiguous:true}])[0].issues.includes('Population un
 assert.equal(f([{...x,kind:'devotion'}]).length,0);
 assert.match(js,/encounterScheduleMarkup\(x\)/);
 }
+
+{
+const f=new Function(extract('combatRotationPreview','combatObservationStats')+extract('combatTimingConstraints','combatRotationPreview')+extract('summonRotationActors','summonRotationMarkup')+'return {summonRotationActors,summonRotationScenario}')();
+const x={id:'a',kind:'pet attack',name:'Skeleton',variant:'warrior',record:'strike',rawTiming:[{field:'skillCooldown',value:2}]};
+const y={...x,id:'b',record:'slash'},z={...x,id:'c',variant:'mage'};
+const groups=f.summonRotationActors([x,y,z]);assert.equal(groups.length,2);assert.equal(groups[0].actions.length,2);assert.equal(groups[1].actions.length,1);
+assert.equal(f.summonRotationActors([x,x]).length,0);
+const inputs=[{id:'a',cooldown:2,lock:1,first:0},{id:'b',cooldown:2,lock:1,first:0}];
+const r=f.summonRotationScenario(groups[0],inputs,6);assert.equal(r.events.length,6);assert.equal(r.counts[0].count,3);assert.equal(r.counts[1].count,3);assert.equal(r.verified,false);
+assert.equal(f.summonRotationScenario(groups[0],inputs.slice(0,1),6),null);
+assert.equal(f.summonRotationScenario(groups[0],[inputs[0],{...inputs[1],id:'unknown'}],6),null);
+assert.equal(f.summonRotationScenario(groups[0],[inputs[0],{...inputs[1],id:'a'}],6),null);
+assert.equal(f.summonRotationScenario(groups[0],[inputs[0],{...inputs[1],lock:NaN}],6),null);
+assert.match(js,/summonRotationMarkup\(x\)/);
+}
