@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.86"
+VERSION = "0.87"
 
 def configure_workspace(app):
     import os
@@ -1038,6 +1038,11 @@ def database_health(app):
             if l.get("stats") and not l.get("error"):resolved+=1
     return {"items":len(items),"skills":len(skill_index(app)),"linked":linked,"resolvedLinks":resolved,"itemStatus":bulk_status(app),"skillStatus":skill_status(app)}
 
+def client_disconnected(exc):
+    # Restrict suppression to connection termination, not arbitrary I/O errors.
+    return isinstance(exc,(BrokenPipeError,ConnectionResetError,ConnectionAbortedError)) or (
+        isinstance(exc,OSError) and getattr(exc,"winerror",None) in (10053,10054))
+
 def live_update_handler(app):
     import threading, update_ui
     from urllib.parse import urlparse
@@ -1051,6 +1056,13 @@ def live_update_handler(app):
         return original_export(c)
     app.run_export = remember_config
     class LiveHandler(app.Handler):
+        def send(self,*args,**kwargs):
+            try:
+                return super().send(*args,**kwargs)
+            except OSError as exc:
+                if not client_disconnected(exc):raise
+                self.close_connection=True
+                return None
         def do_GET(self):
             from urllib.parse import unquote
             path=urlparse(self.path).path
@@ -1287,6 +1299,11 @@ if __name__=="__main__":
         assert boss_record_evidence("records/test.dbr",{"Class":"Monster","characterLife":"charLevel*100","defensiveFire":"50"})["effectiveStatsVerified"] is False
         assert pet_direct_root_paths("records/skills/playerclass03/summon.dbr\n  spawnObjects: records/skills/playerclass08/not_a_header.dbr\nrecords/skills/playerclass08/sub/root.dbr\nrecords/skills/playerclass03/pets/creature.dbr\n")==["records/skills/playerclass03/summon.dbr","records/skills/playerclass08/sub/root.dbr"]
         assert pet_root_candidates(["records/skills/playerclass03/a.dbr","records/skills/playerclass08/pets/a.dbr","records/skills/playerclass08/b.dbr","records/skills/playerclass06/a.dbr"])==["records/skills/playerclass03/a.dbr","records/skills/playerclass08/b.dbr"]
+        assert client_disconnected(BrokenPipeError())
+        assert client_disconnected(ConnectionAbortedError())
+        assert client_disconnected(ConnectionResetError())
+        assert not client_disconnected(PermissionError())
+        assert not client_disconnected(OSError("disk failure"))
         import json, threading, types
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from urllib.request import build_opener, ProxyHandler
