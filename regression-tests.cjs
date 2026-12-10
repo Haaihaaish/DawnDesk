@@ -1474,3 +1474,14 @@ const r=a.rawRRStackComparison(p,effects,1,6,10000,60);
 assert.equal(r.baseline.total,120);assert.ok(Math.abs(r.adjusted.total-378.78)<1e-8);assert.equal(r.verified,false);
 assert.match(js,/rawRRStackEnabled/);
 }
+
+{
+const read=new Function(extract('farmAccessState','readFarmAccessState')+'return farmAccessState')();
+assert.equal(read('{"difficulty":"Veteran","Normal":{"Town":true}}').ok,true);
+assert.equal(read('{"difficulty":"Veteran","Normal":{"Town":true}}').value.Normal.Town,true);
+const p=new Function(extract('portablePlans','portableCurrentPlans')+'return portablePlans')();
+assert.equal(p({farm:{difficulty:'Veteran',Normal:{Town:true}}},[],[],['Town']).farm.difficulty,'Veteran');
+assert.equal(p({farm:{difficulty:'Veteran',Normal:{Town:true}}},[],[],['Town']).farm.Normal.Town,true);
+assert.match(js,/a\.difficulty==='Veteran'\?'Normal':a\.difficulty/);
+assert.match(js,/opts\(\['Normal','Veteran','Elite','Ultimate'\],difficulty\)/);
+}
