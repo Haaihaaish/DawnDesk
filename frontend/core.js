@@ -1936,7 +1936,7 @@ function armySnapshot(d){
  const playerSkills=named.filter(n=>named.indexOf(n)===named.lastIndexOf(n));
  const kitSkills=groups.flatMap(g=>g.skills).filter(s=>s.rank>0).map(s=>({name:s.name,rank:s.rank,lines:s.lines}));
  const kitDevotions=nativeDevotions(d).filter(x=>x.stars>0).map(x=>({name:x.name,stars:x.stars,lines:x.lines}));
- return {scenario,rows,notes,defenses,offense,protection,bonusEntries,extraPetEvidence,equipmentTriggers,playerSkills,kitSkills,kitDevotions,summonGear,skeleton:armySkeletonFields(groups,skeletonGear)};
+ return {scenario,rows,notes,defenses,offense,protection,bonusEntries,extraPetEvidence,equipmentTriggers,playerSkills,kitSkills,kitDevotions,summonGear,skeleton:armySkeletonFields(groups,skeletonGear),rankRows:rankEvidence(d)};
 }
 // Only compare a simple skill report containing direct numeric fields. Sub-ability
 // headings, ranges and conditional text require a richer attack identity.
@@ -2152,11 +2152,25 @@ function loadoutSensitivityMarkup(x){
  const rows=reportedPetBonusSensitivity(x.gear);
  return '<details><summary>Isolated reported damage multiplier comparison</summary><p>For a fixed hypothetical raw hit, only explicitly reported all-damage and typed pet percentages present on both sides are compared. Assumes additive percentages, identical base damage and unchanged skill mechanics. Not a gear recommendation or effective DPS.</p>'+(rows.length?rows.map(r=>'<p>'+esc(r.type)+' · '+r.current.toFixed(3)+'× → '+r.alternative.toFixed(3)+'× · '+(r.relative>0?'+':'')+r.relative.toFixed(2)+'% hypothetical relative change</p>').join(''):'<p>No damage type has both required explicit totals on both reports.</p>')+'</details>';
 }
+function pairedLoadoutRankRows(left,right){
+ const key=r=>String(r.mastery||'').trim().toLowerCase()+'|'+String(r.name||'').trim().toLowerCase();
+ const a=new Map(cabalistRankAudit(left||[]).map(r=>[key(r),r])),b=new Map(cabalistRankAudit(right||[]).map(r=>[key(r),r]));
+ return [...new Set([...a.keys(),...b.keys()])].map(k=>{
+ const x=a.get(k),y=b.get(k),current=x?.calibratedEstimate??null,alternative=y?.calibratedEstimate??null;
+ const comparable=current!==null&&alternative!==null&&x.saved===y.saved;
+ return {name:(x||y).name,current,alternative,delta:comparable?alternative-current:null,reason:comparable?'Conditional paired-export estimate':current!==null&&alternative!==null?'Invested ranks changed; equipment-only delta withheld':'Missing or ambiguous rank evidence',verified:false};
+ });
+}
+function pairedLoadoutRankMarkup(a,b){
+ const rows=pairedLoadoutRankRows(a.rankRows,b.rankRows);
+ const show=v=>v===null?'Unknown':String(v);
+ return '<details open><summary>Paired-report skill rank estimates</summary><p class="muted">Only sampled structured skills with explicit gear totals are eligible. Estimates are diagnostic, not verified effective ranks. Equipment-only differences require matching invested ranks.</p>'+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Skill</th><th>Current</th><th>Alternative</th><th>Change</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.name)+'<br><small>'+esc(r.reason)+'</small></td><td>'+show(r.current)+'</td><td>'+show(r.alternative)+'</td><td>'+show(r.delta)+'</td></tr>').join('')+'</tbody></table></div>':'<p>No rank rows available in the reports.</p>')+'</details>';
+}
 function loadoutSimulationMarkup(a,b){
  const x=loadoutSimulationReadiness(a,b);
  if(!x)return '<p>Automatic loadout comparison requires matching character, class, level and known difficulty.</p>';
  const fmt=v=>v===null?'Not reported':String(v)+'%';
- return '<section class="army-card"><h3>Automatic loadout evidence comparison</h3><p><strong>Simulation blocked — no automatic winner</strong></p><p>Compare reported equipment bonuses and combat-source coverage from the two selected reports. These are evidence differences, not effective damage differences.</p><details open><summary>Reported additive pet damage bonuses</summary>'+(x.gear.length?'<div class="boss-compare-grid">'+x.gear.map(g=>'<div class="army-card"><strong>'+esc(g.type)+'</strong><p>Current: '+fmt(g.current)+' · Alternative: '+fmt(g.alternative)+'</p><small>'+(g.delta===null?'Delta unavailable':(g.delta>0?'+':'')+g.delta+' percentage points')+'</small></div>').join('')+'</div>':'<p>No supported explicit bonus values reported.</p>')+'<p class="muted">Excluded or unsupported bonus entries: '+x.excluded[0]+' current / '+x.excluded[1]+' alternative. Unreported is not zero. Totals include only supported explicit equipment tooltip lines.</p></details>'+loadoutSensitivityMarkup(x)+'<details><summary>Source-level blockers ('+x.sources.length+')</summary>'+x.sources.map(k=>'<p><strong>'+esc(k.name)+'</strong> · '+esc(k.kind)+'<br><small>'+esc(k.issues.join('; '))+'</small></p>').join('')+'</details><p class="muted">'+esc(x.blockers.join('; '))+'</p></section>';
+ return '<section class="army-card"><h3>Automatic loadout evidence comparison</h3><p><strong>Simulation blocked — no automatic winner</strong></p><p>Compare reported equipment bonuses and combat-source coverage from the two selected reports. These are evidence differences, not effective damage differences.</p>'+pairedLoadoutRankMarkup(a,b)+'<details open><summary>Reported additive pet damage bonuses</summary>'+(x.gear.length?'<div class="boss-compare-grid">'+x.gear.map(g=>'<div class="army-card"><strong>'+esc(g.type)+'</strong><p>Current: '+fmt(g.current)+' · Alternative: '+fmt(g.alternative)+'</p><small>'+(g.delta===null?'Delta unavailable':(g.delta>0?'+':'')+g.delta+' percentage points')+'</small></div>').join('')+'</div>':'<p>No supported explicit bonus values reported.</p>')+'<p class="muted">Excluded or unsupported bonus entries: '+x.excluded[0]+' current / '+x.excluded[1]+' alternative. Unreported is not zero. Totals include only supported explicit equipment tooltip lines.</p></details>'+loadoutSensitivityMarkup(x)+'<details><summary>Source-level blockers ('+x.sources.length+')</summary>'+x.sources.map(k=>'<p><strong>'+esc(k.name)+'</strong> · '+esc(k.kind)+'<br><small>'+esc(k.issues.join('; '))+'</small></p>').join('')+'</details><p class="muted">'+esc(x.blockers.join('; '))+'</p></section>';
 }
 function fullKitPanel(a,b){
  const kit=fullKitCoverage(a,b),sources=kit.filter(x=>x.kind==='Summon'||x.kind==='Player attack'),effects=kit.filter(x=>!sources.includes(x));
