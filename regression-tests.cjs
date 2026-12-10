@@ -1418,3 +1418,19 @@ assert.equal(fn('records/skills/x.dbr',[]),'Readable skill');
 assert.match(fn('records/skills/y.dbr',[{record:'records/skills/y.dbr',name:'Internal2'}]),/name unresolved/);
 assert.equal(fn('records/skills/z.dbr',[{record:'records/skills/z.dbr',name:'Known skill'}]),'Known skill');
 }
+
+{
+const a=new Function('itemRecordKey','equipLevel',extract('farmOwnershipTierEvidence','farmOwnershipTierMarkup')+'return farmOwnershipTierEvidence')(s=>typeof s==='string'&&s.startsWith('records/items/')?s:'',x=>Number.isSafeInteger(x)&&x>=0?x:null);
+const key='records/items/target.dbr',base={record:key,level:32};
+const owned=[{exact:true,key,level:32,i:{name:'Same'}},{exact:true,key:'records/items/low.dbr',level:20,i:{name:'Low'}},{exact:true,key:'records/items/high.dbr',level:52,i:{name:'High'}},{exact:true,key:'records/items/other.dbr',level:32,i:{name:'Other'}},{exact:false,key:'',level:20,i:{name:'Name only'}}];
+const x=a(base,owned);
+assert.equal(x.exact,1);assert.equal(x.lower.length,1);assert.equal(x.higher.length,1);assert.equal(x.sameLevelOther.length,1);assert.equal(x.unknown.length,1);
+assert.equal(a(null,owned).unknown.length,5);
+assert.equal(a(base,[{...owned[1],level:null}]).unknown.length,1);
+const b=new Function('itemRecordKey',extract('farmAcquisitionSummary','farmDiscoveryPanel')+'return {farmAcquisitionSummary,farmAcquisitionLabel}')(s=>s||'');
+const p=b.farmAcquisitionSummary([],()=>[],{loot:true,blueprint:false});
+assert.equal(p.status,'Partial index coverage');assert.equal(p.verifiedRoute,false);assert.match(b.farmAcquisitionLabel(p),/inconclusive/);
+assert.equal(b.farmAcquisitionSummary([],()=>[],{loot:false,blueprint:true}).status,'Partial index coverage');
+assert.equal(b.farmAcquisitionSummary([],()=>[],{loot:true,blueprint:true}).status,'No indexed reference');
+assert.match(js,/farmOwnershipTierMarkup\(r.base,r.owned\)/);
+}
