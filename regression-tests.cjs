@@ -1155,7 +1155,7 @@ assert.equal(api.skeletonCapacityBreakdown({...s,gear:[{line:'2 Summon Limit'}]}
 assert.equal(api.skeletonCapacityBreakdown({...s,gear:[{line:'-1 Summon Limit'}]},[]).subtotal,6);
 assert.match(api.skeletonCapacityMarkup(s,[]),/Conditional estimate: 9/);
 assert.match(api.skeletonCapacityMarkup(s,['missing tooltip']),/Conditional known subtotal: 9/);
-assert.match(js,/skeletonCapacityMarkup\(evidence.skeleton,evidence.notes\)/);
+assert.match(js,/summonArithmeticMarkup\(summonModifierLedger\(roster,evidence.kitSkills,evidence.summonGear\)/);
 }
 
 {
@@ -1267,13 +1267,14 @@ assert.match(js,/rawCombinedEnabled/);
 const a=new Function(extract('petPopulationEvidence','petPopulationMarkup')+extract('summonNumbers','signedSummonModifiers')+'return petPopulationRoster')();
 const rows=new Map([['mastery|raise skeletons',[{name:'Raise Skeletons',lines:['3 Summon Limit']}]],['mastery|summon hellhound',[{name:'Summon Hellhound',lines:['1 Summon Limit']}]]]);
 const skeleton={stats:{limit:3},limit:4,gear:[{line:'+2 Summon Limit'}]};
-const x=a(rows,[],[{target:'Summon Hellhound',item:'Test',line:'+1 Summon Limit'}],[],skeleton);
+const support=[{name:'Undead Legion',rank:12,lines:['4 Summon Limit']}],gear=[{target:'Raise Skeletons',item:'Warden',slot:'Weapon',line:'2 Summon Limit'},{target:'Summon Hellhound',item:'Test',line:'+1 Summon Limit'}];
+const x=a(rows,support,gear,[],skeleton);
 assert.equal(x[0].capacityCandidate.value,9);
 assert.equal(x[0].capacityCandidate.verified,false);
 assert.equal(x[0].capacityUnresolved,true);
 assert.equal(x[1].capacityCandidate.value,2);
 assert.equal(x[1].capacityUnresolved,true);
-assert.match(a(rows,[],[],['missing gear'],skeleton)[0].capacityCandidate.reason,/Incomplete/);
+assert.match(a(rows,support,gear,['missing gear'],skeleton)[0].capacityCandidate.reason,/Incomplete/);
 assert.equal(a(rows,[],[],[],null)[0].capacityCandidate.value,3);
 }
 
@@ -1376,4 +1377,15 @@ assert.equal(x.baseline.total,90);assert.equal(x.adjusted.total,120);assert.equa
 assert.equal(a.rawSharedSkillComparison(p,s,'unknown',1,6,10000,0),null);
 assert.equal(a.rawSharedSkillComparison({actors:[actor('other','Cold')]},s,'test aura',1,6,10000,0),null);
 assert.match(js,/rawSharedEnabled/);
+}
+
+{
+const a=new Function(extract('scopedSummonArithmetic','summonArithmeticMarkup')+'return scopedSummonArithmetic')();
+const row={name:'Raise Skeletons',rawLimit:3,rawRecharge:18,linked:[{name:'Undead Legion',lines:['5 Summon Limit','-6 Second Skill Recharge']}],direct:[{target:'Raise Skeletons',item:'Warped Warden’s Judgment of Caged Souls',slot:'Weapon',line:'1 Summon Limit'},{target:'Raise Skeletons',item:'Warped Warden’s Judgment of Caged Souls',slot:'Weapon',line:'-1 Second Skill Recharge'}]};
+const x=a(row,[]);
+assert.equal(x.limit,9);assert.equal(x.recharge,11);assert.equal(x.verified,false);assert.equal(x.fields.limit.length,2);
+assert.equal(a({...row,direct:[]},[]).limit,8);
+assert.equal(a(row,['missing tooltip']).partial,true);
+assert.equal(a({...row,direct:[{...row.direct[0],target:'Undead Legion'}]},[]).limit,8);
+assert.equal(a({...row,direct:[{...row.direct[0],slot:''}]},[]).partial,true);
 }
