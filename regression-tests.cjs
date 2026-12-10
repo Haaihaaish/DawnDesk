@@ -1175,5 +1175,20 @@ assert.equal(x.rows[4].linked.length,0);
 assert.equal(x.unmapped[0].name,'Blood of Dreeg');
 assert.equal(x.unassigned.length,1);
 assert.equal(x.rows.every(r=>!r.verified),true);
-assert.match(js,/summonModifierMarkup\(roster,evidence.kitSkills,evidence.summonGear\)/);
+assert.match(js,/summonModifierMarkup\(roster,evidence.kitSkills,evidence.summonGear,evidence.notes\)/);
+}
+
+{
+const fn=new Function(extract('scopedSummonArithmetic','summonArithmeticMarkup')+'return scopedSummonArithmetic')();
+const row={name:'Summon Hellhound',rawLimit:1,rawRecharge:18,linked:[{name:'Support',lines:['-2 Seconds Skill Recharge']}],direct:[{target:'Summon Hellhound',item:'Gear',slot:'Head',line:'+1 Summon Limit'}]};
+const x=fn(row,[]);
+assert.equal(x.limit,2);assert.equal(x.recharge,16);assert.equal(x.verified,false);
+assert.equal(fn(row,['missing gear']).partial,true);
+assert.equal(fn({...row,rawLimit:null},[]).limit,null);
+assert.equal(fn({...row,direct:[{target:'Support',item:'Gear',line:'+1 Summon Limit'}]},[]).partial,true);
+assert.equal(fn({...row,direct:[{target:row.name,item:'Gear',line:'1 Summon Limit'}]},[]).partial,true);
+assert.equal(fn({...row,direct:[...row.direct,...row.direct]},[]).partial,true);
+assert.equal(fn({...row,direct:[{target:row.name,item:'Gear',line:'+0.5 Summon Limit'}]},[]).partial,true);
+assert.equal(fn({...row,rawRecharge:1},[]).recharge,null);
+assert.match(js,/summonArithmeticMarkup\(r,notes\)/);
 }
