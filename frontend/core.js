@@ -2468,7 +2468,7 @@ function portablePlans(p,skillNames,devotionNames,areas){
  const points=(v,names)=>Object.fromEntries(names.filter(k=>Number.isInteger(source(v)[k])&&source(v)[k]>0&&source(v)[k]<=100).map(k=>[k,source(v)[k]]));
  const skills=points(p.skills,skillNames),devotions=points(p.devotions,devotionNames);
  devotions.goals=Object.fromEntries(devotionNames.filter(k=>source(source(p.devotions).goals)[k]===true).map(k=>[k,true]));
- const farm=source(p.farm),access={difficulty:['Normal','Elite','Ultimate'].includes(farm.difficulty)?farm.difficulty:'Normal'};
+ const farm=source(p.farm),access={difficulty:['Normal','Veteran','Elite','Ultimate'].includes(farm.difficulty)?farm.difficulty:'Normal'};
  for(const diff of ['Normal','Elite','Ultimate'])access[diff]=Object.fromEntries(areas.filter(k=>source(farm[diff])[k]===true).map(k=>[k,true]));
  return {skills,devotions,farm:access};
 }
