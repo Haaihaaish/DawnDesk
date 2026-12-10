@@ -291,3 +291,7 @@ Block conservative automatic swap suggestions for current equipment with support
 ## v1.0.0-rc.11 conditional activation sensitivity
 
 Prepared encounter includes enabled reported proc candidates and optional expected activation calculation with explicitly assumed independent regularly spaced eligible events, initially ready and deterministic cooldown. Bounded probability recurrence, no inferred event rate, actual binding, damage, uptime or whole-kit total. 1379 JS adapter assertions passed; inline syntax checked; HTML 454145 bytes below updater limit. Windows/browser and game validation pending. Backend v0.86 unchanged.
+
+## v1.0.0-rc.12 encounter workflow and coverage review
+
+Show per-category candidate coverage and explicit unresolved/disabled status after preparation, quick links to raw subset diagnostics and hypothetical comparison, proc trigger context in source details, invalidate cached proc selection on encounter edits, validate selection index, and reuse assembled kit in diagnostics rather than recomputing skill index. 1390 JS adapter assertions passed; integrated syntax checked; HTML 455738 bytes below updater limit. Browser/Windows runtime, actual performance and effective combat remain unverified. Backend v0.86 unchanged.
