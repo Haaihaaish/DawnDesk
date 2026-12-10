@@ -1668,3 +1668,15 @@ assert.equal(f([a],[{...b,gear:null}])[0].delta,null);
 assert.equal(f([a],[b])[0].verified,false);
 assert.match(js,/pairedLoadoutRankMarkup\(a,b\)/);
 }
+
+{
+const f=new Function(extract('combatModifierLine','sharedPetSkillEvidence')+extract('pairedSupportEvidence','pairedSupportMarkup')+'return pairedSupportRows')();
+const a={name:'Will of the Crypt',rank:7,lines:['47 Vitality Damage','+68% Vitality Damage']},b={...a,rank:9,lines:['50 Vitality Damage','+75% Vitality Damage']};
+const r=f([a],[b]);assert.equal(r.length,2);assert.equal(r[0].delta,3);assert.equal(r[1].delta,7);assert.match(r[0].scope,/Raise Skeletons/);
+assert.equal(f([a],[])[0].delta,null);
+assert.equal(f([a,a],[b])[0].current,null);
+assert.equal(f([{...a,lines:['47 Vitality Damage','48 Vitality Damage']}],[b])[0].current,null);
+const storm={name:'Storm Spirit',rank:4,lines:['Bonus to All Pets','  +38% Elemental Damage','+13 Elemental Damage']};
+const sr=f([storm],[storm]);assert.equal(sr.length,2);assert.equal(sr[0].scope,'Explicit all-pet section');assert.match(sr[1].scope,/Summon Familiar/);assert.equal(sr[0].verified,false);
+assert.match(js,/pairedSupportMarkup\(a,b\)/);
+}
