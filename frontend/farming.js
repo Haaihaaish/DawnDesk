@@ -91,10 +91,13 @@ function farmTradeoffMarkup(x){
  (x.triggers.length?'<p class="warn">Current gear has '+x.triggers.length+' reported conditional triggers; activation and replacement impact unresolved.</p>':'')+'</div>';
 }
 function farmWeaponHands(base){
- const kind=String(base?.kind||base?.stats?.Class||base?.stats?.class||'').trim();
- if(/(?:^|_)2h(?:$|_)|two[- ]handed/i.test(kind))return 2;
- if(/(?:^|_)1h(?:$|_)|one[- ]handed/i.test(kind))return 1;
- return null;
+ const kind=String(base?.kind||base?.stats?.Class||base?.stats?.class||'').trim(),path=String(base?.record||'').toLowerCase().replace(/\\/g,'/');
+ const values=new Set();
+ if(/2h(?:$|_)|two[- ]handed/i.test(kind))values.add(2);
+ if(/1h(?:$|_)|one[- ]handed/i.test(kind)||/^WeaponMelee_(?:Dagger|Mace|Sword|Axe|Scepter)$/i.test(kind))values.add(1);
+ const p=path.match(/\/gearweapons\/(?:swords|blunt|axes|guns|ranged|melee)([12])h\//);
+ if(p)values.add(Number(p[1]));
+ return values.size===1?[...values][0]:null;
 }
 function farmReplacementSet(x,base,equipment){
  const items=Array.isArray(equipment)?equipment:[];
@@ -214,7 +217,8 @@ function farmIndexedCandidates(items,level,excluded,owned){
  if(!record||!name||excluded.has(name)||owned.has(record))continue;
  const sl=slot({fields:{basename:record}});
  if(!validSlots.has(sl))continue;
- const signature=JSON.stringify([name,req,v.stats||{},v.linkedEffects||[],v.kind||'']);
+ const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+ const signature=JSON.stringify(canonical([name,req,v.stats||{},v.linkedEffects||[],v.kind||'']));
  if(seen.has(record)){if(seen.get(record)!==signature)conflicts.add(record);continue}
  seen.set(record,signature);
  const stats=v.stats||{},links=Array.isArray(v.linkedEffects)?v.linkedEffects:[],reasons=[];
