@@ -1192,3 +1192,13 @@ assert.equal(fn({...row,direct:[{target:row.name,item:'Gear',line:'+0.5 Summon L
 assert.equal(fn({...row,rawRecharge:1},[]).recharge,null);
 assert.match(js,/summonArithmeticMarkup\(r,notes\)/);
 }
+
+{
+const api=new Function(extract('petPopulationEvidence','petPopulationMarkup')+extract('summonNumbers','signedSummonModifiers')+'return petPopulationRoster')();
+const rows=new Map([['mastery|summon hellhound',[{name:'Summon Hellhound',lines:['1 Summon Limit']}]]]);
+assert.equal(api(rows,[],[],[])[0].capacityUnresolved,false);
+assert.equal(api(rows,[],[{target:'Summon Hellhound',item:'Gear',line:'+1 Summon Limit'}],[])[0].capacityUnresolved,true);
+assert.equal(api(rows,[],[],['Missing equipment'])[0].capacityUnresolved,true);
+assert.equal(api(rows,[],[],[])[0].limit,1);
+assert.match(js,/petPopulationRoster\(evidence.rows,evidence.kitSkills,evidence.summonGear,evidence.notes\)/);
+}
