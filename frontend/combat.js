@@ -1422,6 +1422,22 @@ function resetAutoEncounterCategories(){
  autoEncounterDisabled=[];preparedProcCandidates=[];refreshAutoCategoryCount();const n=el('autoEncounterResult');if(n){const section=n.closest('section');for(const box of section?.querySelectorAll('input[type=checkbox]')||[])box.checked=true;n.textContent='All categories enabled. Prepare the encounter again.'}
 }
 function invalidateAutoEncounter(){preparedProcCandidates=[];invalidateBossSearchEvidence();const n=el('autoEncounterResult');if(n)n.textContent='Target or difficulty changed. Prepare the encounter again.'}
+function assumedCooldown(base,flat,percent){
+ if(![base,flat,percent].every(Number.isFinite)||base<=0||base>3600||flat<0||flat>=base||percent<0||percent>=100)return null;
+ const remaining=base-flat,result=remaining*(1-percent/100);
+ return result>=.01?{base,flat,percent,remaining,result,verified:false}:null;
+}
+function assumedProcUptime(chance,interval,cooldown,horizon,duration){
+ const summary=assumedProcExpectation(chance,interval,cooldown,horizon);
+ if(!summary||!Number.isFinite(duration)||duration<0||duration>3600||duration>cooldown||cooldown<=0)return null;
+ const success=new Float64Array(summary.events);let blocked=0,occupied=0;
+ for(let i=0;i<summary.events;i++){
+ if(i>=summary.spacing)blocked-=success[i-summary.spacing];
+ const p=Math.max(0,Math.min(1,1-blocked))*chance/100;
+ success[i]=p;blocked+=p;occupied+=p*Math.min(duration,Math.max(0,horizon-i*interval));
+ }
+ return {...summary,occupied,uptime:occupied/horizon,verified:false};
+}
 function assumedProcExpectation(chance,interval,cooldown,horizon){
  if(!Number.isFinite(chance)||chance<0||chance>100||!Number.isFinite(interval)||interval<.05||interval>3600||!Number.isFinite(cooldown)||cooldown<0||cooldown>3600||!Number.isFinite(horizon)||horizon<=0||horizon>3600)return null;
  const events=Math.ceil(horizon/interval-1e-10),spacing=Math.max(1,Math.ceil(cooldown/interval-1e-10));
@@ -1440,14 +1456,17 @@ let preparedProcCandidates=[];
 function procExpectationMarkup(sources){
  preparedProcCandidates=(sources||[]).filter(x=>x.kind==='proc candidate'&&Number.isFinite(x.chance)&&x.chance>=0&&x.chance<=100);
  if(!preparedProcCandidates.length)return '';
- return '<details class="boss-settings"><summary>Conditional activation sensitivity · '+preparedProcCandidates.length+' reported candidates</summary><p>Optional experiment, not automatic game behaviour. Assumes independent eligible events at a fixed interval, one cooldown, initially ready. No actual binding, damage, stacking or uptime inferred. Not added to pet totals.</p><div class="boss-inputs"><label>Reported candidate<select id="procCandidate">'+preparedProcCandidates.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+' · '+esc(x.source||'')+' · '+esc(x.trigger)+' · '+x.chance+'%</option>').join('')+'</select></label><label>Assumed eligible event interval (s)<input id="procEventInterval" type="number" min=".05" step=".05" value="1"></label><label>Assumed cooldown (s)<input id="procCooldown" type="number" min="0" step=".1" placeholder="Required"></label><label>Window (s)<input id="procHorizon" type="number" min=".05" value="30"></label></div><button onclick="runProcExpectation()">Preview expected activations</button><div id="procExpectationResult" role="status"></div></details>';
+ return '<details class="boss-settings"><summary>Conditional activation sensitivity · '+preparedProcCandidates.length+' reported candidates</summary><p>Optional experiment, not automatic game behaviour. Assumes independent eligible events at a fixed interval, one cooldown, initially ready. No actual binding, damage or stacking inferred. Optional duration estimates nonoverlapping uptime only; cooldown modifiers use assumed flat-then-percent order, not verified game mechanics. Not added to pet totals.</p><div class="boss-inputs"><label>Reported candidate<select id="procCandidate">'+preparedProcCandidates.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+' · '+esc(x.source||'')+' · '+esc(x.trigger)+' · '+x.chance+'%</option>').join('')+'</select></label><label>Assumed eligible event interval (s)<input id="procEventInterval" type="number" min=".05" step=".05" value="1"></label><label>Assumed cooldown (s)<input id="procCooldown" type="number" min="0" step=".1" placeholder="Required"></label><label>Window (s)<input id="procHorizon" type="number" min=".05" value="30"></label><label>Optional effect duration (s)<input id="procDuration" type="number" min="0" placeholder="Unknown"></label><label>Optional flat cooldown reduction (s)<input id="procFlat" type="number" min="0" value="0"></label><label>Optional cooldown reduction (%)<input id="procPercent" type="number" min="0" max="99" value="0"></label></div><button onclick="runProcExpectation()">Preview expected activations</button><div id="procExpectationResult" role="status"></div></details>';
 }
 function runProcExpectation(){
  const n=el('procExpectationResult');if(!n)return;
  const read=id=>{const v=el(id)?.value;return typeof v==='string'&&v.trim()!==''?Number(v):NaN};
  const selected=read('procCandidate');const p=Number.isSafeInteger(selected)&&selected>=0?preparedProcCandidates[selected]:null;
- const x=p&&assumedProcExpectation(p.chance,read('procEventInterval'),read('procCooldown'),read('procHorizon'));
- n.textContent=x?x.events+' assumed eligible events · '+x.expected.toFixed(3)+' expected activations · hypothetical only; not effective DPS.':'Invalid or missing assumptions.';
+ const base=read('procCooldown'),flat=read('procFlat'),percent=read('procPercent'),duration=read('procDuration');
+ const cd=flat===0&&percent===0&&base===0?{result:0}:assumedCooldown(base,flat,percent);
+ const x=p&&cd&&assumedProcExpectation(p.chance,read('procEventInterval'),cd.result,read('procHorizon'));
+ const u=x&&Number.isFinite(duration)?assumedProcUptime(p.chance,read('procEventInterval'),cd.result,read('procHorizon'),duration):null;
+ n.textContent=x?x.events+' assumed eligible events · '+x.expected.toFixed(3)+' expected activations · assumed cooldown '+cd.result.toFixed(3)+' s'+(u?' · expected uptime '+(u.uptime*100).toFixed(1)+'%':Number.isFinite(duration)?' · uptime withheld: overlapping or invalid duration':' · uptime unknown')+' · hypothetical only; not effective DPS.':'Invalid or missing assumptions.';
 }
 function encounterReadinessRows(plan){
  const categories=plan?.categories||[];
