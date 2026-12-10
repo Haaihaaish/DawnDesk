@@ -295,3 +295,7 @@ Prepared encounter includes enabled reported proc candidates and optional expect
 ## v1.0.0-rc.12 encounter workflow and coverage review
 
 Show per-category candidate coverage and explicit unresolved/disabled status after preparation, quick links to raw subset diagnostics and hypothetical comparison, proc trigger context in source details, invalidate cached proc selection on encounter edits, validate selection index, and reuse assembled kit in diagnostics rather than recomputing skill index. 1390 JS adapter assertions passed; integrated syntax checked; HTML 455738 bytes below updater limit. Browser/Windows runtime, actual performance and effective combat remain unverified. Backend v0.86 unchanged.
+
+## v1.0.0-rc.13 encounter state hardening
+
+Respect category exclusions in raw summon, optional gear, conversion and generic effect calculations. Clear prepared proc candidates on category changes, reset and rerender. Invalidate raw enemy evidence on target/difficulty or manual record query edits and discard stale asynchronous results by generation. Preserve last queried fragment on rerender. 1400 JS adapter assertions passed; integrated syntax checked; HTML 457136 bytes below updater limit. Browser/Windows and actual mechanics validation pending; no verified whole-kit simulation. Backend v0.86 unchanged.
