@@ -234,6 +234,13 @@ function combatExplicitSchedule(schedule,horizon){
  if(schedule.some((t,i)=>!Number.isFinite(t)||t<0||t>=horizon||(i>0&&t<=schedule[i-1])))return null;
  return schedule;
 }
+function cycleActiveAt(v,at){
+ const elapsed=at-v.offset,eps=1e-9;
+ if(elapsed< -eps)return false;
+ if(v.down===0)return true;
+ const period=v.active+v.down,phase=Math.max(0,elapsed)%period;
+ return phase< v.active-eps||period-phase<=eps;
+}
 function combatArmyScenario(sources,defence,horizon,health){
  // Deterministic hypothetical independent actors; simultaneous hits share a timestamp.
  if(!Array.isArray(sources)||!sources.length||sources.length>100||!Number.isFinite(horizon)||horizon<=0||horizon>3600||!Number.isFinite(health)||health<=0||health>1e15)return null;
@@ -258,7 +265,7 @@ function combatArmyScenario(sources,defence,horizon,health){
  if(x.typedBuffs!==undefined&&(typedList.some(v=>typeof v.id!=='string'||!v.id.trim())||new Set(typedList.map(v=>v.id)).size!==typedList.length)){blocked.push({id:x.id,reason:'Duplicate or missing typed buff identity'});continue}
  const rr=x.rrEffects;
  if(rr!==undefined&&(rrActiveEffects(rr,0)===null||x.components.some(c=>!rrStackCandidate(defence.resists[c.type],c.type,rr)||defence.reduction[c.type]!==0))){blocked.push({id:x.id,reason:'Invalid or overlapping resistance reduction assumptions'});continue}
- const activeAt=(v,at)=>at>=v.offset&&(v.down===0||(at-v.offset)%(v.active+v.down)<v.active);
+ const activeAt=(v,at)=>cycleActiveAt(v,at);
  const schedule=Array.isArray(x.schedule)?combatExplicitSchedule(x.schedule,horizon):null;
  const ticks=schedule?schedule.length:Math.max(0,Math.ceil((horizon-x.first)/x.interval));
  budget+=ticks*x.count;
@@ -549,7 +556,7 @@ function rrActiveEffects(effects,at){
  ids.add(e.id);
  const v=e.cycle;
  if(v!==undefined&&(!v||!Number.isFinite(v.active)||v.active<=0||v.active>3600||!Number.isFinite(v.down)||v.down<0||v.down>3600||!Number.isFinite(v.offset)||v.offset<0||v.offset>3600))return null;
- if(!v||at>=v.offset&&(v.down===0||(at-v.offset)%(v.active+v.down)<v.active))active.push(e);
+ if(!v||cycleActiveAt(v,at))active.push(e);
  }
  return active;
 }
@@ -559,7 +566,7 @@ function rawRRStackComparison(candidates,effects,lock,horizon,health,resistance)
  const types=[...new Set(actors.flatMap(g=>g.actions.flatMap(a=>a.components.map(c=>c.type))))];
  const defence=rawScenarioDefence(types,resistance,0);if(!defence)return null;
  const rows=types.map(type=>rrStackCandidate(defence.resists[type],type,effects));
- if(rows.some(r=>!r||r.base-r.final<0||r.base-r.final>200)||rrActiveEffects(effects,0)===null)return null;
+ if(rows.some(r=>!r)||rrActiveEffects(effects,0)===null)return null;
  const baseline=combatMultiActorScenario(actors,defence,horizon,health);
  const adjusted=combatMultiActorScenario(actors.map(a=>({...a,rrEffects:effects})),defence,horizon,health);
  if(baseline?.status!=='complete hypothetical scenario'||adjusted?.status!=='complete hypothetical scenario')return null;
@@ -902,6 +909,8 @@ function scopedSummonArithmetic(row,notes){
  else if(/summon limit|recharge/i.test(g.line))issues.push('Child-skill equipment effect requires scope review: '+g.target);
  }
  const calc=(base,kind)=>{
+ const grouped=new Map();for(const f of fields[kind]){const key=JSON.stringify([f.owner,f.scope]);const values=grouped.get(key)||new Set();values.add(f.value);grouped.set(key,values)}
+ if([...grouped.values()].some(v=>v.size>1)){issues.push('Conflicting '+kind+' modifiers from the same source');return null}
  if(!Number.isFinite(base)||base<0||kind==='limit'&&!Number.isSafeInteger(base))return null;
  const v=base+fields[kind].reduce((n,x)=>n+x.value,0);
  return Number.isFinite(v)&&v>=0&&v<=1000&&(kind!=='limit'||Number.isSafeInteger(v)&&v>0)?v:null;
@@ -1402,15 +1411,14 @@ function encounterAutoPlan(plan,disabled,target,difficulty){
  blockers.push('Exact boss identity, difficulty scaling and mitigation unverified');
  return {categories,sources,blockers,audit,status:'incomplete',eligible:0,damage:null,killTime:null,fullKit:categories.every(c=>c.enabled)};
 }
-let autoEncounterPlan=null,autoEncounterDisabled=[],autoEncounterTarget='salazar',autoEncounterDifficulty='';
+let autoEncounterPlan=null,autoEncounterDisabled=[],autoEncounterTarget='salazar',autoEncounterDifficulty='',autoEncounterOverride=false;
 function automaticConfigPanel(plan){
  autoEncounterPlan=plan;preparedProcCandidates=[];
  const reported=encounterDifficulty(reportDifficulty(S?.data?.character?.difficulty));
  const selectedFarmMode=farmAccess().difficulty;
- if(!autoEncounterDifficulty&&selectedFarmMode==='Veteran'&&reported==='Normal')autoEncounterDifficulty='Veteran';
- if(!autoEncounterDifficulty&&reported)autoEncounterDifficulty=reported;
+ if(!autoEncounterOverride){const next=encounterDifficulty(selectedFarmMode)||reported;if(next!==autoEncounterDifficulty){autoEncounterDifficulty=next;invalidateAutoEncounter()}}
  const x=encounterAutoPlan(plan,autoEncounterDisabled,autoEncounterTarget,autoEncounterDifficulty);
- return '<section class="army-card"><h3>Automatic combat configuration</h3><p>All supported combat categories are included by default. No manual skill entry is required to assemble the candidate plan. Effective stats and rotations still need verification.</p><div class="boss-inputs"><label>Enemy record-name fragment<input id="autoEnemy" maxlength="48" value="'+esc(autoEncounterTarget)+'" oninput="autoEncounterTarget=this.value;invalidateAutoEncounter()"></label><label>Difficulty<select id="autoDifficulty" onchange="autoEncounterDifficulty=this.value;invalidateAutoEncounter()"><option value="">Select difficulty</option>'+['Normal','Veteran','Elite','Ultimate'].map(d=>'<option '+(d===autoEncounterDifficulty?'selected':'')+'>'+d+'</option>').join('')+'</select></label></div><button class="boss-primary" onclick="prepareAutomaticEncounter()">Prepare encounter</button><div id="autoEncounterResult" role="status"></div><details><summary>Optional combat categories (<span id="autoCategoryCount">'+x.categories.filter(c=>c.enabled).length+' / '+x.categories.length+' enabled</span>)</summary><p>Unchecked categories make this a partial-kit plan, not a complete character simulation.</p>'+x.categories.map(c=>'<label><input type="checkbox" '+(c.enabled?'checked':'')+' onchange="toggleAutoEncounterCategory(\''+c.id+'\',this.checked)"> '+esc(c.label)+(c.entries.length?' · '+c.entries.length+' candidates':' · effects to resolve')+'</label>').join('')+'<button onclick="resetAutoEncounterCategories()">Include all categories</button></details></section>';
+ return '<section class="army-card"><h3>Automatic combat configuration</h3><p>All supported combat categories are included by default. No manual skill entry is required to assemble the candidate plan. Effective stats and rotations still need verification.</p><div class="boss-inputs"><label>Enemy record-name fragment<input id="autoEnemy" maxlength="48" value="'+esc(autoEncounterTarget)+'" oninput="autoEncounterTarget=this.value;invalidateAutoEncounter()"></label><label>Difficulty ('+(autoEncounterOverride?'explicit encounter override':'following farming / report; session mode unverified')+')<select id="autoDifficulty" onchange="autoEncounterOverride=!!this.value;autoEncounterDifficulty=this.value;invalidateAutoEncounter();render()"><option value="">Follow farming / report</option>'+['Normal','Veteran','Elite','Ultimate'].map(d=>'<option '+(d===autoEncounterDifficulty?'selected':'')+'>'+d+'</option>').join('')+'</select></label></div><button class="boss-primary" onclick="prepareAutomaticEncounter()">Prepare encounter</button><div id="autoEncounterResult" role="status"></div><details><summary>Optional combat categories (<span id="autoCategoryCount">'+x.categories.filter(c=>c.enabled).length+' / '+x.categories.length+' enabled</span>)</summary><p>Unchecked categories make this a partial-kit plan, not a complete character simulation.</p>'+x.categories.map(c=>'<label><input type="checkbox" '+(c.enabled?'checked':'')+' onchange="toggleAutoEncounterCategory(\''+c.id+'\',this.checked)"> '+esc(c.label)+(c.entries.length?' · '+c.entries.length+' candidates':' · effects to resolve')+'</label>').join('')+'<button onclick="resetAutoEncounterCategories()">Include all categories</button></details></section>';
 }
 function refreshAutoCategoryCount(){const n=el('autoCategoryCount');if(n)n.textContent=encounterCategories(autoEncounterPlan).filter(c=>!autoEncounterDisabled.includes(c.id)).length+' / '+encounterCategories(autoEncounterPlan).length+' enabled'}
 function toggleAutoEncounterCategory(id,enabled){
@@ -1456,8 +1464,9 @@ let preparedProcCandidates=[];
 function procExpectationMarkup(sources){
  preparedProcCandidates=(sources||[]).filter(x=>x.kind==='proc candidate'&&Number.isFinite(x.chance)&&x.chance>=0&&x.chance<=100);
  if(!preparedProcCandidates.length)return '';
- return '<details class="boss-settings"><summary>Conditional activation sensitivity · '+preparedProcCandidates.length+' reported candidates</summary><p>Optional experiment, not automatic game behaviour. Assumes independent eligible events at a fixed interval, one cooldown, initially ready. No actual binding, damage or stacking inferred. Optional duration estimates nonoverlapping uptime only; cooldown modifiers use assumed flat-then-percent order, not verified game mechanics. Not added to pet totals.</p><div class="boss-inputs"><label>Reported candidate<select id="procCandidate">'+preparedProcCandidates.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+' · '+esc(x.source||'')+' · '+esc(x.trigger)+' · '+x.chance+'%</option>').join('')+'</select></label><label>Assumed eligible event interval (s)<input id="procEventInterval" type="number" min=".05" step=".05" value="1"></label><label>Assumed cooldown (s)<input id="procCooldown" type="number" min="0" step=".1" placeholder="Required"></label><label>Window (s)<input id="procHorizon" type="number" min=".05" value="30"></label><label>Optional effect duration (s)<input id="procDuration" type="number" min="0" placeholder="Unknown"></label><label>Optional flat cooldown reduction (s)<input id="procFlat" type="number" min="0" value="0"></label><label>Optional cooldown reduction (%)<input id="procPercent" type="number" min="0" max="99" value="0"></label></div><button onclick="runProcExpectation()">Preview expected activations</button><div id="procExpectationResult" role="status"></div></details>';
+ return '<details class="boss-settings"><summary>Conditional activation sensitivity · '+preparedProcCandidates.length+' reported candidates</summary><p>Optional experiment, not automatic game behaviour. Assumes independent eligible events at a fixed interval, one cooldown, initially ready. No actual binding, damage or stacking inferred. Optional duration estimates nonoverlapping uptime only; cooldown modifiers use assumed flat-then-percent order, not verified game mechanics. Not added to pet totals.</p><div class="boss-inputs" oninput="clearProcExpectation()" onchange="clearProcExpectation()"><label>Reported candidate<select id="procCandidate">'+preparedProcCandidates.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+' · '+esc(x.source||'')+' · '+esc(x.trigger)+' · '+x.chance+'%</option>').join('')+'</select></label><label>Assumed eligible event interval (s)<input id="procEventInterval" type="number" min=".05" step=".05" value="1"></label><label>Assumed cooldown (s)<input id="procCooldown" type="number" min="0" step=".1" placeholder="Required"></label><label>Window (s)<input id="procHorizon" type="number" min=".05" value="30"></label><label>Optional effect duration (s)<input id="procDuration" type="number" min="0" placeholder="Unknown"></label><label>Optional flat cooldown reduction (s)<input id="procFlat" type="number" min="0" value="0"></label><label>Optional cooldown reduction (%)<input id="procPercent" type="number" min="0" max="99" value="0"></label></div><button onclick="runProcExpectation()">Preview expected activations</button><div id="procExpectationResult" role="status"></div></details>';
 }
+function clearProcExpectation(){const n=el('procExpectationResult');if(n)n.textContent='Inputs changed; calculate again.'}
 function runProcExpectation(){
  const n=el('procExpectationResult');if(!n)return;
  const read=id=>{const v=el(id)?.value;return typeof v==='string'&&v.trim()!==''?Number(v):NaN};
