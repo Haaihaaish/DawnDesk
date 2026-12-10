@@ -279,3 +279,7 @@ Optional explicit resistance per direct damage type, armour and absorption profi
 ## v1.0.0-rc.8 conditional trigger candidates
 
 Extract bounded explicit percentage chance-on-event lines from invested mastery and constellation report evidence; retain owner, trigger and chance, preserve unknown devotion rank and identity. Show conditional candidates in combat kit and proc category, never schedule them or infer effective activation. Equipment proc extraction and actual event/binding/cooldown resolution pending. 1344 JS adapter assertions passed; inline syntax checked; HTML 448754 bytes below launcher limit. Windows/browser and in-game validation pending. Backend v0.86 unchanged.
+
+## v1.0.0-rc.9 equipment trigger evidence
+
+Extract explicit conditional trigger lines from complete equipped-item tooltips, preserving owner, slot and parent context. Weapon/off-hand trigger extraction requires resolved active-hand tooltip; partial and ambiguous reports excluded. Include candidates in existing combat kit and proc category. No inferred proc record, rank, event rate, damage or uptime. 1357 JS adapter assertions passed; inline syntax checked; HTML 449842 bytes below 500000-byte launcher limit. Windows/browser and game validation pending. Backend v0.86 unchanged.
