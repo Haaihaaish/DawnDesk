@@ -1864,9 +1864,10 @@ function armyBonusComparison(a,b){
 function armySkeletonFields(groups,gear){
  const skills=groups.flatMap(g=>g.skills),base=skills.filter(s=>/^Raise Skeletons$/i.test(s.name)),support=skills.filter(s=>/^Undead Legion$/i.test(s.name));
  if(base.length!==1)return null;
- const stats=summonNumbers(base[0].lines),extra=support.length===1?summonNumbers(support[0].lines):{},signed=support.length===1?signedSummonModifiers(support[0].lines):{limit:[],recharge:[]};
- const limit=signed.limit.length===1?signed.limit[0]:signed.limit.length===0&&Number.isFinite(extra.limit)?extra.limit:null;
- const recharge=signed.recharge.length===1?signed.recharge[0]:null;
+ const stats=summonNumbers(base[0].lines);
+ const x=scopedSummonArithmetic({name:'Raise Skeletons',rawLimit:0,rawRecharge:1000,linked:support.map(s=>({name:s.name,lines:s.lines})),direct:[]},[]);
+ const limit=support.length===1&&x.limit!==null&&x.fields.limit.length?x.limit:null;
+ const recharge=support.length===1&&x.recharge!==null&&x.fields.recharge.length?x.recharge-1000:null;
  return {stats,limit,recharge,gear};
 }
 function armySkeletonView(x){
