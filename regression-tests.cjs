@@ -1389,3 +1389,17 @@ assert.equal(a(row,['missing tooltip']).partial,true);
 assert.equal(a({...row,direct:[{...row.direct[0],target:'Undead Legion'}]},[]).limit,8);
 assert.equal(a({...row,direct:[{...row.direct[0],slot:''}]},[]).partial,true);
 }
+
+{
+const a=new Function(extract('cabalistRankAudit','cabalistRankAuditMarkup')+'return cabalistRankAudit')();
+const r={name:'Raise Skeletons',mastery:'Necromancer',rank:16,saved:null,gear:3};
+const x=a([r])[0];
+assert.equal(x.candidate,null);assert.equal(x.verified,false);assert.deepEqual(x.hypotheses.map(h=>h.value),[16,19]);
+assert.equal(a([{...r,saved:16}])[0].candidate,null);
+assert.equal(a([{...r,saved:16,gear:null}])[0].hypotheses.length,1);
+assert.equal(a([r,r])[0].hypotheses.length,0);
+const dev=new Function(extract('nativeDevotions','reportEffects')+'return nativeDevotions')();
+const d={sections:{"Shepherd's Crook 4/4 stars":"Pet bonus","Shepherd's Call 1/1 stars":"Proc","Hound 3/3 stars":"Other"}};
+const rows=dev(d);assert.equal(rows.length,2);assert.equal(rows[0].stars,5);assert.equal(rows[0].max,5);assert.equal(rows[0].procRank,null);assert.equal(rows[0].splitAllocation,true);
+assert.equal(dev({sections:{"Shepherd's Crook 5/5 stars":"Complete"}})[0].stars,5);
+}
