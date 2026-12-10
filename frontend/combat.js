@@ -1508,6 +1508,49 @@ function encounterScheduleEvidence(sources){
  return {id:x.id,name:x.name,record:x.record,variant:x.variant,cooldown:timing.candidateCooldown,reportedLimit:x.reportedLimit??null,interval:null,first:null,issues,verified:false};
  });
 }
+function summonRotationActors(sources){
+ const groups=new Map(),seen=new Map();
+ for(const x of sources||[])if(x&&typeof x.id==='string')seen.set(x.id,(seen.get(x.id)||0)+1);
+ for(const x of sources||[]){
+ if(x?.kind!=='pet attack'||!x.variant||!x.record||!x.id||seen.get(x.id)!==1)continue;
+ const key=JSON.stringify([String(x.name||'').trim().toLowerCase(),x.variant]);
+ if(!groups.has(key))groups.set(key,{id:key,name:x.name,variant:x.variant,actions:[]});
+ groups.get(key).actions.push({id:x.id,record:x.record,cooldown:combatTimingConstraints(x.rawTiming).candidateCooldown});
+ }
+ return [...groups.values()];
+}
+function summonRotationScenario(actor,inputs,horizon){
+ if(!actor||!Array.isArray(actor.actions)||!Array.isArray(inputs)||!inputs.length||inputs.length!==actor.actions.length)return null;
+ const available=new Map(actor.actions.map(a=>[a.id,a]));
+ if(available.size!==actor.actions.length)return null;
+ const actions=[];
+ for(const v of inputs){
+ const a=available.get(v.id);
+ if(!a||!Number.isFinite(v.cooldown)||!Number.isFinite(v.lock)||!Number.isFinite(v.first))return null;
+ actions.push({id:v.id,cooldown:v.cooldown,lock:v.lock,first:v.first});
+ }
+ const result=combatRotationPreview(actions,horizon);
+ return result?{...result,actor:actor.id,verified:false,scope:'One creature only; explicit priority and timing assumptions'}:null;
+}
+let summonRotationOptions=[];
+function summonRotationMarkup(plan){
+ summonRotationOptions=summonRotationActors(plan.sources);
+ return '<details><summary>Source-linked rotation preview (experimental)</summary><p>Choose one creature variant. Actions are ordered as listed; provide explicit cooldown, action lock and first activation for every action. Raw cooldown suggestions are not verified timing. This is not game AI or an army schedule.</p>'+(summonRotationOptions.length?'<label>Creature variant<select id="srActor" onchange="renderSummonRotationInputs()">'+summonRotationOptions.map((a,i)=>'<option value="'+i+'">'+esc(a.name+' · '+a.variant)+'</option>').join('')+'</select></label><div id="srInputs"></div><label>Window (seconds)<input id="srHorizon" type="number" min="0.01" max="3600" value="30" oninput="clearSummonRotation()"></label><button onclick="runSummonRotation()">Preview assumed rotation</button><div id="srResult"></div>':'<p>No uniquely identified creature attack records available.</p>')+'</details>';
+}
+function clearSummonRotation(){const n=el('srResult');if(n)n.textContent='Inputs changed; preview again.'}
+function renderSummonRotationInputs(){
+ const n=el('srInputs'),a=summonRotationOptions[Number(el('srActor')?.value)];
+ if(!n||!a)return;
+ n.innerHTML=a.actions.map((x,i)=>'<div class="army-card"><strong>'+esc(x.record)+'</strong><p>Raw cooldown candidate: '+esc(String(x.cooldown??'Unknown'))+'</p>'+[['Cooldown','cd'],['Action lock','lock'],['First activation','first']].map(([label,key])=>'<label>'+label+' (s)<input id="sr-'+i+'-'+key+'" type="number" step="any" min="0" max="3600" oninput="clearSummonRotation()"></label>').join('')+'</div>').join('');
+ clearSummonRotation();
+}
+function runSummonRotation(){
+ const n=el('srResult'),a=summonRotationOptions[Number(el('srActor')?.value)];if(!n||!a)return;
+ const read=id=>{const v=el(id)?.value;return v==null||v.trim()===''?NaN:Number(v)};
+ const inputs=a.actions.map((x,i)=>({id:x.id,cooldown:read('sr-'+i+'-cd'),lock:read('sr-'+i+'-lock'),first:read('sr-'+i+'-first')}));
+ const r=summonRotationScenario(a,inputs,read('srHorizon'));
+ n.innerHTML=r?'<p>Hypothetical single-creature starts: '+r.events.length+'</p>'+r.counts.map((x,i)=>'<p>'+esc(a.actions[i].record)+': '+x.count+'</p>').join('')+'<p>No damage, population, AI or survivability inferred.</p>':'<p>Preview blocked: complete valid timing assumptions are required.</p>';
+}
 function encounterScheduleMarkup(plan){
  const rows=encounterScheduleEvidence(plan.sources),show=v=>v==null?'Unknown':esc(String(v));
  return '<details><summary>Automatic attack scheduling evidence ('+rows.length+')</summary><p>Raw skill cooldown is not attack cadence. Summon limits are not per-variant populations. No schedule or DPS is inferred.</p>'+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Attack source</th><th>Raw cooldown (s)</th><th>Reported limit</th><th>Remaining inputs</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.name)+'<br><small>'+show(r.variant)+' · '+show(r.record)+'</small></td><td>'+show(r.cooldown)+'</td><td>'+show(r.reportedLimit)+'</td><td>'+esc(r.issues.join('; '))+'</td></tr>').join('')+'</tbody></table></div>':'<p>No eligible raw attack records yet. Resolve summon rank and creature links first.</p>')+'</details>';
@@ -1534,7 +1577,8 @@ function prepareAutomaticEncounter(){
  const n=el('autoEncounterResult');if(!n||!autoEncounterPlan)return;
  autoEncounterTarget=el('autoEnemy')?.value||'';if(autoEncounterOverride)autoEncounterDifficulty=el('autoDifficulty')?.value||'';
  const x=encounterAutoPlan(autoEncounterPlan,autoEncounterDisabled,autoEncounterTarget,autoEncounterDifficulty);
- n.innerHTML='<div class="boss-notice"><strong>'+ (x.fullKit?'Full-kit candidate plan':'Partial-kit candidate plan')+'</strong><p>'+x.sources.length+' enabled candidate entries · '+x.eligible+' verified scheduling inputs</p><div class="boss-summary"><div><small>Raw damage ranges</small><strong>'+x.audit.rawDamage+'</strong></div><div><small>Raw timing fields</small><strong>'+x.audit.rawTiming+'</strong></div><div><small>Reported summon limits</small><strong>'+x.audit.reportedPopulation+'</strong></div></div><p>Counts represent candidate entries, not distinct summons or verified inputs.</p><p>Automatic calculation blocked:</p>'+x.blockers.map(b=>'<p>• '+esc(b)+'</p>').join('')+'</div>'+encounterReadinessMarkup(x)+encounterScheduleMarkup(x)+'<div class="workspace-actions"><button onclick="openRawEncounterDiagnostics()">Inspect raw summon scenario</button><button onclick="switchBossView(1)">Compare hypothetical loadouts</button></div>'+procExpectationMarkup(x.sources);
+ n.innerHTML='<div class="boss-notice"><strong>'+ (x.fullKit?'Full-kit candidate plan':'Partial-kit candidate plan')+'</strong><p>'+x.sources.length+' enabled candidate entries · '+x.eligible+' verified scheduling inputs</p><div class="boss-summary"><div><small>Raw damage ranges</small><strong>'+x.audit.rawDamage+'</strong></div><div><small>Raw timing fields</small><strong>'+x.audit.rawTiming+'</strong></div><div><small>Reported summon limits</small><strong>'+x.audit.reportedPopulation+'</strong></div></div><p>Counts represent candidate entries, not distinct summons or verified inputs.</p><p>Automatic calculation blocked:</p>'+x.blockers.map(b=>'<p>• '+esc(b)+'</p>').join('')+'</div>'+encounterReadinessMarkup(x)+encounterScheduleMarkup(x)+summonRotationMarkup(x)+'<div class="workspace-actions"><button onclick="openRawEncounterDiagnostics()">Inspect raw summon scenario</button><button onclick="switchBossView(1)">Compare hypothetical loadouts</button></div>'+procExpectationMarkup(x.sources);
+ renderSummonRotationInputs();
  const query=el('bossRecordQuery');if(query&&/^[a-zA-Z0-9_ -]{3,48}$/.test(autoEncounterTarget)&&autoEncounterTarget.trim().length>=3){query.value=autoEncounterTarget;query.closest('details').open=true;runBossRecordSearch()}
 }
 function bossWorkspace(models,evidence){
