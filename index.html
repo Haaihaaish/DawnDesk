@@ -27,7 +27,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .boss-workspace{margin:1rem 0;min-width:0}.boss-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.boss-head h2{margin:0}.boss-head p{margin:.3rem 0}.boss-pill{font-size:.75rem;border:1px solid currentColor;padding:4px 9px;border-radius:99px;opacity:.75}.boss-tabs{display:flex;gap:6px;margin:1rem 0;flex-wrap:wrap}.boss-tabs button{flex:1;min-width:90px}.boss-tabs button[aria-selected=true]{outline:2px solid #b99b63;outline-offset:-2px}.boss-workspace [hidden],#bossRawEvidence[hidden]{display:none!important}.boss-summary,.boss-compare-grid,.boss-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.boss-summary{grid-template-columns:repeat(3,minmax(0,1fr));margin:1rem 0}.boss-summary>div,.boss-side,.boss-notice,.boss-settings{border:1px solid #7775;border-radius:10px;padding:12px;min-width:0}.boss-summary strong,.boss-result strong{display:block;font-size:1.3rem}.boss-summary small,.boss-result small,.boss-kit small{display:block;opacity:.75}.boss-kit>div{padding:10px 0;border-bottom:1px solid #7774;overflow-wrap:anywhere}.boss-notice{margin:1rem 0}.boss-notice p{margin:.4rem 0}.boss-primary{margin:1rem 0;width:100%;min-height:44px}.boss-inputs label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;min-width:0}.boss-inputs input{width:100%;box-sizing:border-box;min-width:0}.boss-settings{margin:12px 0}.boss-side details{margin:8px 0}.boss-result{display:grid;gap:4px;margin:10px 0}.boss-result strong{overflow-wrap:anywhere}.boss-side h3{margin-top:0}@media(max-width:650px){.boss-compare-grid{grid-template-columns:1fr}.boss-summary{grid-template-columns:1fr}.boss-summary>div{display:flex;justify-content:space-between;align-items:center}.boss-tabs button{min-width:0;font-size:.85rem}.boss-inputs{gap:8px}}
 .boss-summary>button{min-width:0;min-height:64px;white-space:normal;overflow-wrap:anywhere;text-align:left;padding:10px}.boss-summary>button[aria-pressed=true]{outline:2px solid #b99b63;outline-offset:-2px}.boss-workspace textarea,.boss-workspace select{max-width:100%;width:100%;box-sizing:border-box}.boss-workspace .army-card{overflow-wrap:anywhere}@media(max-width:650px){.boss-summary:has(>button){grid-template-columns:repeat(2,minmax(0,1fr))}.boss-summary>button{min-height:54px}.boss-workspace .boss-inputs{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:350px){.boss-workspace .boss-inputs{grid-template-columns:1fr}}
 .workspace-title{border-left:3px solid var(--brass,#b99a62);padding:4px 0 4px 16px;margin:4px 0 16px}.workspace-title h2{font-size:26px;line-height:1.2;margin:5px 0}.workspace-title small{letter-spacing:.11em}.workspace-title p{max-width:68ch;margin:6px 0 12px}.workspace-actions{display:flex;flex-wrap:wrap;gap:8px}.workspace-primary{min-height:44px;width:100%;border-color:var(--brass,#b99a62)}.home-actions button{min-height:84px;text-align:left}.home-actions button strong{display:block;margin-bottom:4px}.farm-card h3{overflow-wrap:anywhere}.boss-workspace .build-section{margin:12px 0}@media(max-width:650px){.workspace-title h2{font-size:22px}.workspace-actions button{flex:1;min-width:120px}.home-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.home-actions button{min-width:0;overflow-wrap:anywhere}}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.0.0-rc.9</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.0.0-rc.10</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Smart Farming','Boss Encounter','Guide','Settings'];
@@ -819,10 +819,28 @@ function restoreBuildProfile(){try{const p=JSON.parse(localStorage.getItem(profi
  const val=(k,v)=>typeof p[k]==='number'&&Number.isFinite(p[k])?Math.max(0,Math.min(100,p[k])):v;
  weightSkill=val('weightSkill',weightSkill);weightDamage=val('weightDamage',weightDamage);weightSpeed=val('weightSpeed',weightSpeed);weightDefense=val('weightDefense',weightDefense);weightAbility=val('weightAbility',weightAbility);weightLimit=val('weightLimit',weightLimit);weightRecharge=val('weightRecharge',weightRecharge);weightConversion=val('weightConversion',weightConversion);
  }catch(e){}}
+function protectedTriggerRows(t){
+ const out=[];
+ // Preserve parent context: two effects with identical probabilities are not interchangeable.
+ for(const row of tooltipRows(t)){
+ const m=row.line.match(/^(\d+(?:\.\d+)?)%\s+Chance\s+(?:on|when)\s+(Attack|Hit|Critical Attack|Critical Hit|Kill|Being Hit|Taking Damage)(?:\s*\(.*\))?$/i);
+ if(!m||Number(m[1])<=0||Number(m[1])>100)continue;
+ const context=String(row.context||'').trim().toLowerCase();
+ out.push({trigger:m[2].toLowerCase(),chance:Number(m[1]),context,line:row.line});
+ }
+ return out;
+}
+function protectedTriggerRisk(current,next){
+ const before=current?.triggers||[],after=next?.triggers||[];
+ if(!before.length)return [];
+ // A matching tooltip line does not prove equivalent effect, binding or rank.
+ // Require manual review of every replacement of trigger-bearing equipment.
+ return before.map(x=>x.line+(x.context?' · '+x.context:''));
+}
 function loadoutEvidence(t){
  const map=comparisonMap(t),mechanics=abilityEvidence(t,buildSkill,buildDamage,buildFocus);
  const relevant=[...map.values()].filter(r=>buildRelevant(r,buildFocus,buildDamage,buildSkill));
- return {map,mechanics,score:weightedEvidence(relevant)+abilityPoints(mechanics),readable:!!cleanRolledText(t)};
+ return {map,mechanics,triggers:protectedTriggerRows(t),score:weightedEvidence(relevant)+abilityPoints(mechanics),readable:!!cleanRolledText(t)};
 }
 function protectedMechanics(evidence){
  return evidence.mechanics.filter(m=>(m.kind==='Conversion'&&m.value>0&&m.name!=='Player'&&buildFocus==='Pet & summon')||(m.kind==='Granted summon'&&m.points>0)||(['Summon capacity','Recharge modifier'].includes(m.kind)&&m.points>0));
@@ -909,6 +927,7 @@ function buildRoadmap(d,rows){
 
 function cautiousSwap(current,next){
  if(!current.readable||!next.readable)return {ok:false,why:'Incomplete calculated tooltip'};
+ if(protectedTriggerRisk(current,next).length)return {ok:false,why:'Conditional effects require manual equivalence review'};
  const attrLoss=attributeSwapRisk(current,next);if(attrLoss.length)return {ok:false,why:'Attribute or requirement support not preserved: '+attrLoss.join(', ')};
  const missing=protectedMechanics(current).filter(m=>!next.mechanics.some(x=>mechanicPreserved(m,x)));
  if(missing.length)return {ok:false,why:'Build-defining mechanics not matched'};
@@ -2790,11 +2809,12 @@ function farmOwnership(x,variants,d){
  return {...o,exact,level:v?.level??null,key};
  }).filter(Boolean);
 }
-function farmingCombatReview(base,current,protectedCount,exactOwned){
+function farmingCombatReview(base,current,protectedCount,exactOwned,triggerCount=0){
  const issues=[];
  if(!base)issues.push('Exact eligible tier unresolved');
  if(current.length!==1)issues.push('Current equipment slot not uniquely matched');
  if(protectedCount>0)issues.push('Current gear has protected mechanics; preserve summon capacity, grants and modifiers until compared');
+ if(triggerCount>0)issues.push('Current gear reports conditional triggers; compare effect identity, binding and cooldown before replacing');
  if(exactOwned)issues.push('Matching tier already owned; roll differences are unknown');
  if(base)issues.push('Indexed base item is not a rolled alternative character report');
  issues.push('Effective combat inputs are unverified');
@@ -2810,17 +2830,20 @@ function farmReview(x,base,d,owned){
  if(Object.keys(base.stats||{}).some(k=>/^petBonusName/.test(k))){score+=2;lines.push('Indexed pet bonus reference');}
  if((base.linkedEffects||[]).some(l=>/^itemSkillName/.test(l.field)&&l.stats&&Object.keys(l.stats).length))lines.push('Indexed granted effect — scaling still needs review');
  }
- const protectedCount=current.filter(e=>protectedMechanics(loadoutEvidence(comparisonText(e))).length).length;
+ const currentEvidence=current.map(e=>loadoutEvidence(comparisonText(e)));
+ const protectedCount=currentEvidence.filter(e=>protectedMechanics(e).length).length;
+ const triggerCount=currentEvidence.reduce((n,e)=>n+e.triggers.length,0);
  if(current.length){
  lines.push('Compare with '+current.map(e=>e.name).join(' / '));
  if(protectedCount){
  lines.push('Current gear contains protected build mechanics; verify before replacing');score-=3;
  }
  }else lines.push('No exact current slot match; inspect manually');
+ if(triggerCount)lines.push('Current gear has '+triggerCount+' reported conditional trigger line(s); review before replacing');
  const same=owned.filter(o=>o.exact&&base&&o.key===itemRecordKey(base.record));
  if(same.length){score-=4;lines.push('Matching tier already owned; farm only for a better roll');}
  else if(owned.length)lines.push('Another variant may already be owned; compare tier and affixes');
- return {score,lines,combat:farmingCombatReview(base,current,protectedCount,same.length>0)};
+ return {score,lines,combat:farmingCombatReview(base,current,protectedCount,same.length>0,triggerCount)};
 }
 function farmTierCandidates(variants,level){
  const groups=new Map(),conflicts=new Set();
