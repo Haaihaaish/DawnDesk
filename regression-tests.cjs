@@ -1144,3 +1144,16 @@ assert.match(js,/capacityUnresolved:skeletonPopulationNeedsResolution/);
 assert.match(js,/populationAmbiguous:!p\|\|p\.ambiguous===true\|\|p\.capacityUnresolved===true/);
 assert.match(js,/final capacity unresolved/);
 }
+
+{
+const api=new Function(extract('skeletonCapacityBreakdown','skeletonPopulationNeedsResolution')+'return {skeletonCapacityBreakdown,skeletonCapacityMarkup}')();
+const s={stats:{limit:3},limit:4,gear:[{line:'+2 Summon Limit'},{line:'-1 Seconds Skill Recharge'}]};
+assert.deepEqual(api.skeletonCapacityBreakdown(s,[]),{base:3,support:4,gear:2,subtotal:9,complete:true});
+assert.equal(api.skeletonCapacityBreakdown(s,['missing tooltip']).complete,false);
+assert.equal(api.skeletonCapacityBreakdown({...s,limit:null},[]).subtotal,null);
+assert.equal(api.skeletonCapacityBreakdown({...s,gear:[{line:'2 Summon Limit'}]},[]).complete,false);
+assert.equal(api.skeletonCapacityBreakdown({...s,gear:[{line:'-1 Summon Limit'}]},[]).subtotal,6);
+assert.match(api.skeletonCapacityMarkup(s,[]),/Conditional estimate: 9/);
+assert.match(api.skeletonCapacityMarkup(s,['missing tooltip']),/Conditional known subtotal: 9/);
+assert.match(js,/skeletonCapacityMarkup\(evidence.skeleton,evidence.notes\)/);
+}
