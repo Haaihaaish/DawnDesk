@@ -1233,3 +1233,18 @@ assert.equal(a([{...r,gear:null}])[0].candidate,null);
 assert.equal(a([r])[0].verified,false);
 assert.match(js,/cabalistRankAuditMarkup\(evidence.ranks\)/);
 }
+
+{
+const a=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+'return {rawPopulationScenario,rawPetPopulationComparison}')();
+const p={actors:[{id:'pet',name:'Pet',count:3,actions:[{id:'hit',components:[{type:'Fire',min:10,max:10}],cooldown:2}]}],excluded:[]};
+assert.equal(a.rawPopulationScenario(p,{pet:9}).actors[0].count,9);
+assert.equal(p.actors[0].count,3);
+assert.equal(a.rawPopulationScenario(p,{pet:0}),null);
+assert.equal(a.rawPopulationScenario(p,{pet:1.5}),null);
+assert.equal(a.rawPopulationScenario(p,{pet:1001}),null);
+assert.equal(a.rawPopulationScenario(p,{unknown:2}),null);
+const x=a.rawPetPopulationComparison(p,{pet:9},1,6,10000,0);
+assert.equal(x.baseline.total,90);assert.equal(x.adjusted.total,270);assert.equal(x.delta,180);assert.equal(x.verified,false);
+assert.equal(a.rawPetPopulationComparison(p,{pet:9},1,6,100,0).adjusted.total,100);
+assert.match(js,/rawPopulationEnabled/);
+}
