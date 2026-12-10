@@ -1528,3 +1528,16 @@ assert.equal(a(p,shared,s,[{id:'rr',kind:'additive',type:'Fire',value:30,cycle}]
 assert.equal(a(p,{...shared,ambiguous:['b']},s,[],1,6,10000,50),null);
 assert.match(js,/rawSharedExtraOwner/);
 }
+
+{
+const a=new Function(extract('assumedCooldown','procExpectationMarkup')+'return {assumedCooldown,assumedProcUptime}')();
+assert.ok(Math.abs(a.assumedCooldown(18,7,17).result-9.13)<1e-10);
+assert.equal(a.assumedCooldown(18,18,0),null);
+assert.equal(a.assumedCooldown(18,0,100),null);
+assert.equal(a.assumedProcUptime(100,1,4,10,2).occupied,6);
+assert.equal(a.assumedProcUptime(100,1,4,9,2).occupied,5);
+assert.equal(a.assumedProcUptime(0,1,4,10,2).uptime,0);
+assert.equal(a.assumedProcUptime(100,1,4,10,5),null);
+assert.equal(a.assumedProcUptime(100,1,0,10,0),null);
+assert.match(js,/procDuration/);
+}
