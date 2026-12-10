@@ -1456,3 +1456,21 @@ assert.equal(run({active:2,down:2,offset:NaN}),null);
 assert.equal(x.verified,false);
 assert.match(js,/rawSharedActive/);
 }
+
+{
+const a=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+'return {rrStackCandidate,rawRRStackComparison}')();
+const e=(id,kind,type,value)=>({id,kind,type,value});
+const effects=[e('a','additive','Fire',30),e('b','additive','Elemental',23),e('c','flat','All',32),e('d','flat','Fire',20),e('e','relative','Fire',18),e('f','relative','All',10)];
+const x=a.rrStackCandidate(60,'Fire',effects);
+assert.equal(x.additive,53);assert.equal(x.flat,32);assert.equal(x.relative,18);assert.ok(Math.abs(x.final+26.26)<1e-9);
+assert.ok(Math.abs(a.rrStackCandidate(40,'Fire',effects).final+47.34)<1e-9);
+assert.equal(a.rrStackCandidate(60,'Cold',effects).additive,23);
+assert.equal(a.rrStackCandidate(60,'Chaos',effects).additive,0);
+assert.equal(a.rrStackCandidate(60,'Fire',[effects[0],effects[0]]),null);
+assert.equal(a.rrStackCandidate(60,'Fire',[e('bad','relative','All',101)]),null);
+assert.equal(a.rrStackCandidate(60,'Fire',[e('bad','flat','Unknown',10)]),null);
+const p={actors:[{id:'pet',count:1,actions:[{id:'hit',cooldown:2,components:[{type:'Fire',min:100,max:100}]}]}]};
+const r=a.rawRRStackComparison(p,effects,1,6,10000,60);
+assert.equal(r.baseline.total,120);assert.ok(Math.abs(r.adjusted.total-378.78)<1e-8);assert.equal(r.verified,false);
+assert.match(js,/rawRRStackEnabled/);
+}
