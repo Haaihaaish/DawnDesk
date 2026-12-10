@@ -1518,35 +1518,17 @@ function signedSummonModifiers(lines){
  return out;
 }
 function skeletonScenario(d){
- const skills=nativeSkillGroups(d).flatMap(g=>g.skills),base=skills.filter(x=>/^Raise Skeletons$/i.test(x.name)),support=skills.filter(x=>/^Undead Legion$/i.test(x.name));
- if(base.length!==1)return null;
- const stats=summonNumbers(base[0].lines),mod=support.length===1?signedSummonModifiers(support[0].lines):{limit:[],recharge:[]};
- // The native report sometimes prints positive supporting limits without a plus.
- const supporting=support.length===1?summonNumbers(support[0].lines):{};
- const gear=[];
- for(const e of d.equipment||[]){
- const src=equippedEvidenceSource(e);
- if(!src.text)continue;
- for(const m of abilityEvidence(src.text,'Raise Skeletons',buildDamage,'Pet & summon')){
- if(/^Raise Skeletons$/i.test(m.name)&&['Summon capacity','Recharge modifier'].includes(m.kind)){
- const signed=/^[+-]/.test(m.line.trim());
- gear.push({...m,item:e.name,usable:signed&&!src.partial});
- }}
- }
- const calculate=(kind,initial)=>{
- const values=mod[kind].slice();
- if(kind==='limit'&&values.length===0&&Number.isFinite(supporting.limit))values.push(supporting.limit);
- const equipment=gear.filter(m=>m.kind===(kind==='limit'?'Summon capacity':'Recharge modifier'));
- if(!Number.isFinite(initial)||support.length!==1||values.length!==1||equipment.some(m=>!m.usable)||(d.equipment||[]).some(e=>{const src=equippedEvidenceSource(e);return !src.text||src.partial}))return null;
- const amount=initial+values[0]+equipment.reduce((a,m)=>a+m.value,0);
- return {initial,support:values[0],equipment:equipment.reduce((a,m)=>a+m.value,0),value:Math.max(0,amount)};
- };
- return {stats,gear,limit:calculate('limit',stats.limit),recharge:calculate('recharge',stats.recharge),supportCount:support.length};
+ const snapshot=armySnapshot(d),roster=petPopulationRoster(snapshot.rows,snapshot.kitSkills,snapshot.summonGear,snapshot.notes,snapshot.skeleton);
+ const row=summonModifierLedger(roster,snapshot.kitSkills,snapshot.summonGear).rows.find(r=>skeletonPopulationNeedsResolution(r.name));
+ if(!row)return null;
+ const x=scopedSummonArithmetic(row,snapshot.notes);
+ const metric=(kind,initial)=>x[kind]===null?null:{initial,support:x.fields[kind].filter(f=>f.scope==='linked skill').reduce((n,f)=>n+f.value,0),equipment:x.fields[kind].filter(f=>f.scope!=='linked skill').reduce((n,f)=>n+f.value,0),value:x[kind]};
+ return {stats:snapshot.skeleton?.stats||{},gear:row.direct.map(g=>({...g,usable:x.fields.limit.concat(x.fields.recharge).some(f=>f.owner===g.item&&f.line===g.line)})),limit:metric('limit',row.rawLimit),recharge:metric('recharge',row.rawRecharge),partial:x.partial};
 }
 function skeletonScenarioPanel(d){
  const x=skeletonScenario(d);if(!x)return '';
  const metric=(label,m,unit)=>'<div class="army-stat"><small>'+label+'</small><b>'+esc(m?Number(m.value.toFixed(2))+unit:'Unresolved')+'</b>'+(m?'<small>'+esc(m.initial+' base '+(m.support>=0?'+':'')+m.support+' support '+(m.equipment>=0?'+':'')+m.equipment+' gear')+'</small>':'')+'</div>';
- return card('<h2>Skeleton capacity worksheet</h2><p class="muted">Conditional estimate only: assumes the Raise Skeletons report values are before separate Undead Legion and equipment modifiers. If the report already includes these effects, adding them again would overcount. Confirm against the in-game skill tooltip.</p><div class="army-stats">'+metric('Conditional summon limit',x.limit,'')+metric('Conditional recharge',x.recharge,' s')+'</div><p>Reported summon limit: '+esc(x.stats.limit??'Unknown')+' · reported recharge: '+esc(x.stats.recharge??'Unknown')+'</p>'+ (x.limit&&x.recharge&&Number.isFinite(x.stats.perCast)&&x.stats.perCast>0?'<p>Under this scenario, '+Math.ceil(x.limit.value/x.stats.perCast)+' casts to reach the limit; actual summon behaviour may differ.</p>':'')+'<details><summary>Equipment modifier evidence</summary>'+ (x.gear.length?x.gear.map(m=>'<div class="ledger-line"><span>'+esc(m.item)+'</span><b>'+esc(m.line+(m.usable?'':' (unverified)'))+'</b></div>').join(''):'<p>No explicit skeleton modifiers parsed.</p>')+'</details><p class="muted">Not used in automatic swap scoring. No global army total, effective skill rank, global cooldown reduction or conversion stacking is assumed.</p>');
+ return card('<h2>Skeleton capacity worksheet</h2><p class="muted">Conditional estimate only: assumes the Raise Skeletons report values are before separate Undead Legion and equipment modifiers. If the report already includes these effects, adding them again would overcount. Confirm against the in-game skill tooltip.</p>'+ (x.partial?'<p class="warn">Incomplete or ambiguous report evidence.</p>':'')+'<div class="army-stats">'+metric('Conditional summon limit',x.limit,'')+metric('Conditional recharge',x.recharge,' s')+'</div><p>Reported summon limit: '+esc(x.stats.limit??'Unknown')+' · reported recharge: '+esc(x.stats.recharge??'Unknown')+'</p>'+ (x.limit&&x.recharge&&Number.isFinite(x.stats.perCast)&&x.stats.perCast>0?'<p>Under this scenario, '+Math.ceil(x.limit.value/x.stats.perCast)+' casts to reach the limit; actual summon behaviour may differ.</p>':'')+'<details><summary>Equipment modifier evidence</summary>'+ (x.gear.length?x.gear.map(m=>'<div class="ledger-line"><span>'+esc(m.item)+'</span><b>'+esc(m.line+(m.usable?'':' (unverified)'))+'</b></div>').join(''):'<p>No explicit skeleton modifiers parsed.</p>')+'</details><p class="muted">Not used in automatic swap scoring. No global army total, effective skill rank, global cooldown reduction or conversion stacking is assumed.</p>');
 }
 
 function armyRosterPanel(d){
@@ -1907,7 +1889,7 @@ function armySnapshot(d){
  summonGear.push({target:row.parent,item:e.name,slot:e.slot,line:row.line});
  }
  if(row.depth!==1||!/^Raise Skeletons$/i.test(row.parent||''))continue;
- if(/^[+-]?\d+(?:\.\d+)?\s+(?:Summon Limit|Seconds? (?:Skill )?Recharge)$/i.test(row.line))skeletonGear.push({item:e.name,line:row.line});
+ if(/^[+-]?\d+(?:\.\d+)?\s+(?:Summon Limit|Seconds? (?:Skill )?Recharge)$/i.test(row.line))skeletonGear.push({item:e.name,slot:e.slot,target:row.parent,line:row.line});
  }
  for(const g of partial?[]:grantedDetails(text)){
  if(g.kind!=='Summon'&&!g.lines.some(l=>/\bsummon limit\b/i.test(l))){notes.push('Unclassified granted ability: '+g.name+' ('+e.name+').');continue}
