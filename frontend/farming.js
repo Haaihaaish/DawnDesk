@@ -116,6 +116,13 @@ function farmRouteSummary(rows){
  const groups=farmRouteGroups(rows);
  return '<details class="farm-card"><summary>Accessible farming shortlist · '+groups.length+' areas</summary><p>Grouped by manually confirmed area access and eligible indexed tier. Order follows existing build relevance hints, not travel time or expected drop rate.</p>'+(groups.length?groups.map(g=>'<div class="army-card"><strong>'+esc(g.area)+'</strong>'+g.targets.map(t=>'<p>'+esc(t.name)+' · '+esc(t.enemy)+' · equip level '+esc(t.level)+'</p>').join('')+'</div>').join(''):'<p>No eligible accessible route leads. Check access and item tiers first.</p>')+'</details>';
 }
+function farmTargetStatus({exactTier,routeNote,open,base,future,unresolved}){
+ if(exactTier)return 'Already owned';
+ if(routeNote)return 'Check route';
+ if(!open)return 'Access unconfirmed';
+ if(unresolved)return 'Check item tier';
+ return base?'Review route':future?'Future level':'Check item tier';
+}
 function farmRows(d){
  const a=farmAccess(),access=a[a.difficulty||'Normal']||{},level=equipLevel(d.character.level);
  const db=Object.values(learnedItems);
@@ -127,7 +134,7 @@ function farmRows(d){
  const tier=farmTierCandidates(matched,level),{variants,top,base,future}=tier;
  const owned=farmOwnership(x,variants,d),open=access[x.area]===true;
  const exactTier=base&&owned.some(o=>o.exact&&o.key===itemRecordKey(base.record));
- const status=exactTier?'Already owned':x.routeNote?'Check route':!open?'Access unconfirmed':base?'Review route':future?'Future level':'Check item tier';
+ const status=farmTargetStatus({exactTier,routeNote:x.routeNote,open,base,future,unresolved:tier.unresolved});
  const review=farmReview(x,base,d,owned);
  return {x,n,variants,top,base,owned,open,status,tierUnresolved:tier.unresolved,conflicts:tier.conflicts,score:review.score,review};
  }).sort((a,b)=>Number(b.status==='Review route')-Number(a.status==='Review route')||Number(b.open)-Number(a.open)||b.score-a.score);
