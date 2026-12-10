@@ -1691,3 +1691,16 @@ assert.equal(f([{...d,lines:[...d.lines,'6 Second Skill Recharge']}]).get("sheph
 assert.equal(f([d,d]).size,0);
 assert.match(js,/pairedDevotionMarkup\(a,b\)/);
 }
+
+{
+const f=new Function(extract('difficultyProvenance','armySectionEvidence')+'return difficultyProvenance')();
+const raw={rawLastDifficulty:16,source:'gd-edit show',ambiguous:false};
+assert.equal(f({name:'Normal'},null,raw).rawLastDifficulty,16);
+assert.equal(f({name:'Normal'},null,raw).mode,'Unknown');
+assert.equal(f({name:'Normal'},'Veteran',raw).mode,'Veteran');
+assert.equal(f({name:'Normal'},null,{...raw,ambiguous:true}).rawLastDifficulty,null);
+assert.equal(f({name:'Normal'},null,{...raw,source:'unknown'}).rawLastDifficulty,null);
+assert.equal(f({name:'Normal'},null,{...raw,rawLastDifficulty:'16'}).rawLastDifficulty,null);
+assert.equal(f({name:'Normal'},null,raw).verified,false);
+assert.match(js,/Session difficulty is not verified/);
+}
