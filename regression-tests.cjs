@@ -1735,3 +1735,23 @@ assert.equal(f.summonRotationScenario(groups[0],[inputs[0],{...inputs[1],id:'a'}
 assert.equal(f.summonRotationScenario(groups[0],[inputs[0],{...inputs[1],lock:NaN}],6),null);
 assert.match(js,/summonRotationMarkup\(x\)/);
 }
+
+{
+const f=new Function(extract('combatTimingConstraints','combatRotationPreview')+extract('combatRotationPreview','combatObservationStats')+extract('summonRotationActors','summonRotationMarkup')+extract('summonArmyGroups','summonArmyMarkup')+'return {summonArmyGroups,summonArmySchedule}')();
+const x={id:'a',kind:'pet attack',name:'Skeleton',variant:'warrior',record:'strike',reportedLimit:9,rawTiming:[{field:'skillCooldown',value:2}]};
+const y={...x,id:'b',variant:'mage',record:'bolt'},z={...x,id:'c',name:'Familiar',variant:'bird',record:'zap',reportedLimit:1};
+const groups=f.summonArmyGroups([x,y,z]);assert.equal(groups.length,2);assert.equal(groups[0].reportedLimit,9);assert.equal(groups[0].actors.length,2);
+const input=(a,count)=>({id:a.id,count,actions:a.actions.map(v=>({id:v.id,cooldown:2,lock:1,first:0}))});
+const A=input(groups[0].actors[0],5),B=input(groups[0].actors[1],4),C=input(groups[1].actors[0],1);
+const r=f.summonArmySchedule(groups,[A,B,C],6);assert.equal(r.population,10);assert.equal(r.starts,30);assert.equal(r.rows[0].starts,15);assert.equal(r.rows[1].starts,12);assert.equal(r.rows[2].starts,3);assert.equal(r.damage,null);assert.equal(r.verified,false);
+assert.equal(f.summonArmySchedule(groups,[A,{...B,count:5}],6),null);
+assert.equal(f.summonArmySchedule(groups,[A,A],6),null);
+assert.equal(f.summonArmySchedule(groups,[{...A,count:1.5}],6),null);
+assert.equal(f.summonArmySchedule(groups,[{...A,actions:[]}],6),null);
+assert.equal(f.summonArmySchedule(groups,[{...C,count:2}],6),null);
+assert.equal(f.summonArmyGroups([x,{...y,reportedLimit:8}])[0].reportedLimit,null);
+assert.equal(f.summonArmyGroups([x,{...y,populationAmbiguous:true}])[0].reportedLimit,null);
+assert.equal(f.summonArmyGroups([x,x])[0].reportedLimit,null);
+assert.equal(f.summonArmySchedule(groups,[A],0),null);
+assert.match(js,/summonArmyMarkup\(x\)/);
+}
