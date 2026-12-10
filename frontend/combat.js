@@ -897,7 +897,7 @@ function scopedSummonArithmetic(row,notes){
  if(!m||(!/^[+-]/.test(s)&&!(allowUnsigned&&/^\d+\s+Summon Limit$/i.test(s)))){issues.push('Unresolved modifier: '+owner+' · '+s);return}
  const kind=/limit/i.test(m[2])?'limit':'recharge',v=Number(m[1]);
  if(!Number.isFinite(v)||Math.abs(v)>1000||kind==='limit'&&!Number.isSafeInteger(v)){issues.push('Invalid modifier: '+owner+' · '+s);return}
- const key=JSON.stringify([owner,scope,kind,s.toLowerCase()]);
+ const key=JSON.stringify([String(owner).trim().toLowerCase(),String(scope).trim().toLowerCase(),kind,v]);
  if(seen.has(key)){issues.push('Duplicate modifier: '+owner+' · '+s);return}
  seen.add(key);fields[kind].push({owner,scope,value:v,line:s});
  };
@@ -909,7 +909,7 @@ function scopedSummonArithmetic(row,notes){
  else if(/summon limit|recharge/i.test(g.line))issues.push('Child-skill equipment effect requires scope review: '+g.target);
  }
  const calc=(base,kind)=>{
- const grouped=new Map();for(const f of fields[kind]){const key=JSON.stringify([f.owner,f.scope]);const values=grouped.get(key)||new Set();values.add(f.value);grouped.set(key,values)}
+ const grouped=new Map();for(const f of fields[kind]){const key=JSON.stringify([String(f.owner).trim().toLowerCase(),String(f.scope).trim().toLowerCase()]);const values=grouped.get(key)||new Set();values.add(f.value);grouped.set(key,values)}
  if([...grouped.values()].some(v=>v.size>1)){issues.push('Conflicting '+kind+' modifiers from the same source');return null}
  if(!Number.isFinite(base)||base<0||kind==='limit'&&!Number.isSafeInteger(base))return null;
  const v=base+fields[kind].reduce((n,x)=>n+x.value,0);
@@ -1411,8 +1411,10 @@ function encounterAutoPlan(plan,disabled,target,difficulty){
  blockers.push('Exact boss identity, difficulty scaling and mitigation unverified');
  return {categories,sources,blockers,audit,status:'incomplete',eligible:0,damage:null,killTime:null,fullKit:categories.every(c=>c.enabled)};
 }
-let autoEncounterPlan=null,autoEncounterDisabled=[],autoEncounterTarget='salazar',autoEncounterDifficulty='',autoEncounterOverride=false;
+let autoEncounterPlan=null,autoEncounterDisabled=[],autoEncounterTarget='salazar',autoEncounterDifficulty='',autoEncounterOverride=false,autoEncounterCharacter=null;
 function automaticConfigPanel(plan){
+ const identity=JSON.stringify([S?.data?.character?.id??null,String(S?.data?.character?.name||'').trim().toLowerCase()]);
+ if(identity!==autoEncounterCharacter){autoEncounterCharacter=identity;autoEncounterOverride=false;autoEncounterDifficulty='';autoEncounterTarget='salazar';autoEncounterDisabled=[];invalidateAutoEncounter()}
  autoEncounterPlan=plan;preparedProcCandidates=[];
  const reported=encounterDifficulty(reportDifficulty(S?.data?.character?.difficulty));
  const selectedFarmMode=farmAccess().difficulty;
@@ -1519,8 +1521,9 @@ function switchBossView(i){
  for(let j=0;j<3;j++){const p=el('bossView'+j),b=el('bossTab'+j);if(p)p.hidden=j!==i;if(b)b.setAttribute('aria-selected',String(j===i))}
  const raw=el('bossRawEvidence');if(raw)raw.hidden=i!==2;
 }
+function clearBossComparison(){const n=el('bcResult');if(n)n.textContent='Inputs changed; compare again.'}
 function bossComparePanel(){
- const input=(id,label,value,min,max,step='1')=>'<label>'+label+'<input id="'+id+'" type="number" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>';
+ const input=(id,label,value,min,max,step='1')=>'<label>'+label+'<input id="'+id+'" type="number" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'" oninput="clearBossComparison()" onchange="clearBossComparison()"></label>';
  return '<h3>Shared encounter settings</h3><p class="muted">Hypothetical physical/fire sources. Both scenarios use exactly the same target and duration. This does not compare synced gear automatically.</p><div class="boss-inputs">'+input('bcHealth','Target health',10000,1,1e12)+input('bcDuration','Duration (s)',30,0.1,3600,'0.1')+'</div><details class="boss-settings"><summary>Advanced target defences</summary><div class="boss-inputs">'+input('bcPhysical','Physical resistance %',25,-100,100)+input('bcFire','Fire resistance %',50,-100,100)+input('bcPRR','Physical reduction (points)',0,0,200)+input('bcFRR','Fire reduction (points)',0,0,200)+input('bcArmour','Armour',50,0,1e12)+input('bcAbsorb','Armour absorption %',70,0,100)+'</div></details><div class="boss-compare-grid">'+['A','B'].map((side,j)=>'<section class="boss-side"><h3>Scenario '+side+'</h3>'+[1,2].map(i=>'<details open><summary>'+ (i===1?'Pet source':'Player source')+'</summary><div class="boss-inputs">'+input('bc'+side+i+'count','Population',i===1?4:1,1,1000)+input('bc'+side+i+'physical','Physical hit',i===1?100+j*20:50,0,1e12)+input('bc'+side+i+'fire','Fire hit',i===1?20:200,0,1e12)+input('bc'+side+i+'interval','Interval (s)',i===1?1.5:3,0.01,3600,'0.01')+'</div><details><summary>Optional uptime and buffs</summary><p class="muted">All members share one repeating availability cycle. Attack clocks continue during downtime. Buffs modify direct damage before mitigation.</p><div class="boss-inputs">'+input('bc'+side+i+'active','Active time (s)',30,0.01,3600,'0.01')+input('bc'+side+i+'down','Downtime / resummon (s)',0,0,3600,'0.01')+input('bc'+side+i+'buffActive','Buff active time (s)',5,0.01,3600,'0.01')+input('bc'+side+i+'buffDown','Buff downtime (s)',10,0,3600,'0.01')+input('bc'+side+i+'buffPct','Buff damage change %',0,-100,900,'1')+input('bc'+side+i+'buffOffset','First buff delay (s)',0,0,3600,'0.01')+'</div></details></details>').join('')+'</section>').join('')+'</div><button class="boss-primary" onclick="runBossComparison()">Compare scenarios</button><div id="bcResult" role="status" aria-live="polite"></div>';
 }
 function runBossComparison(){
