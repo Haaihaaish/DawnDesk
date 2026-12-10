@@ -1403,3 +1403,18 @@ const d={sections:{"Shepherd's Crook 4/4 stars":"Pet bonus","Shepherd's Call 1/1
 const rows=dev(d);assert.equal(rows.length,2);assert.equal(rows[0].stars,5);assert.equal(rows[0].max,5);assert.equal(rows[0].procRank,null);assert.equal(rows[0].splitAllocation,true);
 assert.equal(dev({sections:{"Shepherd's Crook 5/5 stars":"Complete"}})[0].stars,5);
 }
+
+{
+const a=new Function('el','document','window',extract('captureFarmDiscoveryView','farmDiscoveryPanel')+'let farmDiscoveryOpen=false;return {captureFarmDiscoveryView,restoreFarmDiscoveryView}') ;
+let focused=false,scroll=null;
+const node={id:'farmDiscoverySource',focus(o){focused=o.preventScroll}};
+const drawer={open:true,contains:n=>n===node,querySelector:()=>node};
+const api=a(id=>id==='farmDiscoveryDrawer'?drawer:id==='farmDiscoverySource'?node:null,{activeElement:node},{scrollY:240,scrollTo:(x,y)=>{scroll=y}});
+const state=api.captureFarmDiscoveryView();assert.equal(state.open,true);assert.equal(state.focus,'farmDiscoverySource');assert.equal(state.scroll,240);
+drawer.open=false;api.restoreFarmDiscoveryView(state);assert.equal(drawer.open,true);assert.equal(focused,true);assert.equal(scroll,240);
+assert.match(js,/captureFarmDiscoveryView\(\)/);assert.match(js,/restoreFarmDiscoveryView\(farmViewState\)/);
+const fn=new Function('skillName','cleanGameName','skillDB',extract('indexedSkillLabel','baseDetails')+'return indexedSkillLabel')(()=> 'Raw1',x=>String(x||''),{'records/skills/x.dbr':{named:true,name:'Readable skill'}});
+assert.equal(fn('records/skills/x.dbr',[]),'Readable skill');
+assert.match(fn('records/skills/y.dbr',[{record:'records/skills/y.dbr',name:'Internal2'}]),/name unresolved/);
+assert.equal(fn('records/skills/z.dbr',[{record:'records/skills/z.dbr',name:'Known skill'}]),'Known skill');
+}
