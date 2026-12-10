@@ -1276,3 +1276,15 @@ assert.equal(x[1].capacityUnresolved,true);
 assert.match(a(rows,[],[],['missing gear'],skeleton)[0].capacityCandidate.reason,/Incomplete/);
 assert.equal(a(rows,[],[],[],null)[0].capacityCandidate.value,3);
 }
+
+{
+const a=new Function(extract('farmActionRank','farmRows')+'return {farmSortRows,farmActionText}')();
+const r=(status,score,name)=>({status,score,x:{name}});
+const rows=[r('Already owned',100,'A'),r('Review route',1,'B'),r('Check route',99,'C'),r('Access unconfirmed',99,'D'),r('Future level',99,'E'),r('Check item tier',99,'F')];
+assert.deepEqual(a.farmSortRows(rows).map(x=>x.x.name),['B','F','C','D','E','A']);
+assert.equal(rows[0].x.name,'A');
+assert.match(a.farmActionText(rows[0]),/Compare rolls/);
+assert.match(a.farmActionText(rows[1]),/drop eligibility/);
+assert.match(a.farmActionText(rows[2]),/conflicting/);
+assert.match(js,/farmActionText\(r\)/);
+}
