@@ -1074,3 +1074,14 @@ assert.equal(api.equipmentTriggerCandidates('','Ring 1','25% Chance on Attack').
 assert.equal(api.combatKitEvidence([],[],{},rows).conditional.length,1);
 assert.match(js,/active.length===1&&cleanRolledText\(active\[0\].tooltip\)\)equipmentTriggers/);
 }
+
+{
+const api=new Function(extract('protectedTriggerRows','loadoutEvidence')+extract('cleanRolledText','directPetBonus')+extract('farmingCombatReview','farmReview')+'return {protectedTriggerRows,protectedTriggerRisk,farmingCombatReview}')();
+const rows=api.protectedTriggerRows('Rare Ring\nGranted Skill\n  25% Chance on Attack\n  0% Chance on Hit\n  101% Chance on Kill');
+assert.equal(rows.length,1);assert.equal(rows[0].context,'granted skill');
+assert.equal(api.protectedTriggerRisk({triggers:rows},{triggers:rows}).length,1);
+assert.equal(api.protectedTriggerRisk({triggers:[]},{}).length,0);
+assert.match(api.farmingCombatReview({},[{}],0,false,1).issues.join(' '),/conditional triggers/);
+assert.equal(api.farmingCombatReview({},[{}],0,false,1).rank,null);
+assert.match(js,/Conditional effects require manual equivalence review/);
+}
