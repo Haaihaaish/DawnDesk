@@ -1322,7 +1322,7 @@ const pet={petBonusName:'records/skills/pet.dbr'};
 const items=[v('A','a1',20,pet),v('A','a2',40,pet),v('A','a3',60,pet),v('B','b',55,pet),v('C','c',1,{}),v('D','d',10,{augmentSkillName1:'records/skills/raise_skeletons.dbr'}),v('E','e',10,pet),v('F','f',10,pet)];
 const r=fn(items,50,new Set(['e']),new Set(['records/items/f.dbr']));
 assert.equal(r.length,3);assert.equal(r.find(x=>x.v.name==='A').req,40);assert.equal(r.find(x=>x.v.name==='A').variants,3);assert.equal(r.find(x=>x.v.name==='B').status,'Future level');assert.match(r.find(x=>x.v.name==='D').reasons[0],/Cabalist/);
-assert.equal(fn([items[0],items[0]],50,new Set(),new Set()).length,0);
+assert.equal(fn([items[0],items[0]],50,new Set(),new Set()).length,1);
 assert.equal(fn([v('G','g',null,pet)],50,new Set(),new Set())[0].status,'Level unknown');
 assert.match(js,/farmPanel\(d\)\+farmDiscoveryPanel\(d\)/);
 }
@@ -1551,4 +1551,16 @@ const rr=[0,2].map((offset,i)=>({id:String(i),kind:'additive',type:'Fire',value:
 assert.ok(a.rawRRStackComparison(p,rr,1,6,10000,50));
 assert.equal(a.rawRRStackComparison(p,rr.map(x=>({...x,cycle:{...x.cycle,offset:0}})),1,6,10000,50),null);
 assert.match(js,/oninput="clearProcExpectation\(\)"/);
+}
+
+{
+const fn=new Function('itemRecordKey','farmName','equipLevel','slot',extract('farmIndexedCandidates','farmInspect')+'return farmIndexedCandidates')(s=>s,s=>s.toLowerCase(),v=>v,()=> 'Head');
+const a={name:'Crown',record:'a',level:30,stats:{petBonusName:'pet'}},b={...a,record:'b'};
+const r=fn([a,b],47,new Set(),new Set())[0];
+assert.equal(r.ambiguous,true);assert.deepEqual(r.choices,['a','b']);
+assert.equal(fn([a,a],47,new Set(),new Set())[0].variants,1);
+assert.equal(fn([a,{...a,level:31}],47,new Set(),new Set()).length,0);
+assert.match(js,/Ambiguous exact tier/);
+assert.match(js,/rawRRSource/);
+assert.match(js,/Main-hand comparison only/);
 }
