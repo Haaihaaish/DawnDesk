@@ -1100,3 +1100,15 @@ assert.equal(api(50,1,NaN,2),null);
 assert.equal(api(50,1,1,2).verified,false);
 assert.match(js,/procExpectationMarkup\(x.sources\)/);
 }
+
+{
+const api=new Function(extract('encounterReadinessRows','encounterReadinessMarkup')+'return encounterReadinessRows')();
+const x=api({categories:[{id:'summons',label:'Summons',enabled:true,entries:[{record:'a',components:[{}],rawTiming:[{}]},{record:null}]},{id:'gear',label:'Gear',enabled:true,entries:[]},{id:'procs',label:'Procs',enabled:false,entries:[{}]}]});
+assert.equal(x[0].count,2);assert.equal(x[0].unresolved,1);assert.equal(x[0].status,'Candidate evidence only');
+assert.equal(x[1].status,'No candidates resolved');assert.equal(x[2].status,'Excluded');
+assert.deepEqual(api(null),[]);
+assert.match(js,/encounterReadinessMarkup\(x\)/);
+assert.match(js,/function invalidateAutoEncounter\(\)\{preparedProcCandidates=\[\]/);
+assert.match(js,/combatKitMarkup\(\{\.\.\.evidence,preparedKit:kit\},skillDB\)/);
+assert.match(js,/Reported trigger:/);
+}
