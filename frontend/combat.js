@@ -970,6 +970,10 @@ function combatModifierAudit(ledger,skills,gear,gearBonus,extra,devotions){
  return {rows,shared,globalGear,rawExtra,devotion,unassigned,verified:false};
 }
 function cabalistRankAudit(rows){
+ // Paired gd-edit excerpts, Grim Dawn 1.3.1.2 x64, RC16 calibration capture.
+ // Only five names have structured native rank evidence. Matching numbers in a later
+ // export do not identify the game/export version or prove the same rank semantics.
+ const pairedSkills=new Set(['raise skeletons','undead legion','summon blight fiend','summon familiar','summon hellhound']);
  const grouped=new Map();
  for(const r of rows||[]){
  if(!r||typeof r.name!=='string'||!r.name.trim())continue;
@@ -991,12 +995,13 @@ function cabalistRankAudit(rows){
  if(gear!==null&&gear>0&&report+gear<=1000)hypotheses.push({value:report+gear,basis:'If reported rank excludes gear'});
  if(saved!==null&&gear!==null&&saved+gear<=1000&&!hypotheses.some(x=>x.value===saved+gear))hypotheses.push({value:saved+gear,basis:'If saved rank excludes gear'});
  }
- return {name:r.name,mastery:r.mastery,report,saved,gear,candidate,status,hypotheses,verified:false};
+ const calibratedEstimate=list.length===1&&pairedSkills.has(r.name.trim().toLowerCase())&&saved!==null&&saved>0&&saved===report&&gear!==null&&Number.isSafeInteger(r.normalMax)&&r.normalMax>0&&saved<=r.normalMax&&saved+gear<=r.normalMax+10?saved+gear:null;
+ return {name:r.name,mastery:r.mastery,report,saved,gear,candidate,status,hypotheses,verified:false,calibratedEstimate,calibrationBasis:calibratedEstimate===null?null:'Paired native rank evidence (1.3.1.2); current saved + separately reported gear, conditional, not independently verified or version-matched'};
  });
 }
 function cabalistRankAuditMarkup(rows){
  const a=cabalistRankAudit(rows),show=v=>v===null?'—':String(v);
- return '<details class="boss-settings"><summary>Skill rank reconciliation · '+a.filter(x=>x.candidate!==null).length+'/'+a.length+' candidate agreements</summary><p>Candidate agreements are not independently verified effective ranks. Alternate interpretations below are diagnostic only, not selected combat inputs. Missing gear is not zero.</p><div class="table-scroll"><table><thead><tr><th>Skill</th><th>Saved</th><th>Report</th><th>Gear</th><th>Candidate</th></tr></thead><tbody>'+a.map(x=>'<tr><td>'+esc(x.name)+'<br><small>'+esc(x.status)+'</small>'+x.hypotheses.map(h=>'<small class="muted">'+esc(h.basis+': '+h.value)+'</small>').join('')+'</td><td>'+show(x.saved)+'</td><td>'+show(x.report)+'</td><td>'+show(x.gear)+'</td><td>'+show(x.candidate)+'</td></tr>').join('')+'</tbody></table></div></details>';
+ return '<details class="boss-settings"><summary>Skill rank reconciliation · '+a.filter(x=>x.candidate!==null).length+'/'+a.length+' candidate agreements</summary><p>Candidate agreements are not independently verified effective ranks. Alternate interpretations below are diagnostic only, not selected combat inputs. Missing gear is not zero. Paired-export estimate uses the five sampled native skills only; not a version-matched current observation or a combat input.</p><div class="table-scroll"><table><thead><tr><th>Skill</th><th>Saved</th><th>Report</th><th>Gear</th><th>Candidate</th><th>Paired-export estimate</th></tr></thead><tbody>'+a.map(x=>'<tr><td>'+esc(x.name)+'<br><small>'+esc(x.status)+'</small>'+x.hypotheses.map(h=>'<small class="muted">'+esc(h.basis+': '+h.value)+'</small>').join('')+'</td><td>'+show(x.saved)+'</td><td>'+show(x.report)+'</td><td>'+show(x.gear)+'</td><td>'+show(x.candidate)+'</td><td>'+show(x.calibratedEstimate)+(x.calibrationBasis?'<small class="muted">'+esc(x.calibrationBasis)+'</small>':'')+'</td></tr>').join('')+'</tbody></table></div></details>';
 }
 function combatModifierAuditMarkup(ledger,evidence){
  const a=combatModifierAudit(ledger,evidence.kitSkills,evidence.summonGear,evidence.gear,evidence.extra,evidence.devotions);
