@@ -275,3 +275,7 @@ Show existing explicit pet conversion evidence alongside an optional single-rule
 ## v1.0.0-rc.7 typed hypothetical target defence
 
 Optional explicit resistance per direct damage type, armour and absorption profile for raw pet scenario, isolated gear and conversion comparisons. Fail closed for missing relevant defences; uniform mode remains default. No actual boss resistance import or difficulty scaling. 1330 JS adapter assertions passed; integrated syntax checked; HTML 447125 bytes below 500000 byte launcher limit. Windows/browser and game validation pending. Backend v0.86 unchanged.
+
+## v1.0.0-rc.8 conditional trigger candidates
+
+Extract bounded explicit percentage chance-on-event lines from invested mastery and constellation report evidence; retain owner, trigger and chance, preserve unknown devotion rank and identity. Show conditional candidates in combat kit and proc category, never schedule them or infer effective activation. Equipment proc extraction and actual event/binding/cooldown resolution pending. 1344 JS adapter assertions passed; inline syntax checked; HTML 448754 bytes below launcher limit. Windows/browser and in-game validation pending. Backend v0.86 unchanged.
