@@ -1054,9 +1054,43 @@ function petPopulationMarkup(evidence,models){
  const show=x=>x==null?'Unresolved':String(x);
  return '<h3>Synced summon population and item grants</h3><p>Reported limit is tooltip evidence, not a confirmed simultaneous population. Support-skill and equipment modifiers may already be included; limits are not added together.</p><div class="table-scroll"><table><thead><tr><th>Summon</th><th>Reported limit</th><th>Per cast</th><th>Recharge (s)</th></tr></thead><tbody>'+roster.map(x=>'<tr><td>'+esc(x.name)+'<br><small>'+esc(x.source)+'</small></td><td>'+show(x.limit)+(x.capacityUnresolved?' (raw; final unresolved)':'')+'</td><td>'+show(x.perCast)+'</td><td>'+show(x.recharge)+(x.ambiguous?' · conflicting evidence':'')+'</td></tr>').join('')+'</tbody></table></div>'+grants.map(g=>'<details class="army-card"><summary>'+esc(g.name)+' · '+esc(g.status)+'</summary><p>'+esc(g.source)+' · '+esc(g.scaling||'Unknown scaling')+'</p>'+g.candidates.map(m=>'<p>'+esc(m.record)+' · '+m.resolved+'/'+m.variants+' creature records resolved</p>').join('')+'<p>Exact equipped item-to-skill record linkage and effective rank must be verified before selecting a variant.</p></details>').join('')+'<p class="muted">No total army count or DPS is calculated from these unresolved populations.</p>';
 }
+function calibratedCreatureCoverage(models,ranks){
+ const names=['Raise Skeletons','Summon Familiar','Summon Hellhound','Summon Blight Fiend'];
+ return names.map(name=>{
+ const rows=(ranks||[]).filter(r=>String(r.name||'').trim().toLowerCase()===name.toLowerCase());
+ const audit=cabalistRankAudit(rows),r=audit.length===1?audit[0]:null;
+ const entry=rows.length===1?(r?.candidate??r?.calibratedEstimate??null):null;
+ const basis=r?.candidate!=null?'Reported rank agreement':r?.calibratedEstimate!=null?'Conditional paired-export estimate':'Unresolved';
+ const result={name,entry,basis,saved:r?.saved??null,gear:r?.gear??null,variants:[],attacks:[],verified:false,status:'Rank unresolved'};
+ if(!Number.isSafeInteger(entry)||entry<=0)return result;
+ const matches=(models||[]).filter(m=>petCharacterRank(m,rows).status!=='unmatched');
+ if(matches.length!==1)return {...result,status:'Creature root missing or ambiguous'};
+ const previews=(matches[0].rankPreviews||[]).filter(p=>p.entry===entry&&Array.isArray(p.variants)&&p.variants.length);
+ if(previews.length!==1)return {...result,status:'Rank preview missing or ambiguous'};
+ const model=matches[0],preview=previews[0],ids=new Set();
+ if(preview.variants.some(v=>!v.record||ids.has(v.record)||(ids.add(v.record),false)))return {...result,status:'Duplicate or missing variant identity'};
+ for(const row of preview.variants){
+ if(row.probability===0)continue;
+ const candidates=(model.variants||[]).filter(v=>v.record===row.record);
+ const v=candidates.length===1?candidates[0]:null;
+ result.variants.push({record:row.record,resolved:v?.resolved===true,probability:row.probability});
+ if(v?.resolved!==true)continue;
+ for(const a of v.attacks||[]){
+ const damage=petBaseDamage(a);
+ result.attacks.push({record:a.record,variant:v.record,attackRank:damage.rank,components:damage.components,rankBasis:'Creature attack record expression, not summon rank',verified:false});
+ }
+ }
+ result.status='Conditional rank preview; attack rank and gear scaling remain separate';
+ return result;
+ });
+}
+function calibratedCreatureMarkup(models,evidence){
+ const rows=calibratedCreatureCoverage(models,evidence.ranks);
+ return '<details><summary>Calibrated creature rank and attack evidence</summary><p>Diagnostic only. Saved and equipment ranks are reconciled once; creature attack expressions are evaluated separately. No equipment damage, supporting effects or timing are applied here.</p>'+rows.map(r=>'<section class="army-card"><strong>'+esc(r.name)+'</strong><p>Saved: '+esc(String(r.saved??'Unknown'))+' · Gear: '+esc(String(r.gear??'Unknown'))+' · Candidate summon rank: '+esc(String(r.entry??'Unknown'))+'</p><p>'+esc(r.basis+' · '+r.status)+'</p>'+r.attacks.map(a=>'<p>'+esc(String(a.record||'Unknown'))+' · attack rank '+esc(String(a.attackRank??'Unknown'))+' · '+esc(a.components.map(x=>x.type+' '+x.min+'–'+(x.max??'Unknown')).join(', ')||'Raw damage unavailable')+'</p>').join('')+'</section>').join('')+'</details>';
+}
 function petAutomaticMarkup(models,evidence){
  const rows=petAutomaticCoverage(models,evidence.ranks);
- return petPopulationMarkup(evidence,models)+'<h3>Automatic mastery combat coverage</h3><p>Uses synced mastery ranks and matching root display names. Only candidate variants are selected; item-granted summons, player attacks, devotion effects and actual timing remain separate unresolved dependencies.</p>'+rows.map(r=>'<details class="army-card"><summary>'+esc(r.name)+' · '+esc(r.status)+' · '+r.attacks.length+' ability references</summary>'+r.variants.map(v=>'<p>'+esc(v.record)+' · '+(v.resolved?'resolved':'missing')+' · candidate probability '+(Number.isFinite(v.probability)?(v.probability*100).toFixed(1)+'%':'unknown')+'</p>').join('')+r.attacks.map(a=>'<p>'+esc(a.record.split('/').pop())+' · '+esc(a.variant.split('/').pop())+' · '+(a.rank===null?'unknown rank':'rank '+a.rank)+' · '+(a.active?'attack slot':'other slot')+' · '+(a.complete?'direct range evidence':'incomplete direct range')+' · '+a.timing.length+' timing fields</p>').join('')+'</details>').join('')+'<p class="muted">No aggregate DPS: attack intervals, pet counts, active skill modifiers, boss defences and item-granted root identity are not established.</p>';
+ return petPopulationMarkup(evidence,models)+calibratedCreatureMarkup(models,evidence)+'<h3>Automatic mastery combat coverage</h3><p>Uses synced mastery ranks and matching root display names. Only candidate variants are selected; item-granted summons, player attacks, devotion effects and actual timing remain separate unresolved dependencies.</p>'+rows.map(r=>'<details class="army-card"><summary>'+esc(r.name)+' · '+esc(r.status)+' · '+r.attacks.length+' ability references</summary>'+r.variants.map(v=>'<p>'+esc(v.record)+' · '+(v.resolved?'resolved':'missing')+' · candidate probability '+(Number.isFinite(v.probability)?(v.probability*100).toFixed(1)+'%':'unknown')+'</p>').join('')+r.attacks.map(a=>'<p>'+esc(a.record.split('/').pop())+' · '+esc(a.variant.split('/').pop())+' · '+(a.rank===null?'unknown rank':'rank '+a.rank)+' · '+(a.active?'attack slot':'other slot')+' · '+(a.complete?'direct range evidence':'incomplete direct range')+' · '+a.timing.length+' timing fields</p>').join('')+'</details>').join('')+'<p class="muted">No aggregate DPS: attack intervals, pet counts, active skill modifiers, boss defences and item-granted root identity are not established.</p>';
 }
 function combatClassCandidate(value){
  const cls=typeof value==='string'?value.trim().toLowerCase():'';
