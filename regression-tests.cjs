@@ -1541,3 +1541,14 @@ assert.equal(a.assumedProcUptime(100,1,4,10,5),null);
 assert.equal(a.assumedProcUptime(100,1,0,10,0),null);
 assert.match(js,/procDuration/);
 }
+
+{
+const a=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+'return {cycleActiveAt,rawRRStackComparison}')();
+assert.equal(a.cycleActiveAt({offset:.2,active:.1,down:.2},.3),false);
+assert.equal(a.cycleActiveAt({offset:.2,active:.1,down:.2},.5),true);
+const p={actors:[{id:'pet',count:1,actions:[{id:'hit',cooldown:2,components:[{type:'Fire',min:100,max:100}]}]}]};
+const rr=[0,2].map((offset,i)=>({id:String(i),kind:'additive',type:'Fire',value:110,cycle:{active:2,down:2,offset}}));
+assert.ok(a.rawRRStackComparison(p,rr,1,6,10000,50));
+assert.equal(a.rawRRStackComparison(p,rr.map(x=>({...x,cycle:{...x.cycle,offset:0}})),1,6,10000,50),null);
+assert.match(js,/oninput="clearProcExpectation\(\)"/);
+}
