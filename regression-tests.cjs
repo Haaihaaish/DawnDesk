@@ -993,7 +993,7 @@ assert.equal(api.rawEnemyHealthCandidate(boss,20).verified,false);
 assert.equal(api.rawEnemyHealthCandidate({...boss,effectiveStatsVerified:true},20),null);
 assert.equal(api.rawEnemyHealthCandidate({...boss,fields:{characterLife:'unknown*100'}},20),null);
 assert.match(js,/Use raw health assumption/);
-assert.match(js,/rawPetRotationPanel\(plan,evidence.gear,evidence.extra\)/);
+assert.match(js,/rawPetRotationPanel\(plan,evidence.gear,evidence.extra,summonModifierLedger\(roster,evidence.kitSkills,evidence.summonGear\)\)/);
 }
 
 {
@@ -1336,4 +1336,27 @@ assert.equal(a.farmAcquisitionSummary([bp],()=>[],true).status,'Blueprint refere
 assert.equal(a.farmAcquisitionSummary([],()=>[],false).status,'Index not loaded');
 assert.equal(a.farmAcquisitionSummary([],()=>[],true).status,'No indexed reference');
 assert.match(js,/farmRefreshAcquisition/);
+}
+
+{
+const a=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+extract('petGearScenario','petExtraTooltipEvidence')+extract('combatModifierLine','sharedPetSkillEvidence')+'return {scopedDamageCandidates,rawScopedDamagePlan,rawScopedDamageComparison}')();
+const row={name:'Summon Familiar',direct:[{target:'Summon Familiar',item:'Amulet',slot:'Amulet',line:'+50% Fire Damage'},{target:'Lightning Strike',item:'Amulet',slot:'Amulet',line:'+100% Fire Damage'}]};
+const s=a.scopedDamageCandidates({rows:[row]});
+assert.equal(s.groups['summon familiar'].sums.Fire,50);assert.equal(s.excluded.length,1);
+const actor=id=>({id,count:1,actions:[{id:'hit',cooldown:2,components:[{type:'Fire',min:10,max:10}]}]});
+const p={actors:[actor('summon familiar'),actor('summon hellhound')]};
+const q=a.rawScopedDamagePlan(p,s,null);
+assert.equal(q.actors[0].actions[0].components[0].min,15);
+assert.equal(q.actors[1].actions[0].components[0].min,10);
+assert.equal(p.actors[0].actions[0].components[0].min,10);
+assert.equal(a.rawScopedDamagePlan(p,s,{sums:{All:20}}).actors[0].actions[0].components[0].min,17);
+const x=a.rawScopedDamageComparison(p,s,null,1,6,10000,0);
+assert.equal(x.baseline.total,60);assert.equal(x.adjusted.total,75);assert.equal(x.delta,15);assert.equal(x.verified,false);
+const dup=a.scopedDamageCandidates({rows:[{...row,direct:[row.direct[0],row.direct[0]]}]});
+assert.equal(dup.groups['summon familiar'].ambiguous,true);assert.equal(a.rawScopedDamagePlan(p,dup,null),null);
+assert.equal(a.rawScopedDamagePlan({actors:[actor('summon hellhound')]},s,null),null);
+assert.equal(a.rawScopedDamagePlan(p,a.scopedDamageCandidates({rows:[row,row]}),null),null);
+assert.equal(a.rawScopedDamagePlan(p,a.scopedDamageCandidates({rows:[{...row,direct:[{...row.direct[0],slot:''}]}]}),null),null);
+assert.equal(a.rawScopedDamagePlan(p,a.scopedDamageCandidates({rows:[{...row,direct:[{...row.direct[0],line:'+50% Cold Damage'}]}]}),null),null);
+assert.match(js,/rawScopedEnabled/);
 }
