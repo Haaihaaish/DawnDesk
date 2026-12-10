@@ -836,17 +836,24 @@ function cabalistRankAudit(rows){
  return [...grouped.values()].map(list=>{
  const r=list[0],valid=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000;
  const report=valid(r.rank)?r.rank:null,saved=valid(r.saved)?r.saved:null,gear=valid(r.gear)?r.gear:null;
- let candidate=null,status='Rank semantics unresolved';
+ let candidate=null,status='Rank semantics unresolved',hypotheses=[];
  if(list.length!==1)status='Duplicate skill report';
  else if(report!==null&&saved!==null&&gear!==null&&gear>0&&saved+gear===report){candidate=report;status='Saved + gear agrees with reported rank'}
  else if(report!==null&&saved===report&&gear===0){candidate=report;status='Saved and reported rank agree; zero reported gear'}
  else if(report!==null&&saved!==null&&gear!==null&&report+gear===saved&&gear>0){status='Saved may include gear; verify report semantics'}
- return {name:r.name,mastery:r.mastery,report,saved,gear,candidate,status,verified:false};
+ else if(saved!==null&&saved===report){status=gear===null?'Saved and reported agree; gear field absent':'Saved and reported agree; gear may already be included'}
+ else if(saved===null&&report!==null)status='Saved rank absent or ambiguous; reported rank only';
+ if(list.length===1&&report!==null){
+ hypotheses.push({value:report,basis:'Reported rank as effective'});
+ if(gear!==null&&gear>0&&report+gear<=1000)hypotheses.push({value:report+gear,basis:'If reported rank excludes gear'});
+ if(saved!==null&&gear!==null&&saved+gear<=1000&&!hypotheses.some(x=>x.value===saved+gear))hypotheses.push({value:saved+gear,basis:'If saved rank excludes gear'});
+ }
+ return {name:r.name,mastery:r.mastery,report,saved,gear,candidate,status,hypotheses,verified:false};
  });
 }
 function cabalistRankAuditMarkup(rows){
  const a=cabalistRankAudit(rows),show=v=>v===null?'—':String(v);
- return '<details class="boss-settings"><summary>Skill rank reconciliation · '+a.filter(x=>x.candidate!==null).length+'/'+a.length+' candidate agreements</summary><p>Candidate agreements are not independently verified effective ranks. No skill rank is automatically changed.</p><div class="table-scroll"><table><thead><tr><th>Skill</th><th>Saved</th><th>Report</th><th>Gear</th><th>Candidate</th></tr></thead><tbody>'+a.map(x=>'<tr><td>'+esc(x.name)+'<br><small>'+esc(x.status)+'</small></td><td>'+show(x.saved)+'</td><td>'+show(x.report)+'</td><td>'+show(x.gear)+'</td><td>'+show(x.candidate)+'</td></tr>').join('')+'</tbody></table></div></details>';
+ return '<details class="boss-settings"><summary>Skill rank reconciliation · '+a.filter(x=>x.candidate!==null).length+'/'+a.length+' candidate agreements</summary><p>Candidate agreements are not independently verified effective ranks. Alternate interpretations below are diagnostic only, not selected combat inputs. Missing gear is not zero.</p><div class="table-scroll"><table><thead><tr><th>Skill</th><th>Saved</th><th>Report</th><th>Gear</th><th>Candidate</th></tr></thead><tbody>'+a.map(x=>'<tr><td>'+esc(x.name)+'<br><small>'+esc(x.status)+'</small>'+x.hypotheses.map(h=>'<small class="muted">'+esc(h.basis+': '+h.value)+'</small>').join('')+'</td><td>'+show(x.saved)+'</td><td>'+show(x.report)+'</td><td>'+show(x.gear)+'</td><td>'+show(x.candidate)+'</td></tr>').join('')+'</tbody></table></div></details>';
 }
 function combatModifierAuditMarkup(ledger,evidence){
  const a=combatModifierAudit(ledger,evidence.kitSkills,evidence.summonGear,evidence.gear,evidence.extra,evidence.devotions);
