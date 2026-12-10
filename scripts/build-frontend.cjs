@@ -11,7 +11,10 @@ const js=core.replace(marker,()=>combat).replace(farmMarker,()=>farm);
 for(const marker of ['<!--DAWNDESK_CSS-->','<!--DAWNDESK_JS-->'])if(shell.split(marker).length!==2)throw Error('Invalid shell marker '+marker);
 new Function(js);
 const html=shell.replace('<!--DAWNDESK_CSS-->',()=>css).replace('<!--DAWNDESK_JS-->',()=>js);
-if(Buffer.byteLength(html)>500000)throw Error('Legacy updater compatibility limit exceeded; migrate local updater first');
+// Extended mode is opt-in for review builds until installed updater migration is verified.
+const extended=process.argv.includes('--extended');
+const byteLimit=extended?5000000:500000;
+if(Buffer.byteLength(html)>byteLimit)throw Error((extended?'Extended':'Legacy updater compatibility')+' limit exceeded: '+byteLimit+' bytes');
 const target=path.join(root,'index.html');
 if(process.argv.includes('--check')){if(fs.readFileSync(target,'utf8')!==html)throw Error('Bundle is stale; run node scripts/build-frontend.cjs');console.log('Frontend bundle matches sources exactly.');}
 else{fs.writeFileSync(target,html);console.log('Built frontend bundle.');}
