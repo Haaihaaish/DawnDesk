@@ -748,30 +748,22 @@ function skeletonCapacityBreakdown(skeleton,notes){
  const base=skeleton?.stats?.limit,support=skeleton?.limit;
  const valid=x=>Number.isSafeInteger(x)&&x>=0&&x<=1000;
  if(!valid(base)||!valid(support)||!Array.isArray(skeleton?.gear))return {base:valid(base)?base:null,support:valid(support)?support:null,gear:null,subtotal:null,complete:false};
- let gear=0,unknown=false;
- for(const row of skeleton.gear){
- const line=String(row?.line||'').trim();
- if(!/summon limit/i.test(line))continue;
- const m=line.match(/^([+-]\d+)\s+Summon Limit$/i);
- if(!m||Math.abs(Number(m[1]))>1000){unknown=true;continue}
- gear+=Number(m[1]);
- }
- const subtotal=base+support+gear;
- return {base,support,gear,subtotal:valid(subtotal)&&subtotal>0?subtotal:null,complete:!unknown&&Array.isArray(notes)&&notes.length===0};
+ const x=scopedSummonArithmetic({name:'Raise Skeletons',rawLimit:base,rawRecharge:skeleton.stats.recharge,linked:[{name:'Undead Legion',lines:[support+' Summon Limit',...(Number.isFinite(skeleton.recharge)?[(skeleton.recharge>=0?'+':'')+skeleton.recharge+' Seconds Skill Recharge']:[])]}],direct:skeleton.gear.map(g=>({...g,target:g.target||'Raise Skeletons'}))},notes);
+ return {base,support,gear:x.fields.limit.filter(f=>f.scope!=='linked skill').reduce((n,f)=>n+f.value,0),subtotal:x.limit,complete:!x.partial};
 }
 function skeletonCapacityMarkup(skeleton,notes){
  const x=skeletonCapacityBreakdown(skeleton,notes);
  const show=v=>v===null?'unresolved':String(v);
- return '<div class="boss-notice"><strong>Skeleton capacity breakdown</strong><p>Raw Raise Skeletons limit: '+show(x.base)+' · Undead Legion modifier: '+show(x.support)+' · explicit signed equipment modifiers: '+show(x.gear)+'</p><p>Conditional '+(x.complete?'estimate':'known subtotal')+': '+show(x.subtotal)+'</p><p>'+ (x.complete?'Assumes separate modifiers are not already included in the raw limit.':'Incomplete or ambiguous report evidence; additional modifiers may be missing.')+' Confirm maximum simultaneous skeletons in game. This estimate is not used for automatic damage.</p></div>';
+ return '<div class="boss-notice"><strong>Skeleton capacity breakdown</strong><p>Raw Raise Skeletons limit: '+show(x.base)+' · Undead Legion modifier: '+show(x.support)+' · scoped equipment modifiers: '+show(x.gear)+'</p><p>Conditional '+(x.complete?'estimate':'known subtotal')+': '+show(x.subtotal)+'</p><p>'+ (x.complete?'Assumes separate modifiers are not already included in the raw limit.':'Incomplete or ambiguous report evidence; additional modifiers may be missing.')+' Confirm maximum simultaneous skeletons in game. This estimate is not used for automatic damage.</p></div>';
 }
 function scopedSummonArithmetic(row,notes){
  const limit=row.rawLimit,recharge=row.rawRecharge;
  const fields={limit:[],recharge:[]},issues=[],seen=new Set();
- const add=(owner,line,scope)=>{
+ const add=(owner,line,scope,allowUnsigned=false)=>{
  const s=String(line||'').trim();
  if(!/summon limit|(?:skill )?recharge$/i.test(s))return;
- const m=s.match(/^([+-]\d+(?:\.\d+)?)\s+(Summon Limit|Seconds? (?:Skill )?Recharge)$/i);
- if(!m){issues.push('Unresolved modifier: '+owner+' · '+s);return}
+ const m=s.match(/^([+-]?\d+(?:\.\d+)?)\s+(Summon Limit|Seconds? (?:Skill )?Recharge)$/i);
+ if(!m||(!/^[+-]/.test(s)&&!(allowUnsigned&&/^\d+\s+Summon Limit$/i.test(s)))){issues.push('Unresolved modifier: '+owner+' · '+s);return}
  const kind=/limit/i.test(m[2])?'limit':'recharge',v=Number(m[1]);
  if(!Number.isFinite(v)||Math.abs(v)>1000||kind==='limit'&&!Number.isSafeInteger(v)){issues.push('Invalid modifier: '+owner+' · '+s);return}
  const key=JSON.stringify([owner,scope,kind,s.toLowerCase()]);
@@ -780,9 +772,9 @@ function scopedSummonArithmetic(row,notes){
  };
  // Only explicitly signed population/recharge lines from linked support skills
  // are candidates. Equipment targeting a child skill is not a direct summon change.
- for(const s of row.linked||[])for(const l of s.lines||[])add(s.name,l,'linked skill');
+ for(const s of row.linked||[])for(const l of s.lines||[])add(s.name,l,'linked skill',/^Raise Skeletons$/i.test(row.name)&&/^Undead Legion$/i.test(s.name));
  for(const g of row.direct||[]){
- if(String(g.target).trim().toLowerCase()===String(row.name).trim().toLowerCase())add(g.item,g.line,g.slot||'equipment');
+ if(String(g.target).trim().toLowerCase()===String(row.name).trim().toLowerCase())add(g.item,g.line,g.slot||'equipment',/^Raise Skeletons$/i.test(row.name)&&!!g.item&&!!g.slot);
  else if(/summon limit|recharge/i.test(g.line))issues.push('Child-skill equipment effect requires scope review: '+g.target);
  }
  const calc=(base,kind)=>{
@@ -794,7 +786,7 @@ function scopedSummonArithmetic(row,notes){
 }
 function summonArithmeticMarkup(row,notes){
  const x=scopedSummonArithmetic(row,notes),show=v=>v==null?'unresolved':String(Number(v.toFixed(3)));
- return '<p>Raw limit '+show(row.rawLimit)+' · raw recharge '+show(row.rawRecharge)+' s</p><p>Conditional additive subtotal: '+show(x.limit)+' summons · '+show(x.recharge)+' s recharge</p>'+x.fields.limit.concat(x.fields.recharge).map(f=>'<p class="muted">'+esc(f.owner+' · '+f.line)+'</p>').join('')+x.issues.map(s=>'<p class="warn">'+esc(s)+'</p>').join('')+'<p class="muted">'+(x.partial?'Incomplete or ambiguous evidence. ':'')+'Assumes signed effects are separate and additive; not used as effective combat inputs.</p>';
+ return '<p>Raw limit '+show(row.rawLimit)+' · raw recharge '+show(row.rawRecharge)+' s</p><p>Conditional additive subtotal: '+show(x.limit)+' summons · '+show(x.recharge)+' s recharge</p>'+x.fields.limit.concat(x.fields.recharge).map(f=>'<p class="muted">'+esc(f.owner+' · '+f.line)+'</p>').join('')+x.issues.map(s=>'<p class="warn">'+esc(s)+'</p>').join('')+'<p class="muted">'+(x.partial?'Incomplete or ambiguous evidence. ':'')+'Assumes reported scoped effects are separate and additive; not used as effective combat inputs.</p>';
 }
 function combatModifierLine(line){
  const raw=String(line||'').trim();
@@ -888,12 +880,8 @@ function skeletonPopulationNeedsResolution(name){return /^raise skeletons$/i.tes
 function summonCapacityCandidate(row,arithmetic,skeleton,notes){
  const valid=v=>Number.isSafeInteger(v)&&v>0&&v<=1000;
  if(row.ambiguous||!valid(row.limit))return {value:null,reason:'Raw population missing or conflicting',verified:false};
- if(skeletonPopulationNeedsResolution(row.name)){
- const x=skeletonCapacityBreakdown(skeleton,notes);
- if(valid(x.subtotal))return {value:x.subtotal,reason:x.complete?'Conditional separate-modifier estimate':'Incomplete separate-modifier subtotal',verified:false};
- }
  if(!valid(arithmetic.limit))return {value:null,reason:'Modifier arithmetic unresolved',verified:false};
- if(arithmetic.fields.limit.length)return {value:arithmetic.limit,reason:arithmetic.partial?'Incomplete signed-modifier subtotal':'Conditional signed-modifier estimate',verified:false};
+ if(arithmetic.fields.limit.length)return {value:arithmetic.limit,reason:arithmetic.partial?'Incomplete scoped-modifier subtotal':'Conditional scoped-modifier estimate',verified:false};
  return {value:row.limit,reason:'Raw report only; final population unverified',verified:false};
 }
 function petPopulationRoster(rows,skills,gear,notes,skeleton){
@@ -1360,7 +1348,7 @@ function bossWorkspace(models,evidence){
  if(rows.some(r=>r.status!=='not invested'&&!r.status.startsWith('candidate rank')))missing.push('One or more mastery rank-to-creature mappings');
  if(grants.length)missing.push('Exact equipped item-to-summon linkage');
  if(kit.constellations.length)missing.push('Devotion proc bindings and uptime');
- return '<section class="boss-workspace"><div class="boss-head"><div><h2>Boss Encounter</h2><p>Plan, compare and inspect your combat kit in one place.</p></div><span class="boss-pill">Experimental</span></div><div class="boss-tabs" role="tablist" aria-label="Encounter views">'+['Encounter','Compare','Diagnostics'].map((label,i)=>'<button type="button" role="tab" id="bossTab'+i+'" aria-controls="bossView'+i+'" aria-selected="'+(i===0)+'" onclick="switchBossView('+i+')">'+label+'</button>').join('')+'</div><section id="bossView0" role="tabpanel" aria-labelledby="bossTab0"><div class="boss-summary"><div><small>Reported summons</small><strong>'+roster.length+'</strong></div><div><small>Mastery abilities</small><strong>'+kit.abilities.length+'</strong></div><div><small>Constellations</small><strong>'+kit.constellations.length+'</strong></div></div>'+automaticConfigPanel(plan)+'<h3>Synced combat kit</h3><div class="boss-kit">'+roster.map(x=>'<div><strong>'+esc(x.name)+'</strong><small>'+esc(x.source)+(x.capacityUnresolved?' · raw skill limit '+(x.limit??'unknown')+' · '+(x.capacityCandidate?.value!=null?'conditional capacity '+x.capacityCandidate.value+' · ':'')+'final capacity unresolved': ' · reported limit '+(x.limit??'unknown'))+'</small></div>').join('')+'</div>'+summonModifierMarkup(roster,evidence.kitSkills,evidence.summonGear,evidence.notes)+combatModifierAuditMarkup(summonModifierLedger(roster,evidence.kitSkills,evidence.summonGear),evidence)+cabalistRankAuditMarkup(evidence.ranks)+ (roster.some(x=>skeletonPopulationNeedsResolution(x.name))?skeletonCapacityMarkup(evidence.skeleton,evidence.notes):'')+'<div class="boss-notice"><strong>Automatic encounter not ready</strong><p>These dependencies must be verified before a character-level result can be calculated.</p>'+missing.map(x=>'<p>• '+esc(x)+'</p>').join('')+'</div>'+bossRecordPanel()+buildSection('Combat source details',automaticEncounterMarkup(plan))+calibrationCoverageMarkup(plan)+'<button class="boss-primary" onclick="switchBossView(1)">Try hypothetical comparison</button></section><section id="bossView1" role="tabpanel" aria-labelledby="bossTab1" hidden>'+bossComparePanel()+'</section><section id="bossView2" role="tabpanel" aria-labelledby="bossTab2" hidden><p>Raw combat evidence and advanced calculators are available below.</p>'+petAutomaticMarkup(models,evidence)+combatKitMarkup({...evidence,preparedKit:kit},skillDB)+petScenarioLab()+bossDefenceLab()+armyEncounterLab()+combatRotationPanel()+rotationDamagePanel()+multiActorPanel()+rawPetRotationPanel(plan,evidence.gear,evidence.extra,summonModifierLedger(roster,evidence.kitSkills,evidence.summonGear),evidence.kitSkills)+combatCalibrationPanel(plan)+petExtraEvidenceMarkup(evidence.extra)+'</section></section>';
+ return '<section class="boss-workspace"><div class="boss-head"><div><h2>Boss Encounter</h2><p>Plan, compare and inspect your combat kit in one place.</p></div><span class="boss-pill">Experimental</span></div><div class="boss-tabs" role="tablist" aria-label="Encounter views">'+['Encounter','Compare','Diagnostics'].map((label,i)=>'<button type="button" role="tab" id="bossTab'+i+'" aria-controls="bossView'+i+'" aria-selected="'+(i===0)+'" onclick="switchBossView('+i+')">'+label+'</button>').join('')+'</div><section id="bossView0" role="tabpanel" aria-labelledby="bossTab0"><div class="boss-summary"><div><small>Reported summons</small><strong>'+roster.length+'</strong></div><div><small>Mastery abilities</small><strong>'+kit.abilities.length+'</strong></div><div><small>Constellations</small><strong>'+kit.constellations.length+'</strong></div></div>'+automaticConfigPanel(plan)+'<h3>Synced combat kit</h3><div class="boss-kit">'+roster.map(x=>'<div><strong>'+esc(x.name)+'</strong><small>'+esc(x.source)+(x.capacityUnresolved?' · raw skill limit '+(x.limit??'unknown')+' · '+(x.capacityCandidate?.value!=null?'conditional capacity '+x.capacityCandidate.value+' · ':'')+'final capacity unresolved': ' · reported limit '+(x.limit??'unknown'))+'</small></div>').join('')+'</div>'+summonModifierMarkup(roster,evidence.kitSkills,evidence.summonGear,evidence.notes)+combatModifierAuditMarkup(summonModifierLedger(roster,evidence.kitSkills,evidence.summonGear),evidence)+cabalistRankAuditMarkup(evidence.ranks)+ (roster.some(x=>skeletonPopulationNeedsResolution(x.name))?summonArithmeticMarkup(summonModifierLedger(roster,evidence.kitSkills,evidence.summonGear).rows.find(r=>skeletonPopulationNeedsResolution(r.name)),evidence.notes):'')+'<div class="boss-notice"><strong>Automatic encounter not ready</strong><p>These dependencies must be verified before a character-level result can be calculated.</p>'+missing.map(x=>'<p>• '+esc(x)+'</p>').join('')+'</div>'+bossRecordPanel()+buildSection('Combat source details',automaticEncounterMarkup(plan))+calibrationCoverageMarkup(plan)+'<button class="boss-primary" onclick="switchBossView(1)">Try hypothetical comparison</button></section><section id="bossView1" role="tabpanel" aria-labelledby="bossTab1" hidden>'+bossComparePanel()+'</section><section id="bossView2" role="tabpanel" aria-labelledby="bossTab2" hidden><p>Raw combat evidence and advanced calculators are available below.</p>'+petAutomaticMarkup(models,evidence)+combatKitMarkup({...evidence,preparedKit:kit},skillDB)+petScenarioLab()+bossDefenceLab()+armyEncounterLab()+combatRotationPanel()+rotationDamagePanel()+multiActorPanel()+rawPetRotationPanel(plan,evidence.gear,evidence.extra,summonModifierLedger(roster,evidence.kitSkills,evidence.summonGear),evidence.kitSkills)+combatCalibrationPanel(plan)+petExtraEvidenceMarkup(evidence.extra)+'</section></section>';
 }
 let activeBossView=0;
 function switchBossView(i){
