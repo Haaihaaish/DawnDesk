@@ -1973,6 +1973,50 @@ function summonArithmeticMarkup(row,notes){
  const x=scopedSummonArithmetic(row,notes),show=v=>v==null?'unresolved':String(Number(v.toFixed(3)));
  return '<p>Raw limit '+show(row.rawLimit)+' · raw recharge '+show(row.rawRecharge)+' s</p><p>Conditional additive subtotal: '+show(x.limit)+' summons · '+show(x.recharge)+' s recharge</p>'+x.fields.limit.concat(x.fields.recharge).map(f=>'<p class="muted">'+esc(f.owner+' · '+f.line)+'</p>').join('')+x.issues.map(s=>'<p class="warn">'+esc(s)+'</p>').join('')+'<p class="muted">'+(x.partial?'Incomplete or ambiguous evidence. ':'')+'Assumes signed effects are separate and additive; not used as effective combat inputs.</p>';
 }
+function combatModifierLine(line){
+ const raw=String(line||'').trim();
+ if(!raw||raw.length>500)return null;
+ let m=raw.match(/^([+-]?\d+(?:\.\d+)?)%\s+([a-z &]+?) Damage Converted to ([a-z &]+?) Damage$/i);
+ if(m&&Number(m[1])>=0&&Number(m[1])<=100&&m[2].toLowerCase()!==m[3].toLowerCase())return {kind:'conversion',value:Number(m[1]),unit:'%',from:m[2],to:m[3],raw};
+ m=raw.match(/^([+-]?\d+(?:\.\d+)?)%\s+Chance\s+(on .+|when .+)$/i);
+ if(m&&Number(m[1])>=0&&Number(m[1])<=100)return {kind:'trigger',value:Number(m[1]),unit:'%',trigger:m[2],raw};
+ m=raw.match(/^([+-]?\d+(?:\.\d+)?)\s*(%)?\s+(All Damage|Total Damage|(?:Physical|Pierce|Piercing|Fire|Cold|Lightning|Elemental|Acid|Vitality|Aether|Chaos|Bleeding|Poison) Damage|(?:Total|Attack|Casting|Movement) Speed|Health|Defensive Ability|Offensive Ability|[a-z &]+ Resistance|Summon Limit|Seconds? (?:Skill )?Recharge|Seconds? Duration)$/i);
+ if(!m||Math.abs(Number(m[1]))>100000)return null;
+ const label=m[3],unit=m[2]||'',kind=/summon limit/i.test(label)?'capacity':/recharge/i.test(label)?'recharge':/duration/i.test(label)?'duration':/resistance/i.test(label)?'resistance':/speed/i.test(label)?'speed':/damage/i.test(label)?'damage':'stat';
+ return {kind,label,value:Number(m[1]),unit,raw};
+}
+function sharedPetSkillEvidence(skills){
+ const result=[];
+ for(const s of skills||[]){
+ if(!Number.isSafeInteger(s.rank)||s.rank<=0)continue;
+ let anchor=null;
+ for(const line of s.lines||[]){
+ if(typeof line!=='string'||!line.trim())continue;
+ const depth=line.search(/\S/);
+ if(/^Bonus to All Pets$/i.test(line.trim())){anchor=depth;continue}
+ if(anchor===null)continue;
+ if(depth<=anchor){anchor=null;continue}
+ const effect=combatModifierLine(line);
+ if(effect)result.push({...effect,owner:s.name,rank:s.rank,scope:'all pets',activation:'unresolved',verified:false});
+ }
+ }
+ return result;
+}
+function combatModifierAudit(ledger,skills,gear,gearBonus,extra,devotions){
+ const rows=(ledger?.rows||[]).map(r=>({name:r.name,effects:[...r.linked.flatMap(s=>(s.lines||[]).map(combatModifierLine).filter(Boolean).map(e=>({...e,owner:s.name,scope:'linked skill'}))),...r.direct.map(g=>{const e=combatModifierLine(g.line);return e&&{...e,owner:g.item,scope:g.target};}).filter(Boolean)]}));
+ const shared=sharedPetSkillEvidence(skills);
+ const globalGear=Object.entries(gearBonus?.sums||{}).map(([label,value])=>({label,value,scope:'reported pet gear',kind:'damage',unit:'%'}));
+ const rawExtra=(extra||[]).filter(e=>['flat','conversion','dot'].includes(e?.kind));
+ const devotion=(devotions||[]).filter(d=>Number.isSafeInteger(d.stars)&&d.stars>0).map(d=>({name:d.name,effects:(d.lines||[]).map(combatModifierLine).filter(Boolean),activation:'unresolved'}));
+ const unassigned=(ledger?.unmapped||[]).map(s=>({name:s.name,effects:s.lines.map(combatModifierLine).filter(Boolean)})).filter(s=>s.effects.length);
+ return {rows,shared,globalGear,rawExtra,devotion,unassigned,verified:false};
+}
+function combatModifierAuditMarkup(ledger,evidence){
+ const a=combatModifierAudit(ledger,evidence.kitSkills,evidence.summonGear,evidence.gear,evidence.extra,evidence.devotions);
+ const show=e=>esc([e.owner,e.raw||((e.value??'')+(e.unit||'')+' '+(e.label||''))].filter(Boolean).join(' · '));
+ const section=(name,rows)=>'<details class="army-card"><summary>'+esc(name)+' · '+rows.length+'</summary>'+rows.map(e=>'<p>'+show(e)+'</p>').join('')+'</details>';
+ return '<details class="boss-settings"><summary>Build-wide modifier audit</summary><p>Typed evidence only. Skills, equipment and devotion effects remain separated by scope. No stacking, uptime or effective damage is inferred.</p>'+a.rows.map(r=>section(r.name,r.effects)).join('')+section('Explicit all-pet mastery effects (activation unresolved)',a.shared)+section('Reported all-pet equipment damage percentages',a.globalGear)+section('Other flat, conversion and damage-over-time gear evidence',a.rawExtra)+a.devotion.map(d=>section(d.name+' (devotion binding unresolved)',d.effects)).join('')+a.unassigned.map(s=>section(s.name+' (scope unresolved)',s.effects)).join('')+'</details>';
+}
 function summonModifierLedger(roster,skills,gear){
  const norm=x=>String(x||'').trim().toLowerCase();
  // Known Cabalist tree relationships, not inferred from neighbouring report headings.
@@ -2460,7 +2504,7 @@ function bossWorkspace(models,evidence){
  if(rows.some(r=>r.status!=='not invested'&&!r.status.startsWith('candidate rank')))missing.push('One or more mastery rank-to-creature mappings');
  if(grants.length)missing.push('Exact equipped item-to-summon linkage');
  if(kit.constellations.length)missing.push('Devotion proc bindings and uptime');
- return '<section class="boss-workspace"><div class="boss-head"><div><h2>Boss Encounter</h2><p>Plan, compare and inspect your combat kit in one place.</p></div><span class="boss-pill">Experimental</span></div><div class="boss-tabs" role="tablist" aria-label="Encounter views">'+['Encounter','Compare','Diagnostics'].map((label,i)=>'<button type="button" role="tab" id="bossTab'+i+'" aria-controls="bossView'+i+'" aria-selected="'+(i===0)+'" onclick="switchBossView('+i+')">'+label+'</button>').join('')+'</div><section id="bossView0" role="tabpanel" aria-labelledby="bossTab0"><div class="boss-summary"><div><small>Reported summons</small><strong>'+roster.length+'</strong></div><div><small>Mastery abilities</small><strong>'+kit.abilities.length+'</strong></div><div><small>Constellations</small><strong>'+kit.constellations.length+'</strong></div></div>'+automaticConfigPanel(plan)+'<h3>Synced combat kit</h3><div class="boss-kit">'+roster.map(x=>'<div><strong>'+esc(x.name)+'</strong><small>'+esc(x.source)+(x.capacityUnresolved?' · raw skill limit '+(x.limit??'unknown')+' · final capacity unresolved': ' · reported limit '+(x.limit??'unknown'))+'</small></div>').join('')+'</div>'+summonModifierMarkup(roster,evidence.kitSkills,evidence.summonGear,evidence.notes)+ (roster.some(x=>skeletonPopulationNeedsResolution(x.name))?skeletonCapacityMarkup(evidence.skeleton,evidence.notes):'')+'<div class="boss-notice"><strong>Automatic encounter not ready</strong><p>These dependencies must be verified before a character-level result can be calculated.</p>'+missing.map(x=>'<p>• '+esc(x)+'</p>').join('')+'</div>'+bossRecordPanel()+buildSection('Combat source details',automaticEncounterMarkup(plan))+calibrationCoverageMarkup(plan)+'<button class="boss-primary" onclick="switchBossView(1)">Try hypothetical comparison</button></section><section id="bossView1" role="tabpanel" aria-labelledby="bossTab1" hidden>'+bossComparePanel()+'</section><section id="bossView2" role="tabpanel" aria-labelledby="bossTab2" hidden><p>Raw combat evidence and advanced calculators are available below.</p>'+petAutomaticMarkup(models,evidence)+combatKitMarkup({...evidence,preparedKit:kit},skillDB)+petScenarioLab()+bossDefenceLab()+armyEncounterLab()+combatRotationPanel()+rotationDamagePanel()+multiActorPanel()+rawPetRotationPanel(plan,evidence.gear,evidence.extra)+combatCalibrationPanel(plan)+petExtraEvidenceMarkup(evidence.extra)+'</section></section>';
+ return '<section class="boss-workspace"><div class="boss-head"><div><h2>Boss Encounter</h2><p>Plan, compare and inspect your combat kit in one place.</p></div><span class="boss-pill">Experimental</span></div><div class="boss-tabs" role="tablist" aria-label="Encounter views">'+['Encounter','Compare','Diagnostics'].map((label,i)=>'<button type="button" role="tab" id="bossTab'+i+'" aria-controls="bossView'+i+'" aria-selected="'+(i===0)+'" onclick="switchBossView('+i+')">'+label+'</button>').join('')+'</div><section id="bossView0" role="tabpanel" aria-labelledby="bossTab0"><div class="boss-summary"><div><small>Reported summons</small><strong>'+roster.length+'</strong></div><div><small>Mastery abilities</small><strong>'+kit.abilities.length+'</strong></div><div><small>Constellations</small><strong>'+kit.constellations.length+'</strong></div></div>'+automaticConfigPanel(plan)+'<h3>Synced combat kit</h3><div class="boss-kit">'+roster.map(x=>'<div><strong>'+esc(x.name)+'</strong><small>'+esc(x.source)+(x.capacityUnresolved?' · raw skill limit '+(x.limit??'unknown')+' · final capacity unresolved': ' · reported limit '+(x.limit??'unknown'))+'</small></div>').join('')+'</div>'+summonModifierMarkup(roster,evidence.kitSkills,evidence.summonGear,evidence.notes)+combatModifierAuditMarkup(summonModifierLedger(roster,evidence.kitSkills,evidence.summonGear),evidence)+ (roster.some(x=>skeletonPopulationNeedsResolution(x.name))?skeletonCapacityMarkup(evidence.skeleton,evidence.notes):'')+'<div class="boss-notice"><strong>Automatic encounter not ready</strong><p>These dependencies must be verified before a character-level result can be calculated.</p>'+missing.map(x=>'<p>• '+esc(x)+'</p>').join('')+'</div>'+bossRecordPanel()+buildSection('Combat source details',automaticEncounterMarkup(plan))+calibrationCoverageMarkup(plan)+'<button class="boss-primary" onclick="switchBossView(1)">Try hypothetical comparison</button></section><section id="bossView1" role="tabpanel" aria-labelledby="bossTab1" hidden>'+bossComparePanel()+'</section><section id="bossView2" role="tabpanel" aria-labelledby="bossTab2" hidden><p>Raw combat evidence and advanced calculators are available below.</p>'+petAutomaticMarkup(models,evidence)+combatKitMarkup({...evidence,preparedKit:kit},skillDB)+petScenarioLab()+bossDefenceLab()+armyEncounterLab()+combatRotationPanel()+rotationDamagePanel()+multiActorPanel()+rawPetRotationPanel(plan,evidence.gear,evidence.extra)+combatCalibrationPanel(plan)+petExtraEvidenceMarkup(evidence.extra)+'</section></section>';
 }
 let activeBossView=0;
 function switchBossView(i){
