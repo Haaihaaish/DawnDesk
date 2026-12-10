@@ -1769,3 +1769,18 @@ assert.equal(f([m],[{...r,rank:21}])[0].entry,21);
 assert.equal(f([m],[{...r,rank:21}])[0].basis,'Reported rank agreement');
 assert.match(js,/calibratedCreatureMarkup\(models,evidence\)/);
 }
+
+{
+const f=new Function(extract('combatComponentScenario','combatTimedScenario')+extract('creatureEquipmentScenario','creatureEquipmentMarkup')+'return {creatureEquipmentScenario,creatureEquipmentEvidence}')();
+const b=[{type:'Physical',min:100,max:120}],p={id:'global',scope:'global pet',kind:'percent',type:'All',value:50},q={id:'local',scope:'summon specific',kind:'percent',type:'Physical',value:50},c={id:'conversion',scope:'summon specific',kind:'conversion',from:'Physical',to:'Aether',value:50};
+assert.equal(f.creatureEquipmentScenario(b,[p,q]).min,200);
+const x=f.creatureEquipmentScenario(b,[p,q,c]);assert.equal(x.min,175);assert.equal(x.max,210);assert.equal(x.verified,false);
+assert.equal(f.creatureEquipmentScenario(b,[p,p]),null);
+assert.equal(f.creatureEquipmentScenario(b,[p,{...q,scope:'player'}]),null);
+assert.equal(f.creatureEquipmentScenario(b,[c,{...c,id:'other',value:60}]),null);
+assert.equal(f.creatureEquipmentScenario([{...b[0],max:null}],[p]),null);
+assert.equal(f.creatureEquipmentScenario(b,[]),null);
+assert.equal(f.creatureEquipmentEvidence({sums:{All:50,Physical:20,Unknown:99}}).length,2);
+assert.equal(f.creatureEquipmentEvidence(null).length,0);
+assert.match(js,/creatureEquipmentMarkup\(rows,evidence\)/);
+}
