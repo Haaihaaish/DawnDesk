@@ -1551,6 +1551,53 @@ function runSummonRotation(){
  const r=summonRotationScenario(a,inputs,read('srHorizon'));
  n.innerHTML=r?'<p>Hypothetical single-creature starts: '+r.events.length+'</p>'+r.counts.map((x,i)=>'<p>'+esc(a.actions[i].record)+': '+x.count+'</p>').join('')+'<p>No damage, population, AI or survivability inferred.</p>':'<p>Preview blocked: complete valid timing assumptions are required.</p>';
 }
+function summonArmyGroups(sources){
+ const actors=summonRotationActors(sources),groups=new Map();
+ for(const x of sources||[]){
+ if(!x||!['pet attack','summon'].includes(x.kind)||x.investmentUnknown)continue;
+ const key=String(x.name||'').trim().toLowerCase();if(!key)continue;
+ if(!groups.has(key))groups.set(key,{id:key,name:x.name,limits:[],unresolved:false,actors:[]});
+ const g=groups.get(key);
+ g.limits.push(x.reportedLimit);
+ if(x.kind!=='pet attack'||x.populationAmbiguous||!x.variant||!x.record||!actors.some(a=>a.actions.some(v=>v.id===x.id)))g.unresolved=true;
+ }
+ for(const actor of actors){const key=String(actor.name||'').trim().toLowerCase();if(groups.has(key))groups.get(key).actors.push(actor)}
+ return [...groups.values()].map(g=>({...g,reportedLimit:!g.unresolved&&g.limits.length&&g.limits.every(v=>Number.isSafeInteger(v)&&v>0&&v===g.limits[0])?g.limits[0]:null}));
+}
+function summonArmySchedule(groups,inputs,horizon){
+ if(!Array.isArray(groups)||!Array.isArray(inputs)||!inputs.length||inputs.length>30||!Number.isFinite(horizon)||horizon<=0||horizon>3600)return null;
+ const available=new Map(),totals=new Map(),seen=new Set(),rows=[];let starts=0,population=0;
+ for(const g of groups){for(const a of g.actors){if(available.has(a.id))return null;available.set(a.id,{g,a})}}
+ for(const v of inputs){
+ const match=available.get(v.id);
+ if(!match||seen.has(v.id)||!Number.isSafeInteger(v.count)||v.count<1||v.count>1000)return null;
+ seen.add(v.id);
+ const {g,a}=match,total=(totals.get(g.id)||0)+v.count;
+ if(g.reportedLimit!==null&&total>g.reportedLimit)return null;
+ totals.set(g.id,total);
+ const r=summonRotationScenario(a,v.actions,horizon);
+ if(!r)return null;
+ const n=r.events.length*v.count;
+ starts+=n;population+=v.count;
+ if(starts>100000||population>1000)return null;
+ rows.push({id:a.id,name:a.name,variant:a.variant,count:v.count,starts:n,actions:r.counts.map(x=>({id:x.id,starts:x.count*v.count})),limitKnown:g.reportedLimit!==null});
+ }
+ return {rows,starts,population,groups:groups.map(g=>({name:g.name,selected:totals.get(g.id)||0,reportedLimit:g.reportedLimit})),assumed:true,verified:false,damage:null,scope:'Synchronized copies of each selected variant, no live population or AI inference'};
+}
+let summonArmyOptions=[];
+function summonArmyMarkup(plan){
+ const groups=summonArmyGroups(plan.sources);summonArmyOptions=groups;
+ const actors=groups.flatMap(g=>g.actors);
+ return '<details><summary>Simultaneous summon schedule (experimental)</summary><p>Specify counts for each variant and timing for all selected attacks. Copies of one variant start in sync. Shared reported limits constrain the combined population where unambiguous; unresolved limits do not verify eligibility. Excluded sources, including unlinked item grants, are not simulated.</p>'+(actors.length?groups.map(g=>'<section class="army-card"><strong>'+esc(g.name)+'</strong><p>Shared reported limit: '+esc(String(g.reportedLimit??'Unknown'))+'</p>'+g.actors.map(a=>{const i=actors.indexOf(a);return '<details><summary>'+esc(a.variant)+'</summary><label>Assumed population<input id="sa-'+i+'-count" type="number" min="0" max="1000" value="0" oninput="clearSummonArmy()"></label>'+a.actions.map((x,j)=>'<p>'+esc(x.record)+' · raw cooldown '+esc(String(x.cooldown??'Unknown'))+'</p>'+[['Cooldown','cd'],['Action lock','lock'],['First activation','first']].map(([label,key])=>'<label>'+label+' (s)<input id="sa-'+i+'-'+j+'-'+key+'" type="number" step="any" min="0" max="3600" oninput="clearSummonArmy()"></label>').join('')).join('')+'</details>'}).join('')+'</section>').join('')+'<label>Window (s)<input id="saHorizon" type="number" min="0.01" max="3600" value="30" oninput="clearSummonArmy()"></label><button onclick="runSummonArmy()">Preview simultaneous starts</button><div id="saResult"></div>':'<p>No linked attack variants available.</p>')+'</details>';
+}
+function clearSummonArmy(){const n=el('saResult');if(n)n.textContent='Inputs changed; preview again.'}
+function runSummonArmy(){
+ const n=el('saResult');if(!n)return;
+ const read=id=>{const v=el(id)?.value;return v==null||v.trim()===''?NaN:Number(v)};
+ const inputs=summonArmyOptions.flatMap(g=>g.actors).map((a,i)=>({id:a.id,count:read('sa-'+i+'-count'),actions:a.actions.map((x,j)=>({id:x.id,cooldown:read('sa-'+i+'-'+j+'-cd'),lock:read('sa-'+i+'-'+j+'-lock'),first:read('sa-'+i+'-'+j+'-first')}))})).filter(x=>x.count!==0);
+ const r=summonArmySchedule(summonArmyOptions,inputs,read('saHorizon'));
+ n.innerHTML=r?'<p>Assumed population: '+r.population+' · hypothetical action starts: '+r.starts+'</p>'+r.rows.map(x=>'<p>'+esc(x.name+' · '+x.variant)+': '+x.count+' creatures, '+x.starts+' starts'+(!x.limitKnown?' (limit unresolved)':'')+'</p>').join('')+'<p>Partial, synchronized schedule only. No damage or actual combat prediction.</p>':'<p>Preview blocked: check population totals, all timing fields and event limits.</p>';
+}
 function encounterScheduleMarkup(plan){
  const rows=encounterScheduleEvidence(plan.sources),show=v=>v==null?'Unknown':esc(String(v));
  return '<details><summary>Automatic attack scheduling evidence ('+rows.length+')</summary><p>Raw skill cooldown is not attack cadence. Summon limits are not per-variant populations. No schedule or DPS is inferred.</p>'+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Attack source</th><th>Raw cooldown (s)</th><th>Reported limit</th><th>Remaining inputs</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.name)+'<br><small>'+show(r.variant)+' · '+show(r.record)+'</small></td><td>'+show(r.cooldown)+'</td><td>'+show(r.reportedLimit)+'</td><td>'+esc(r.issues.join('; '))+'</td></tr>').join('')+'</tbody></table></div>':'<p>No eligible raw attack records yet. Resolve summon rank and creature links first.</p>')+'</details>';
@@ -1577,7 +1624,7 @@ function prepareAutomaticEncounter(){
  const n=el('autoEncounterResult');if(!n||!autoEncounterPlan)return;
  autoEncounterTarget=el('autoEnemy')?.value||'';if(autoEncounterOverride)autoEncounterDifficulty=el('autoDifficulty')?.value||'';
  const x=encounterAutoPlan(autoEncounterPlan,autoEncounterDisabled,autoEncounterTarget,autoEncounterDifficulty);
- n.innerHTML='<div class="boss-notice"><strong>'+ (x.fullKit?'Full-kit candidate plan':'Partial-kit candidate plan')+'</strong><p>'+x.sources.length+' enabled candidate entries · '+x.eligible+' verified scheduling inputs</p><div class="boss-summary"><div><small>Raw damage ranges</small><strong>'+x.audit.rawDamage+'</strong></div><div><small>Raw timing fields</small><strong>'+x.audit.rawTiming+'</strong></div><div><small>Reported summon limits</small><strong>'+x.audit.reportedPopulation+'</strong></div></div><p>Counts represent candidate entries, not distinct summons or verified inputs.</p><p>Automatic calculation blocked:</p>'+x.blockers.map(b=>'<p>• '+esc(b)+'</p>').join('')+'</div>'+encounterReadinessMarkup(x)+encounterScheduleMarkup(x)+summonRotationMarkup(x)+'<div class="workspace-actions"><button onclick="openRawEncounterDiagnostics()">Inspect raw summon scenario</button><button onclick="switchBossView(1)">Compare hypothetical loadouts</button></div>'+procExpectationMarkup(x.sources);
+ n.innerHTML='<div class="boss-notice"><strong>'+ (x.fullKit?'Full-kit candidate plan':'Partial-kit candidate plan')+'</strong><p>'+x.sources.length+' enabled candidate entries · '+x.eligible+' verified scheduling inputs</p><div class="boss-summary"><div><small>Raw damage ranges</small><strong>'+x.audit.rawDamage+'</strong></div><div><small>Raw timing fields</small><strong>'+x.audit.rawTiming+'</strong></div><div><small>Reported summon limits</small><strong>'+x.audit.reportedPopulation+'</strong></div></div><p>Counts represent candidate entries, not distinct summons or verified inputs.</p><p>Automatic calculation blocked:</p>'+x.blockers.map(b=>'<p>• '+esc(b)+'</p>').join('')+'</div>'+encounterReadinessMarkup(x)+encounterScheduleMarkup(x)+summonRotationMarkup(x)+summonArmyMarkup(x)+'<div class="workspace-actions"><button onclick="openRawEncounterDiagnostics()">Inspect raw summon scenario</button><button onclick="switchBossView(1)">Compare hypothetical loadouts</button></div>'+procExpectationMarkup(x.sources);
  renderSummonRotationInputs();
  const query=el('bossRecordQuery');if(query&&/^[a-zA-Z0-9_ -]{3,48}$/.test(autoEncounterTarget)&&autoEncounterTarget.trim().length>=3){query.value=autoEncounterTarget;query.closest('details').open=true;runBossRecordSearch()}
 }
