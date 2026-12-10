@@ -4181,11 +4181,47 @@ function pairedLoadoutRankMarkup(a,b){
  const show=v=>v===null?'Unknown':String(v);
  return '<details open><summary>Paired-report skill rank estimates</summary><p class="muted">Only sampled structured skills with explicit gear totals are eligible. Estimates are diagnostic, not verified effective ranks. Equipment-only differences require matching invested ranks.</p>'+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Skill</th><th>Current</th><th>Alternative</th><th>Change</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.name)+'<br><small>'+esc(r.reason)+'</small></td><td>'+show(r.current)+'</td><td>'+show(r.alternative)+'</td><td>'+show(r.delta)+'</td></tr>').join('')+'</tbody></table></div>':'<p>No rank rows available in the reports.</p>')+'</details>';
 }
+function pairedSupportEvidence(skills){
+ const parents={'undead legion':'Raise Skeletons','will of the crypt':'Raise Skeletons','mend flesh':'Summon Familiar','storm spirit':'Summon Familiar','lightning strike':'Summon Familiar','ember claw':'Summon Hellhound','hellfire':'Summon Hellhound','rotting fumes':'Summon Blight Fiend','blight burst':'Summon Blight Fiend'};
+ const rows=new Map(),counts=new Map();
+ for(const s of skills||[]){const owner=String(s?.name||'').trim().toLowerCase();if(owner)counts.set(owner,(counts.get(owner)||0)+1)}
+ for(const s of skills||[]){
+ const owner=String(s?.name||'').trim().toLowerCase();
+ if(!owner||!Number.isSafeInteger(s.rank)||s.rank<=0||counts.get(owner)!==1)continue;
+ let anchor=null;
+ for(const raw of s.lines||[]){
+ if(typeof raw!=='string'||!raw.trim())continue;
+ const depth=raw.search(/\S/),line=raw.trim();
+ if(/^Bonus to All Pets$/i.test(line)){anchor=depth;continue}
+ if(anchor!==null&&depth<=anchor)anchor=null;
+ const scope=anchor!==null?'Explicit all-pet section':parents[owner]?'Linked to '+parents[owner]+'; target unresolved':null;
+ if(!scope)continue;
+ const e=combatModifierLine(line);
+ if(!e||!e.label)continue;
+ const id=JSON.stringify([owner,scope,e.kind,e.label.toLowerCase(),e.unit]);
+ const prior=rows.get(id);
+ if(prior){if(prior.value!==e.value)prior.ambiguous=true;continue}
+ rows.set(id,{id,owner:s.name,scope,label:e.label,unit:e.unit,value:e.value,rank:s.rank,ambiguous:false});
+ }
+ }
+ return rows;
+}
+function pairedSupportRows(left,right){
+ const a=pairedSupportEvidence(left),b=pairedSupportEvidence(right);
+ return [...new Set([...a.keys(),...b.keys()])].map(id=>{
+ const x=a.get(id),y=b.get(id),r=x||y,current=x&&!x.ambiguous?x.value:null,alternative=y&&!y.ambiguous?y.value:null;
+ return {owner:r.owner,scope:r.scope,label:r.label,unit:r.unit,current,alternative,delta:current!==null&&alternative!==null?alternative-current:null,verified:false};
+ });
+}
+function pairedSupportMarkup(a,b){
+ const rows=pairedSupportRows(a.kitSkills,b.kitSkills),show=(v,u)=>v===null?'Unknown':String(Number(v.toFixed(3)))+u;
+ return '<details><summary>Supporting skill effect comparison</summary><p class="muted">Reported lines only. Linked skill ownership does not establish target coverage; explicit all-pet sections do not establish uptime. No effects are summed or applied to damage predictions. Missing and conflicting lines remain unknown.</p>'+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Source / scope</th><th>Current</th><th>Alternative</th><th>Change</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.owner+' · '+r.label)+'<br><small>'+esc(r.scope)+'</small></td><td>'+show(r.current,r.unit)+'</td><td>'+show(r.alternative,r.unit)+'</td><td>'+show(r.delta,r.unit==='%'?' pp':r.unit)+'</td></tr>').join('')+'</tbody></table></div>':'<p>No comparable supporting lines reported.</p>')+'</details>';
+}
 function loadoutSimulationMarkup(a,b){
  const x=loadoutSimulationReadiness(a,b);
  if(!x)return '<p>Automatic loadout comparison requires matching character, class, level and known difficulty.</p>';
  const fmt=v=>v===null?'Not reported':String(v)+'%';
- return '<section class="army-card"><h3>Automatic loadout evidence comparison</h3><p><strong>Simulation blocked — no automatic winner</strong></p><p>Compare reported equipment bonuses and combat-source coverage from the two selected reports. These are evidence differences, not effective damage differences.</p>'+pairedLoadoutRankMarkup(a,b)+'<details open><summary>Reported additive pet damage bonuses</summary>'+(x.gear.length?'<div class="boss-compare-grid">'+x.gear.map(g=>'<div class="army-card"><strong>'+esc(g.type)+'</strong><p>Current: '+fmt(g.current)+' · Alternative: '+fmt(g.alternative)+'</p><small>'+(g.delta===null?'Delta unavailable':(g.delta>0?'+':'')+g.delta+' percentage points')+'</small></div>').join('')+'</div>':'<p>No supported explicit bonus values reported.</p>')+'<p class="muted">Excluded or unsupported bonus entries: '+x.excluded[0]+' current / '+x.excluded[1]+' alternative. Unreported is not zero. Totals include only supported explicit equipment tooltip lines.</p></details>'+loadoutSensitivityMarkup(x)+'<details><summary>Source-level blockers ('+x.sources.length+')</summary>'+x.sources.map(k=>'<p><strong>'+esc(k.name)+'</strong> · '+esc(k.kind)+'<br><small>'+esc(k.issues.join('; '))+'</small></p>').join('')+'</details><p class="muted">'+esc(x.blockers.join('; '))+'</p></section>';
+ return '<section class="army-card"><h3>Automatic loadout evidence comparison</h3><p><strong>Simulation blocked — no automatic winner</strong></p><p>Compare reported equipment bonuses and combat-source coverage from the two selected reports. These are evidence differences, not effective damage differences.</p>'+pairedLoadoutRankMarkup(a,b)+pairedSupportMarkup(a,b)+'<details open><summary>Reported additive pet damage bonuses</summary>'+(x.gear.length?'<div class="boss-compare-grid">'+x.gear.map(g=>'<div class="army-card"><strong>'+esc(g.type)+'</strong><p>Current: '+fmt(g.current)+' · Alternative: '+fmt(g.alternative)+'</p><small>'+(g.delta===null?'Delta unavailable':(g.delta>0?'+':'')+g.delta+' percentage points')+'</small></div>').join('')+'</div>':'<p>No supported explicit bonus values reported.</p>')+'<p class="muted">Excluded or unsupported bonus entries: '+x.excluded[0]+' current / '+x.excluded[1]+' alternative. Unreported is not zero. Totals include only supported explicit equipment tooltip lines.</p></details>'+loadoutSensitivityMarkup(x)+'<details><summary>Source-level blockers ('+x.sources.length+')</summary>'+x.sources.map(k=>'<p><strong>'+esc(k.name)+'</strong> · '+esc(k.kind)+'<br><small>'+esc(k.issues.join('; '))+'</small></p>').join('')+'</details><p class="muted">'+esc(x.blockers.join('; '))+'</p></section>';
 }
 function fullKitPanel(a,b){
  const kit=fullKitCoverage(a,b),sources=kit.filter(x=>x.kind==='Summon'||x.kind==='Player attack'),effects=kit.filter(x=>!sources.includes(x));
