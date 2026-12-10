@@ -1871,7 +1871,7 @@ function armySnapshot(d){
  !Array.isArray(d.equipment)||!d.equipment.every(e=>e&&typeof e.name==='string')||equipLevel(c.level)===null)throw Error('Select a DawnDesk complete report with a named character, level, masteries and equipment.');
  const classes=c.masteries.map(m=>m.name.toLowerCase()).sort().join('/');
  const scenario={character:c.name,level:equipLevel(c.level),classes,difficulty:reportDifficulty(c.difficulty)};
- const groups=nativeSkillGroups(d),rows=new Map(),notes=[],offense=[],protection=[],bonusEntries=[],skeletonGear=[],extraPetEvidence=[],equipmentTriggers=[];
+ const groups=nativeSkillGroups(d),rows=new Map(),notes=[],offense=[],protection=[],bonusEntries=[],skeletonGear=[],summonGear=[],extraPetEvidence=[],equipmentTriggers=[];
  const add=(key,row)=>{const list=rows.get(key)||[];list.push(row);rows.set(key,list)};
  for(const g of groups)for(const s of g.skills){
  if(!s.rank||!(/^(Raise Skeletons|Summon Familiar|Summon Hellhound|Summon Blight Fiend)$/i.test(s.name)||/^(Summon|Conjure) /i.test(s.name)))continue;
@@ -1902,6 +1902,9 @@ function armySnapshot(d){
  else offense.push(line);
  }
  if(!partial)for(const row of tooltipRows(text)){
+ if(row.depth===1&&row.parent&&groups.some(g=>g.skills.some(s=>s.name.toLowerCase()===row.parent.toLowerCase()))&&/damage|summon|recharge|cooldown|duration|health|resistance|speed|to all pets|armor|armour|chance/i.test(row.line)){
+ summonGear.push({target:row.parent,item:e.name,slot:e.slot,line:row.line});
+ }
  if(row.depth!==1||!/^Raise Skeletons$/i.test(row.parent||''))continue;
  if(/^[+-]?\d+(?:\.\d+)?\s+(?:Summon Limit|Seconds? (?:Skill )?Recharge)$/i.test(row.line))skeletonGear.push({item:e.name,line:row.line});
  }
@@ -1922,7 +1925,7 @@ function armySnapshot(d){
  const playerSkills=named.filter(n=>named.indexOf(n)===named.lastIndexOf(n));
  const kitSkills=groups.flatMap(g=>g.skills).filter(s=>s.rank>0).map(s=>({name:s.name,rank:s.rank,lines:s.lines}));
  const kitDevotions=nativeDevotions(d).filter(x=>x.stars>0).map(x=>({name:x.name,stars:x.stars,lines:x.lines}));
- return {scenario,rows,notes,defenses,offense,protection,bonusEntries,extraPetEvidence,equipmentTriggers,playerSkills,kitSkills,kitDevotions,skeleton:armySkeletonFields(groups,skeletonGear)};
+ return {scenario,rows,notes,defenses,offense,protection,bonusEntries,extraPetEvidence,equipmentTriggers,playerSkills,kitSkills,kitDevotions,summonGear,skeleton:armySkeletonFields(groups,skeletonGear)};
 }
 // Only compare a simple skill report containing direct numeric fields. Sub-ability
 // headings, ranges and conditional text require a richer attack identity.
