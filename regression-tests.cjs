@@ -1313,3 +1313,15 @@ assert.equal(a(make([['pet',row('All Damage','pet',20)]]),y).status,'Reported ga
 assert.equal(a(x,make([...y.map],x.mechanics)).mechanics[0].matched,true);
 assert.match(js,/farmTradeoffMarkup\(farmRollTradeoffs/);
 }
+
+{
+const fn=new Function('itemRecordKey','farmName','equipLevel','slot',extract('farmIndexedCandidates','farmInspect')+'return farmIndexedCandidates')(s=>typeof s==='string'&&s.startsWith('records/items/')?s:'',s=>s.toLowerCase(),v=>Number.isSafeInteger(v)?v:null,()=> 'Head');
+const v=(name,id,level,stats)=>({name,record:'records/items/'+id+'.dbr',level,stats});
+const pet={petBonusName:'records/skills/pet.dbr'};
+const items=[v('A','a1',20,pet),v('A','a2',40,pet),v('A','a3',60,pet),v('B','b',55,pet),v('C','c',1,{}),v('D','d',10,{augmentSkillName1:'records/skills/raise_skeletons.dbr'}),v('E','e',10,pet),v('F','f',10,pet)];
+const r=fn(items,50,new Set(['e']),new Set(['records/items/f.dbr']));
+assert.equal(r.length,3);assert.equal(r.find(x=>x.v.name==='A').req,40);assert.equal(r.find(x=>x.v.name==='A').variants,3);assert.equal(r.find(x=>x.v.name==='B').status,'Future level');assert.match(r.find(x=>x.v.name==='D').reasons[0],/Cabalist/);
+assert.equal(fn([items[0],items[0]],50,new Set(),new Set()).length,0);
+assert.equal(fn([v('G','g',null,pet)],50,new Set(),new Set())[0].status,'Level unknown');
+assert.match(js,/farmPanel\(d\)\+farmDiscoveryPanel\(d\)/);
+}
