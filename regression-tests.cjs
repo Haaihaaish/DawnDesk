@@ -1051,3 +1051,17 @@ assert.equal(api.rawScenarioDefence(['Fire'],{...d,resists:{Fire:NaN}},0),null);
 assert.equal(api.rawScenarioDefence(['Fire'],-100,0).resists.Fire,-100);
 assert.match(js,/Optional damage-type defences/);
 }
+
+{
+const api=new Function(extract('conditionalTriggerEvidence','combatKitMarkup')+extract('combatClassCandidate','conditionalTriggerEvidence')+extract('petRawNumber','petBaseDamage')+'return {conditionalTriggerEvidence,combatKitEvidence}')();
+assert.deepEqual(api.conditionalTriggerEvidence(['25% Chance on Attack','100% Chance on Critical Hit','101% Chance on Kill','20% Fire Damage','Chance on Hit']),[{line:'25% Chance on Attack',chance:25,trigger:'attack',verified:false},{line:'100% Chance on Critical Hit',chance:100,trigger:'critical hit',verified:false}]);
+const k=api.combatKitEvidence([],[{name:'Fixture',stars:4,lines:['25% Chance on Attack']}],{});
+assert.equal(k.conditional.length,1);assert.equal(k.conditional[0].rank,null);assert.equal(k.conditional[0].record,null);assert.equal(k.conditional[0].verified,false);
+const assemble=new Function(extract('automaticEncounterSources','automaticEncounterMarkup')+'return automaticEncounterSources')();
+const plan=assemble([],[],[],k);
+assert.equal(plan.sources.find(s=>s.kind==='proc candidate').chance,25);
+assert.equal(plan.eligible,0);
+const group=new Function(extract('encounterDifficulty','automaticConfigPanel')+'return encounterCategories')();
+assert.equal(group(plan).find(c=>c.id==='procs').entries.length,1);
+assert.match(js,/Explicit conditional trigger evidence/);
+}
