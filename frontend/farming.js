@@ -277,10 +277,23 @@ async function farmRefreshAcquisition(){
  await loadAux();
  if(tab==='Smart Farming')render();
 }
-let farmDiscoveryOpen=false;
+let farmDiscoveryOpen=false,farmDiscoveryLoadedKey=null;
+function farmDiscoveryPrefs(raw){
+ const slots=['All','Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon','Component','Augment'],sources=['All','Loot-table evidence','Blueprint reference','No indexed reference','Partial index coverage','Index not loaded','Ambiguous tier'];
+ try{const v=JSON.parse(raw||'null')||{};return {slot:slots.includes(v.slot)?v.slot:'All',source:sources.includes(v.source)?v.source:'All',open:v.open===true}}catch(e){return {slot:'All',source:'All',open:false}}
+}
+function loadFarmDiscoveryPrefs(){
+ const key=farmKey()+':discovery';if(key===farmDiscoveryLoadedKey)return;
+ let p=farmDiscoveryPrefs(null);try{p=farmDiscoveryPrefs(localStorage.getItem(key))}catch(e){}
+ farmDiscoverySlot=p.slot;farmDiscoverySource=p.source;farmDiscoveryOpen=p.open;farmDiscoveryPage=0;farmDiscoveryLoadedKey=key;
+}
+function saveFarmDiscoveryPrefs(){
+ try{if(farmDiscoveryLoadedKey===farmKey()+':discovery')localStorage.setItem(farmDiscoveryLoadedKey,JSON.stringify({slot:farmDiscoverySlot,source:farmDiscoverySource,open:farmDiscoveryOpen}))}catch(e){}
+}
 function captureFarmDiscoveryView(){
+ const changed=farmDiscoveryLoadedKey!==farmKey()+':discovery';loadFarmDiscoveryPrefs();
  const drawer=el('farmDiscoveryDrawer');
- if(!drawer)return {open:farmDiscoveryOpen};
+ if(changed||!drawer)return {open:farmDiscoveryOpen};
  farmDiscoveryOpen=drawer.open;
  const active=document.activeElement;
  const focus=active&&drawer.contains(active)&&['farmDiscoverySlot','farmDiscoverySource','farmDiscoveryPrev','farmDiscoveryNext','farmDiscoveryRefresh'].includes(active.id)?active.id:null;
@@ -293,6 +306,7 @@ function restoreFarmDiscoveryView(state){
  if(Number.isFinite(state.scroll))window.scrollTo(0,state.scroll);
 }
 function farmDiscoveryPanel(d){
+ loadFarmDiscoveryPrefs();
  const exclude=new Set(farmSources.flatMap(x=>[x.name,...(x.aliases||[])].map(farmName)));
  const owned=new Set([...(d.equipment||[]),...(S.inventory||[])].map(i=>itemRecordKey(i.fields?.basename||i.basename)).filter(Boolean));
  const all=farmIndexedCandidates(Object.values(learnedItems),equipLevel(d.character.level),exclude,owned);
@@ -303,7 +317,7 @@ function farmDiscoveryPanel(d){
  const exactCount=enriched.filter(x=>x.acquisition.direct>0).length;
  const blueprintCount=enriched.filter(x=>x.acquisition.blueprints>0).length;
  const pages=Math.max(1,Math.ceil(rows.length/12));farmDiscoveryPage=Math.min(Math.max(0,farmDiscoveryPage),pages-1);
- return card('<details id="farmDiscoveryDrawer" class="farm-card" '+(farmDiscoveryOpen?'open':'')+' ontoggle="farmDiscoveryOpen=this.open"><summary>Discover more Cabalist gear · '+all.length+' indexed families</summary><p>Local database candidates with explicit pet or Cabalist references. Routes, enemy drops, roll quality and effective upgrade value are not established. Exact owned records and curated families are excluded. Discovery filters and drawer state apply to this browser session only.</p><div class="filters"><label>Slot<select id="farmDiscoverySlot" onchange="farmDiscoverySlot=this.value;farmDiscoveryPage=0;render()">'+opts(slots,farmDiscoverySlot)+'</select></label><label>Acquisition evidence<select id="farmDiscoverySource" onchange="farmDiscoverySource=this.value;farmDiscoveryPage=0;render()">'+opts(['All','Loot-table evidence','Blueprint reference','No indexed reference','Partial index coverage','Index not loaded','Ambiguous tier'],farmDiscoverySource)+'</select></label></div><p>'+exactCount+' families with exact loot-table entries · '+blueprintCount+' with blueprint references</p>'+(!mobileMode()?'<button id="farmDiscoveryRefresh" onclick="farmRefreshAcquisition()">Load / refresh acquisition evidence</button>':'')+'<div class="farm-results">'+rows.slice(farmDiscoveryPage*12,farmDiscoveryPage*12+12).map(r=>{
+ return card('<details id="farmDiscoveryDrawer" class="farm-card" '+(farmDiscoveryOpen?'open':'')+' ontoggle="if(this===el(\'farmDiscoveryDrawer\')){farmDiscoveryOpen=this.open;saveFarmDiscoveryPrefs()}"><summary>Discover more Cabalist gear · '+all.length+' indexed families</summary><p>Local database candidates with explicit pet or Cabalist references. Routes, enemy drops, roll quality and effective upgrade value are not established. Exact owned records and curated families are excluded. Discovery slot, evidence filter and drawer preferences are stored locally per character; page number is session-only.</p><div class="filters"><label>Slot<select id="farmDiscoverySlot" onchange="farmDiscoverySlot=this.value;farmDiscoveryPage=0;saveFarmDiscoveryPrefs();render()">'+opts(slots,farmDiscoverySlot)+'</select></label><label>Acquisition evidence<select id="farmDiscoverySource" onchange="farmDiscoverySource=this.value;farmDiscoveryPage=0;saveFarmDiscoveryPrefs();render()">'+opts(['All','Loot-table evidence','Blueprint reference','No indexed reference','Partial index coverage','Index not loaded','Ambiguous tier'],farmDiscoverySource)+'</select></label></div><p>'+exactCount+' families with exact loot-table entries · '+blueprintCount+' with blueprint references</p>'+(!mobileMode()?'<button id="farmDiscoveryRefresh" onclick="farmRefreshAcquisition()">Load / refresh acquisition evidence</button>':'')+'<div class="farm-results">'+rows.slice(farmDiscoveryPage*12,farmDiscoveryPage*12+12).map(r=>{
  if(r.ambiguous)return '<article class="farm-card"><h3>'+esc(r.v.name)+'</h3><p>Ambiguous exact tier — comparison and tracking withheld.</p>'+r.choices.map(x=>'<p class="muted">'+esc(x)+'</p>').join('')+'</article>';
  const n=farmVariants.push(r.v)-1;
  return '<article class="farm-card"><div class="planner-option">'+artwork({name:r.v.name,fields:{basename:r.record}})+'<div><small>'+esc(r.slot)+'</small><h3>'+esc(r.v.name)+'</h3><p>'+esc(r.status)+' · '+esc(r.req??'Unknown')+'</p></div></div><p>'+esc(r.reasons.join(' · '))+'</p><p class="muted">'+esc(farmAcquisitionLabel(r.acquisition))+' · '+r.variants+' indexed candidate records</p>'+farmCompareMarkup({x:{slot:r.slot},base:r.v,owned:[]},d)+'<div class="filters"><button onclick="farmInspect('+n+')">Inspect item</button>'+wishButton(r.record)+'</div>'+acquisitionLinks(r.record)+'</article>';
