@@ -1704,3 +1704,8 @@ assert.equal(f({name:'Normal'},null,{...raw,rawLastDifficulty:'16'}).rawLastDiff
 assert.equal(f({name:'Normal'},null,raw).verified,false);
 assert.match(js,/Session difficulty is not verified/);
 }
+
+{
+assert.match(js,/Export both weapon sets separately after syncing/);
+assert.match(js,/saved snapshot, not proof of a live weapon swap/);
+}
