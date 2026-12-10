@@ -90,17 +90,29 @@ function farmTradeoffMarkup(x){
  (x.mechanics.length?'<h5>Protected mechanics</h5>'+x.mechanics.map(m=>'<p class="warn">'+esc(m.name+' · '+m.line+' · '+(m.matched?'matching text; equivalence unverified':'no matching reported text'))+'</p>').join(''):'')+
  (x.triggers.length?'<p class="warn">Current gear has '+x.triggers.length+' reported conditional triggers; activation and replacement impact unresolved.</p>':'')+'</div>';
 }
+function farmWeaponHands(base){
+ const kind=String(base?.kind||base?.stats?.Class||base?.stats?.class||'').trim();
+ if(/(?:^|_)2h(?:$|_)|two[- ]handed/i.test(kind))return 2;
+ if(/(?:^|_)1h(?:$|_)|one[- ]handed/i.test(kind))return 1;
+ return null;
+}
+function farmReplacementSet(x,base,equipment){
+ const items=Array.isArray(equipment)?equipment:[];
+ if(x.slot!=='Weapon')return {items:items.filter(e=>e.slot===x.slot),hands:null,complete:true};
+ const hands=farmWeaponHands(base);
+ return {items:items.filter(e=>e.slot==='Weapon'||hands!==1&&e.slot==='Off-hand'),hands,complete:hands!==null};
+}
 function farmCompareMarkup(r,d){
- const current=(d.equipment||[]).filter(e=>farmSlot(r.x)?e.slot===farmSlot(r.x):e.slot==='Weapon');
+ const replacement=farmReplacementSet(r.x,r.base,d.equipment),current=replacement.items;
  const details=r.base?baseDetails(r.base):null;
- const weaponWarning=r.x.slot==='Weapon'?'<p class="muted">Main-hand comparison only. Two-handed or dual-wield compatibility and off-hand loss must be checked separately; no loadout verdict.</p>':'';
- const rolls=r.owned.filter(o=>o.exact&&!o.equipped&&r.base&&o.key===itemRecordKey(r.base.record)&&cleanRolledText(o.i.rolledTooltip));
+ const weaponWarning=r.x.slot==='Weapon'?'<p class="muted">'+(replacement.hands===2?'Two-handed replacement: both current hands are at risk; individual numeric comparisons withheld.':replacement.hands===1?'Main-hand comparison only; dual-wield and attribute eligibility remain unchecked.':'Weapon handedness unresolved: both current hands shown as potential losses; numeric comparisons withheld.')+'</p>':'';
+ const rolls=(r.x.slot==='Weapon'&&replacement.hands!==1?[]:r.owned).filter(o=>o.exact&&!o.equipped&&r.base&&o.key===itemRecordKey(r.base.record)&&cleanRolledText(o.i.rolledTooltip));
  const statRows=map=>[...map.values()].filter(s=>s.scope==='pet'||buildRelevant(s,buildFocus,buildDamage,buildSkill)).slice(0,12);
  const show=s=>esc(s.label+' · '+s.value+s.unit);
  return '<details class="farm-compare"><summary>Compare with equipped gear</summary>'+weaponWarning+'<p class="muted">Indexed base bonuses are not a future rolled item. Numerical changes below use only actual owned rolls with matching reported bonuses.</p><div class="farm-compare-grid"><section><h4>Currently equipped</h4>'+(current.length?current.map(e=>{const evidence=loadoutEvidence(comparisonText(e));return '<p><strong>'+esc(e.name)+' · '+esc(e.slot)+'</strong></p>'+statRows(evidence.map).map(s=>'<p>'+show(s)+'</p>').join('')+protectedMechanics(evidence).map(m=>'<p class="warn">Protect: '+esc(m.name+' · '+m.line)+'</p>').join('')+(!evidence.readable?'<p class="muted">Complete rolled tooltip unavailable.</p>':'')}).join(''):'<p>Slot not resolved.</p>')+'</section><section><h4>Farming target · base record</h4>'+(details?'<p><strong>'+esc(r.base.name)+'</strong></p>'+details.skills.map(s=>'<p>'+esc(s)+'</p>').join('')+details.rows.slice(0,12).map(s=>'<p>'+esc(s.label+' · '+s.value)+'</p>').join('')+'<p class="muted">Affixes, linked effects and component bonuses may change the outcome.</p>':'<p>Exact eligible tier unresolved.</p>')+'</section></div>'+rolls.slice(0,3).map(o=>'<details><summary>Owned roll: '+esc(o.i.name)+'</summary>'+current.map(e=>{const currentEvidence=loadoutEvidence(comparisonText(e)),alternativeEvidence=loadoutEvidence(o.i.rolledTooltip),rows=farmMatchedRollRows(currentEvidence,alternativeEvidence);return '<p>Against '+esc(e.name)+'</p>'+farmTradeoffMarkup(farmRollTradeoffs(currentEvidence,alternativeEvidence))+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Bonus</th><th>Equipped</th><th>Owned</th><th>Change</th></tr></thead><tbody>'+rows.map(s=>'<tr><td>'+esc(s.scope+' · '+s.label)+'</td><td>'+esc(s.before+s.unit)+'</td><td>'+esc(s.after+s.unit)+'</td><td>'+esc((s.delta>0?'+':'')+Number(s.delta.toFixed(2))+(s.unit==='%'?' pp':s.unit))+'</td></tr>').join('')+'</tbody></table></div>':'<p>No matching unambiguous numeric bonuses.</p>')}).join('')+'</details>').join('')+'<p class="muted">No automatic upgrade verdict: unmatched bonuses, slot choice, set bonuses and effective combat impact remain unresolved.</p></details>';
 }
 function farmReview(x,base,d,owned){
- const current=(d.equipment||[]).filter(e=>farmSlot(x)?e.slot===farmSlot(x):/weapon|hand/i.test(e.slot));
+ const current=farmReplacementSet(x,base,d.equipment).items;
  const lines=[];
  let score=x.priority+(x.damage===buildDamage?2:0);
  if(base){
