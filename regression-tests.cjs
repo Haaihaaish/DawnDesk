@@ -1325,3 +1325,15 @@ assert.equal(fn([items[0],items[0]],50,new Set(),new Set()).length,0);
 assert.equal(fn([v('G','g',null,pet)],50,new Set(),new Set())[0].status,'Level unknown');
 assert.match(js,/farmPanel\(d\)\+farmDiscoveryPanel\(d\)/);
 }
+
+{
+const a=new Function('itemRecordKey',extract('farmAcquisitionSummary','farmDiscoveryPanel')+'return {farmAcquisitionSummary,farmAcquisitionLabel}')(s=>typeof s==='string'&&s.startsWith('records/items/')?s:'');
+const r=(id,kind,field)=>({x:{record:'records/items/'+id+'.dbr',kind},field});
+const direct=r('loot','loot table','lootName1'),parent=r('parent','loot table','lootName2'),bp=r('recipe','blueprint','ingredient1');
+const v=a.farmAcquisitionSummary([direct,direct,bp,r('bad','loot table','description')],()=>[parent,parent,direct],true);
+assert.equal(v.direct,1);assert.equal(v.parents,1);assert.equal(v.blueprints,1);assert.equal(v.verifiedRoute,false);assert.equal(v.status,'Loot-table evidence');assert.match(a.farmAcquisitionLabel(v),/enemy\/drop conditions unverified/);
+assert.equal(a.farmAcquisitionSummary([bp],()=>[],true).status,'Blueprint reference');
+assert.equal(a.farmAcquisitionSummary([],()=>[],false).status,'Index not loaded');
+assert.equal(a.farmAcquisitionSummary([],()=>[],true).status,'No indexed reference');
+assert.match(js,/farmRefreshAcquisition/);
+}
