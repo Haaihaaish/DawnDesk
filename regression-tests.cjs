@@ -1680,3 +1680,14 @@ const storm={name:'Storm Spirit',rank:4,lines:['Bonus to All Pets','  +38% Eleme
 const sr=f([storm],[storm]);assert.equal(sr.length,2);assert.equal(sr[0].scope,'Explicit all-pet section');assert.match(sr[1].scope,/Summon Familiar/);assert.equal(sr[0].verified,false);
 assert.match(js,/pairedSupportMarkup\(a,b\)/);
 }
+
+{
+const f=new Function(extract('pairedDevotionEvidence','pairedDevotionMarkup')+'return pairedDevotionEvidence')();
+const d={name:"Shepherd's Crook",stars:5,lines:['25% Chance on Attack','5 Second Skill Recharge','4 Second Duration','Bound to Fireblast','Proc Rank: 12/25']};
+const x=f([d]).get("shepherd's crook");
+assert.equal(x.fields.chance,25);assert.equal(x.fields.recharge,5);assert.equal(x.fields.duration,4);assert.equal(x.fields.binding,'Fireblast');assert.equal(x.fields.procRank,'12/25');assert.equal(x.uptime,null);assert.equal(x.verified,false);
+assert.equal(f([{...d,lines:[]}]).get("shepherd's crook").fields.procRank,null);
+assert.equal(f([{...d,lines:[...d.lines,'6 Second Skill Recharge']}]).get("shepherd's crook").fields.recharge,null);
+assert.equal(f([d,d]).size,0);
+assert.match(js,/pairedDevotionMarkup\(a,b\)/);
+}
