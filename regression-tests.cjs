@@ -1202,3 +1202,21 @@ assert.equal(api(rows,[],[],['Missing equipment'])[0].capacityUnresolved,true);
 assert.equal(api(rows,[],[],[])[0].limit,1);
 assert.match(js,/petPopulationRoster\(evidence.rows,evidence.kitSkills,evidence.summonGear,evidence.notes\)/);
 }
+
+{
+const a=new Function(extract('combatModifierLine','summonModifierLedger')+'return {combatModifierLine,sharedPetSkillEvidence,combatModifierAudit}')();
+assert.equal(a.combatModifierLine('+20% Fire Damage').kind,'damage');
+assert.equal(a.combatModifierLine('15% Attack Speed').kind,'speed');
+assert.equal(a.combatModifierLine('-25% Fire Resistance').kind,'resistance');
+assert.equal(a.combatModifierLine('50% Physical Damage Converted to Aether Damage').kind,'conversion');
+assert.equal(a.combatModifierLine('25% Chance on Attack').kind,'trigger');
+assert.equal(a.combatModifierLine('+2 Summon Limit').kind,'capacity');
+assert.equal(a.combatModifierLine('-2 Seconds Skill Recharge').kind,'recharge');
+assert.equal(a.combatModifierLine('120% Physical Damage Converted to Aether Damage'),null);
+const skills=[{name:'Buff',rank:3,lines:['  20% Fire Damage','  Bonus to All Pets','    15% Attack Speed','  30% Health']},{name:'Inactive',rank:0,lines:['Bonus to All Pets','  10% Health']}];
+const shared=a.sharedPetSkillEvidence(skills);
+assert.equal(shared.length,1);assert.equal(shared[0].kind,'speed');assert.equal(shared[0].verified,false);
+const audit=a.combatModifierAudit({rows:[],unmapped:[]},skills,[],{sums:{Fire:20}},[{kind:'conversion'}],[{name:'D',stars:2,lines:['10% Health']}]);
+assert.equal(audit.shared.length,1);assert.equal(audit.globalGear.length,1);assert.equal(audit.rawExtra.length,1);assert.equal(audit.devotion[0].activation,'unresolved');assert.equal(audit.verified,false);
+assert.match(js,/combatModifierAuditMarkup\(summonModifierLedger/);
+}
