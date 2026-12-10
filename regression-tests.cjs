@@ -1288,3 +1288,14 @@ assert.match(a.farmActionText(rows[1]),/drop eligibility/);
 assert.match(a.farmActionText(rows[2]),/conflicting/);
 assert.match(js,/farmActionText\(r\)/);
 }
+
+{
+const fn=new Function(extract('farmMatchedRollRows','farmCompareMarkup')+'return farmMatchedRollRows')();
+const a={readable:true,map:new Map([['pet|damage|%',{label:'Damage',scope:'pet',unit:'%',value:20}],['player|health|',{label:'Health',scope:'player',unit:'',value:100}]])};
+const b={readable:true,map:new Map([['pet|damage|%',{label:'Damage',scope:'pet',unit:'%',value:35}],['player|health|',{label:'Health',scope:'player',unit:'',value:80}],['extra',{label:'Speed',scope:'pet',unit:'%',value:10}]])};
+const rows=fn(a,b);
+assert.equal(rows.length,2);assert.equal(rows[0].delta,15);assert.equal(rows[1].delta,-20);
+assert.equal(fn({...a,readable:false},b).length,0);
+assert.equal(fn(a,{...b,readable:false}).length,0);
+assert.match(js,/farmCompareMarkup\(r,d\)/);
+}
