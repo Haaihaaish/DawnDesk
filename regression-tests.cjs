@@ -1629,3 +1629,30 @@ assert.equal(a('','CoF'),'');
 assert.equal(a('custom','Different source'),'custom:differentsource');
 assert.match(js,/Other \/ self-declared source/);
 }
+
+{
+const audit=new Function(extract('cabalistRankAudit','cabalistRankAuditMarkup')+'return cabalistRankAudit')();
+// RC16 calibration.zip: native excerpts A/B and calibration.json; B live values are transcribed.
+const skills=[['Raise Skeletons',16,16,5,4,21,20],['Undead Legion',12,12,0,2,12,14],['Summon Blight Fiend',4,16,5,4,9,8],['Summon Familiar',4,16,3,3,7,7],['Summon Hellhound',6,16,5,5,11,11]];
+for(const [name,saved,normalMax,ga,gb,ea,eb] of skills){
+ const r={name,saved,rank:saved,normalMax,gear:ga};
+ const a=audit([r])[0],b=audit([{...r,gear:gb}])[0];
+ assert.equal(a.calibratedEstimate,ea);assert.equal(b.calibratedEstimate,eb);
+ assert.equal(a.verified,false);assert.equal(b.verified,false);
+ assert.equal(audit([{...r,gear:null}])[0].calibratedEstimate,null);
+ assert.equal(audit([r,r])[0].calibratedEstimate,null);
+}
+const r={name:'Raise Skeletons',saved:16,rank:16,normalMax:16,gear:5};
+assert.equal(audit([{...r,name:'Will of the Crypt'}])[0].calibratedEstimate,null);
+assert.equal(audit([{...r,rank:21}])[0].calibratedEstimate,null);
+assert.equal(audit([{...r,normalMax:null}])[0].calibratedEstimate,null);
+assert.equal(audit([{...r,gear:11}])[0].calibratedEstimate,null);
+assert.equal(audit([{...r,saved:0,rank:0}])[0].calibratedEstimate,null);
+const cd=new Function(extract('assumedCooldown','assumedProcExpectation')+'return assumedCooldown')();
+assert.equal(cd(18,7,17).result.toFixed(1),'9.1');
+assert.equal(cd(18,6.4,0).result.toFixed(1),'11.6');
+assert.equal(cd(18,0,17).result.toFixed(1),'14.9');
+assert.equal(cd(18,0,0).result.toFixed(1),'18.0');
+assert.equal(cd(18,7,17).verified,false);
+assert.match(js,/Paired-export estimate/);
+}
