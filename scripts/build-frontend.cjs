@@ -2,7 +2,10 @@
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
-const shell=read('frontend/shell.html'),css=read('frontend/styles.css'),js=read('frontend/core.js');
+const shell=read('frontend/shell.html'),css=read('frontend/styles.css'),core=read('frontend/core.js'),combat=read('frontend/combat.js');
+const marker='/*__DAWNDESK_COMBAT_SOURCE__*/';
+if(core.split(marker).length!==2)throw Error('Invalid combat source marker');
+const js=core.replace(marker,()=>combat);
 for(const marker of ['<!--DAWNDESK_CSS-->','<!--DAWNDESK_JS-->'])if(shell.split(marker).length!==2)throw Error('Invalid shell marker '+marker);
 new Function(js);
 const html=shell.replace('<!--DAWNDESK_CSS-->',()=>css).replace('<!--DAWNDESK_JS-->',()=>js);
