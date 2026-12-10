@@ -1112,3 +1112,16 @@ assert.match(js,/function invalidateAutoEncounter\(\)\{preparedProcCandidates=\[
 assert.match(js,/combatKitMarkup\(\{\.\.\.evidence,preparedKit:kit\},skillDB\)/);
 assert.match(js,/Reported trigger:/);
 }
+
+{
+const fn=new Function(extract('rawPlanForCategories','openRawEncounterDiagnostics')+'return rawPlanForCategories')();
+const p={sources:[{kind:'summon'},{kind:'pet attack'},{kind:'proc candidate'}]};
+assert.equal(fn(p,[]).sources.length,2);assert.equal(fn(p,['summons']).sources.length,0);
+assert.equal(fn(null,[]).sources.length,0);
+assert.match(js,/Mastery summons are excluded in encounter configuration/);
+assert.match(js,/generation===bossSearchGeneration/);
+assert.match(js,/oninput="invalidateBossSearchEvidence\(\)"/);
+assert.match(js,/preparedProcCandidates=\[\];refreshAutoCategoryCount/);
+assert.match(js,/!autoEncounterDisabled.includes\('gear'\)/);
+assert.match(js,/!autoEncounterDisabled.includes\('effects'\)/);
+}
