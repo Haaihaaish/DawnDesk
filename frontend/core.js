@@ -1816,6 +1816,13 @@ function adaptivePanel(d){
 
 
 let armyAlternative=null,armyMessage='',armyRead=0;
+function difficultyProvenance(value,selected){
+ const reported=reportDifficulty(value),manual=typeof selected==='string'?reportDifficulty(selected):null;
+ const campaign=reported==='veteran'?'normal':reported;
+ const mode=manual||(reported==='normal'?null:reported);
+ const label=x=>x?x[0].toUpperCase()+x.slice(1):'Unknown';
+ return {campaign:label(campaign),mode:label(mode),source:manual?'Manual farming selection':mode?'Reported difficulty; session not independently verified':'Session mode unverified',reported:label(reported),verified:false};
+}
 function reportDifficulty(value){
  const name=typeof value==='string'?value:value&&typeof value==='object'?value.name:null;
  if(typeof name!=='string')return null;
@@ -2516,7 +2523,7 @@ function mechanicPreserved(m,x){
  return m.key===x.key;
 }
 
-function render(){if(!S)return;const farmViewState=tab==='Smart Farming'?captureFarmDiscoveryView():null;let d=S.data,c=d.character;el('who').textContent=c.name+' · Level '+c.level+' · '+c.masteries.map(m=>m.name).join(' / ');el('status').textContent=S.status;el('err').textContent=S.error||'';el('nav').innerHTML=navMarkup();el('mobileNav').innerHTML=mobileNav();let h='';
+function render(){if(!S)return;const farmViewState=tab==='Smart Farming'?captureFarmDiscoveryView():null;let d=S.data,c=d.character;const difficulty=difficultyProvenance(c.difficulty,farmAccess().difficulty);el('who').textContent=c.name+' · Level '+c.level+' · '+c.masteries.map(m=>m.name).join(' / ')+' · Campaign: '+difficulty.campaign+' · Mode: '+difficulty.mode+' ('+difficulty.source+')';el('status').textContent=S.status;el('err').textContent=S.error||'';el('nav').innerHTML=navMarkup();el('mobileNav').innerHTML=mobileNav();let h='';
 if(tab==='Overview'){h=homeActions(d)+actionBoard(d)+dossier(d)+buildSection('Progression history',progressionChart()+progressionPanel())}
 if(tab==='Equipment'){h=card('<div class="page-heading"><div><h2>Native character report</h2><small>Load original game artwork and structured stats into matching equipment cards.</small></div><button id="sheetBtn" onclick="nativeSheet()" '+(nativeBusy?'disabled':'')+'>Refresh native report</button></div><p id="sheetStatus" role="status">'+esc(nativeMessage)+'</p><div id="sheetActions"></div>')+equipmentView(d)}
 if(tab==='Inventory & stash'){h=card('<h2>Inventory browser</h2>'+lootSummary()+'<div class="filters"><input id="search" placeholder="Search item names" value="'+esc(query)+'" oninput="query=this.value;items()"><select aria-label="Location" onchange="locationFilter=this.value;items()">'+opts(['All',...new Set(S.inventory.map(i=>i.location))],locationFilter)+'</select><select aria-label="Item type" onchange="slotFilter=this.value;items()">'+opts(['All',...new Set(S.inventory.map(slot))],slotFilter)+'</select></div><button onclick="gridMode=!gridMode;render()">'+(gridMode?'List view':'Grid view')+'</button> <button onclick="gearOnly=!gearOnly;render()">'+(gearOnly?'Show all items':'Equipment only')+'</button>'+lootControls()+'<div id="items"></div>')+card('<details><summary>Raw inventory / stash output</summary>'+pre(S.raw||'No live inventory export yet.')+'</details>')}
