@@ -1299,3 +1299,17 @@ assert.equal(fn({...a,readable:false},b).length,0);
 assert.equal(fn(a,{...b,readable:false}).length,0);
 assert.match(js,/farmCompareMarkup\(r,d\)/);
 }
+
+{
+const a=new Function('protectedMechanics',extract('farmMatchedRollRows','farmCompareMarkup')+'return farmRollTradeoffs')(e=>e.mechanics);
+const row=(label,scope,value,unit='%')=>({label,scope,value,unit});
+const make=(entries,mechanics=[],triggers=[])=>({readable:true,map:new Map(entries),mechanics,triggers});
+const x=make([['pet',row('All Damage','pet',20)],['res',row('Fire Resistance','player',30)],['health',row('Health','player',100,'')]], [{key:'summon',name:'Raise Skeletons',line:'+2 Summon Limit'}],[{}]);
+const y=make([['pet',row('All Damage','pet',35)],['res',row('Fire Resistance','player',20)],['speed',row('Attack Speed','pet',10)]]);
+const z=a(x,y);
+assert.equal(z.status,'Review trade-offs');assert.equal(z.gains[0].delta,15);assert.equal(z.losses[0].delta,-10);assert.equal(z.unmatched.length,2);assert.equal(z.mechanics[0].matched,false);assert.equal(z.triggers.length,1);
+assert.equal(a({...x,readable:false},y).status,'Incomplete tooltip');
+assert.equal(a(make([['pet',row('All Damage','pet',20)]]),y).status,'Reported gains; impact unverified');
+assert.equal(a(x,make([...y.map],x.mechanics)).mechanics[0].matched,true);
+assert.match(js,/farmTradeoffMarkup\(farmRollTradeoffs/);
+}
