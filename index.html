@@ -33,7 +33,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .farm-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.farm-compare-grid section{min-width:0;padding:8px;background:#1b1d16;border:1px solid #514632;overflow-wrap:anywhere}.farm-compare-grid p{font-size:12px;margin:4px 0}.farm-compare summary{cursor:pointer}.farm-compare h4{margin:4px 0 8px}@media(max-width:430px){.farm-compare-grid{grid-template-columns:1fr}}
 
 .farm-tradeoff{margin:8px 0;padding:10px;border:1px solid #514632;background:#202219}.farm-tradeoff h5{margin:9px 0 4px}.farm-tradeoff p{margin:4px 0;overflow-wrap:anywhere}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.1.0-dev.1</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.1.0-dev.2</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Smart Farming','Boss Encounter','Guide','Settings'];
@@ -2833,6 +2833,49 @@ function encounterScheduleEvidence(sources){
  return {id:x.id,name:x.name,record:x.record,variant:x.variant,cooldown:timing.candidateCooldown,reportedLimit:x.reportedLimit??null,interval:null,first:null,issues,verified:false};
  });
 }
+function summonRotationActors(sources){
+ const groups=new Map(),seen=new Map();
+ for(const x of sources||[])if(x&&typeof x.id==='string')seen.set(x.id,(seen.get(x.id)||0)+1);
+ for(const x of sources||[]){
+ if(x?.kind!=='pet attack'||!x.variant||!x.record||!x.id||seen.get(x.id)!==1)continue;
+ const key=JSON.stringify([String(x.name||'').trim().toLowerCase(),x.variant]);
+ if(!groups.has(key))groups.set(key,{id:key,name:x.name,variant:x.variant,actions:[]});
+ groups.get(key).actions.push({id:x.id,record:x.record,cooldown:combatTimingConstraints(x.rawTiming).candidateCooldown});
+ }
+ return [...groups.values()];
+}
+function summonRotationScenario(actor,inputs,horizon){
+ if(!actor||!Array.isArray(actor.actions)||!Array.isArray(inputs)||!inputs.length||inputs.length!==actor.actions.length)return null;
+ const available=new Map(actor.actions.map(a=>[a.id,a]));
+ if(available.size!==actor.actions.length)return null;
+ const actions=[];
+ for(const v of inputs){
+ const a=available.get(v.id);
+ if(!a||!Number.isFinite(v.cooldown)||!Number.isFinite(v.lock)||!Number.isFinite(v.first))return null;
+ actions.push({id:v.id,cooldown:v.cooldown,lock:v.lock,first:v.first});
+ }
+ const result=combatRotationPreview(actions,horizon);
+ return result?{...result,actor:actor.id,verified:false,scope:'One creature only; explicit priority and timing assumptions'}:null;
+}
+let summonRotationOptions=[];
+function summonRotationMarkup(plan){
+ summonRotationOptions=summonRotationActors(plan.sources);
+ return '<details><summary>Source-linked rotation preview (experimental)</summary><p>Choose one creature variant. Actions are ordered as listed; provide explicit cooldown, action lock and first activation for every action. Raw cooldown suggestions are not verified timing. This is not game AI or an army schedule.</p>'+(summonRotationOptions.length?'<label>Creature variant<select id="srActor" onchange="renderSummonRotationInputs()">'+summonRotationOptions.map((a,i)=>'<option value="'+i+'">'+esc(a.name+' · '+a.variant)+'</option>').join('')+'</select></label><div id="srInputs"></div><label>Window (seconds)<input id="srHorizon" type="number" min="0.01" max="3600" value="30" oninput="clearSummonRotation()"></label><button onclick="runSummonRotation()">Preview assumed rotation</button><div id="srResult"></div>':'<p>No uniquely identified creature attack records available.</p>')+'</details>';
+}
+function clearSummonRotation(){const n=el('srResult');if(n)n.textContent='Inputs changed; preview again.'}
+function renderSummonRotationInputs(){
+ const n=el('srInputs'),a=summonRotationOptions[Number(el('srActor')?.value)];
+ if(!n||!a)return;
+ n.innerHTML=a.actions.map((x,i)=>'<div class="army-card"><strong>'+esc(x.record)+'</strong><p>Raw cooldown candidate: '+esc(String(x.cooldown??'Unknown'))+'</p>'+[['Cooldown','cd'],['Action lock','lock'],['First activation','first']].map(([label,key])=>'<label>'+label+' (s)<input id="sr-'+i+'-'+key+'" type="number" step="any" min="0" max="3600" oninput="clearSummonRotation()"></label>').join('')+'</div>').join('');
+ clearSummonRotation();
+}
+function runSummonRotation(){
+ const n=el('srResult'),a=summonRotationOptions[Number(el('srActor')?.value)];if(!n||!a)return;
+ const read=id=>{const v=el(id)?.value;return v==null||v.trim()===''?NaN:Number(v)};
+ const inputs=a.actions.map((x,i)=>({id:x.id,cooldown:read('sr-'+i+'-cd'),lock:read('sr-'+i+'-lock'),first:read('sr-'+i+'-first')}));
+ const r=summonRotationScenario(a,inputs,read('srHorizon'));
+ n.innerHTML=r?'<p>Hypothetical single-creature starts: '+r.events.length+'</p>'+r.counts.map((x,i)=>'<p>'+esc(a.actions[i].record)+': '+x.count+'</p>').join('')+'<p>No damage, population, AI or survivability inferred.</p>':'<p>Preview blocked: complete valid timing assumptions are required.</p>';
+}
 function encounterScheduleMarkup(plan){
  const rows=encounterScheduleEvidence(plan.sources),show=v=>v==null?'Unknown':esc(String(v));
  return '<details><summary>Automatic attack scheduling evidence ('+rows.length+')</summary><p>Raw skill cooldown is not attack cadence. Summon limits are not per-variant populations. No schedule or DPS is inferred.</p>'+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Attack source</th><th>Raw cooldown (s)</th><th>Reported limit</th><th>Remaining inputs</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.name)+'<br><small>'+show(r.variant)+' · '+show(r.record)+'</small></td><td>'+show(r.cooldown)+'</td><td>'+show(r.reportedLimit)+'</td><td>'+esc(r.issues.join('; '))+'</td></tr>').join('')+'</tbody></table></div>':'<p>No eligible raw attack records yet. Resolve summon rank and creature links first.</p>')+'</details>';
@@ -2859,7 +2902,8 @@ function prepareAutomaticEncounter(){
  const n=el('autoEncounterResult');if(!n||!autoEncounterPlan)return;
  autoEncounterTarget=el('autoEnemy')?.value||'';if(autoEncounterOverride)autoEncounterDifficulty=el('autoDifficulty')?.value||'';
  const x=encounterAutoPlan(autoEncounterPlan,autoEncounterDisabled,autoEncounterTarget,autoEncounterDifficulty);
- n.innerHTML='<div class="boss-notice"><strong>'+ (x.fullKit?'Full-kit candidate plan':'Partial-kit candidate plan')+'</strong><p>'+x.sources.length+' enabled candidate entries · '+x.eligible+' verified scheduling inputs</p><div class="boss-summary"><div><small>Raw damage ranges</small><strong>'+x.audit.rawDamage+'</strong></div><div><small>Raw timing fields</small><strong>'+x.audit.rawTiming+'</strong></div><div><small>Reported summon limits</small><strong>'+x.audit.reportedPopulation+'</strong></div></div><p>Counts represent candidate entries, not distinct summons or verified inputs.</p><p>Automatic calculation blocked:</p>'+x.blockers.map(b=>'<p>• '+esc(b)+'</p>').join('')+'</div>'+encounterReadinessMarkup(x)+encounterScheduleMarkup(x)+'<div class="workspace-actions"><button onclick="openRawEncounterDiagnostics()">Inspect raw summon scenario</button><button onclick="switchBossView(1)">Compare hypothetical loadouts</button></div>'+procExpectationMarkup(x.sources);
+ n.innerHTML='<div class="boss-notice"><strong>'+ (x.fullKit?'Full-kit candidate plan':'Partial-kit candidate plan')+'</strong><p>'+x.sources.length+' enabled candidate entries · '+x.eligible+' verified scheduling inputs</p><div class="boss-summary"><div><small>Raw damage ranges</small><strong>'+x.audit.rawDamage+'</strong></div><div><small>Raw timing fields</small><strong>'+x.audit.rawTiming+'</strong></div><div><small>Reported summon limits</small><strong>'+x.audit.reportedPopulation+'</strong></div></div><p>Counts represent candidate entries, not distinct summons or verified inputs.</p><p>Automatic calculation blocked:</p>'+x.blockers.map(b=>'<p>• '+esc(b)+'</p>').join('')+'</div>'+encounterReadinessMarkup(x)+encounterScheduleMarkup(x)+summonRotationMarkup(x)+'<div class="workspace-actions"><button onclick="openRawEncounterDiagnostics()">Inspect raw summon scenario</button><button onclick="switchBossView(1)">Compare hypothetical loadouts</button></div>'+procExpectationMarkup(x.sources);
+ renderSummonRotationInputs();
  const query=el('bossRecordQuery');if(query&&/^[a-zA-Z0-9_ -]{3,48}$/.test(autoEncounterTarget)&&autoEncounterTarget.trim().length>=3){query.value=autoEncounterTarget;query.closest('details').open=true;runBossRecordSearch()}
 }
 function bossWorkspace(models,evidence){
