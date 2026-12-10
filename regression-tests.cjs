@@ -1085,3 +1085,18 @@ assert.match(api.farmingCombatReview({},[{}],0,false,1).issues.join(' '),/condit
 assert.equal(api.farmingCombatReview({},[{}],0,false,1).rank,null);
 assert.match(js,/Conditional effects require manual equivalence review/);
 }
+
+{
+const api=new Function(extract('assumedProcExpectation','procExpectationMarkup')+'return assumedProcExpectation')();
+assert.equal(api(100,1,3,10).expected,4);
+assert.equal(api(0,1,3,10).expected,0);
+assert.equal(api(25,1,0,4).expected,1);
+assert.equal(api(50,1,2,2).expected,.75);
+assert.equal(api(100,1,1.1,4).expected,2);
+assert.equal(api(100,1,0,2).events,2);
+assert.equal(api(101,1,0,2),null);
+assert.equal(api(50,0,0,2),null);
+assert.equal(api(50,1,NaN,2),null);
+assert.equal(api(50,1,1,2).verified,false);
+assert.match(js,/procExpectationMarkup\(x.sources\)/);
+}
