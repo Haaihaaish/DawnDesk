@@ -1434,3 +1434,25 @@ assert.equal(b.farmAcquisitionSummary([],()=>[],{loot:false,blueprint:true}).sta
 assert.equal(b.farmAcquisitionSummary([],()=>[],{loot:true,blueprint:true}).status,'No indexed reference');
 assert.match(js,/farmOwnershipTierMarkup\(r.base,r.owned\)/);
 }
+
+{
+const a=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+extract('petGearScenario','petExtraTooltipEvidence')+'return rawTimedSharedSkillComparison')();
+const actor=(id,type)=>({id,count:1,actions:[{id:'hit',cooldown:2,components:[{type,min:10,max:10}]}]});
+const p={actors:[actor('familiar','Fire'),actor('other','Cold')]};
+const shared={rows:[{id:'aura',name:'Test aura',sums:{Fire:50}}],ambiguous:[]};
+const run=(cycle,res=0)=>a(p,shared,'aura',cycle,1,6,10000,res);
+const x=run({active:2,down:2,offset:0});
+assert.equal(x.baseline.total,60);assert.equal(x.adjusted.total,70);assert.equal(x.delta,10);
+assert.equal(x.adjusted.groups.find(g=>g.id==='other').damage,30);
+assert.equal(x.adjusted.rows.find(g=>g.actor==='familiar').buffedHits,2);
+assert.equal(x.adjusted.rows.find(g=>g.actor==='other').buffedHits,0);
+assert.equal(run({active:2,down:0,offset:0}).adjusted.total,75);
+assert.equal(run({active:2,down:2,offset:2}).adjusted.total,65);
+assert.equal(run({active:2,down:2,offset:6}).adjusted.total,60);
+assert.equal(run({active:2,down:2,offset:0},50).adjusted.total,35);
+assert.equal(run({active:0,down:2,offset:0}),null);
+assert.equal(run({active:2,down:-1,offset:0}),null);
+assert.equal(run({active:2,down:2,offset:NaN}),null);
+assert.equal(x.verified,false);
+assert.match(js,/rawSharedActive/);
+}
