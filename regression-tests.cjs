@@ -1136,3 +1136,11 @@ assert.equal(status({exactTier:true,unresolved:true}),'Already owned');
 assert.equal(status({routeNote:'ambiguous',open:true,base:{}}),'Check route');
 assert.equal(status({open:false,base:{}}),'Access unconfirmed');
 }
+
+{
+const needs=new Function(extract('skeletonPopulationNeedsResolution','petPopulationRoster')+'return skeletonPopulationNeedsResolution')();
+assert.equal(needs('Raise Skeletons'),true);assert.equal(needs('Summon Familiar'),false);
+assert.match(js,/capacityUnresolved:skeletonPopulationNeedsResolution/);
+assert.match(js,/populationAmbiguous:!p\|\|p\.ambiguous===true\|\|p\.capacityUnresolved===true/);
+assert.match(js,/final capacity unresolved/);
+}
