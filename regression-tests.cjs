@@ -1582,7 +1582,7 @@ api.load();api.set('Head','Ambiguous tier',true);api.save();api.character('B');a
 {
 const a=new Function(extract('farmWeaponHands','farmCompareMarkup')+'return {farmWeaponHands,farmReplacementSet}')();
 const gear=[{slot:'Weapon',name:'Mace'},{slot:'Off-hand',name:'Book'},{slot:'Head',name:'Hat'}];
-assert.equal(a.farmWeaponHands({kind:'WeaponMelee_Mace1h'}),null);
+assert.equal(a.farmWeaponHands({kind:'WeaponMelee_Mace1h'}),1);
 assert.equal(a.farmWeaponHands({kind:'WeaponMelee_Mace_1h'}),1);
 assert.equal(a.farmWeaponHands({kind:'WeaponHunting_Ranged_2h'}),2);
 assert.equal(a.farmWeaponHands({}),null);
@@ -1599,4 +1599,21 @@ assert.match(js,/0 independently verified effective ranks/);
 assert.match(js,/Advanced simulation lab/);
 assert.match(js,/Summon and rank evidence/);
 assert.match(js,/Enemy and source evidence/);
+}
+
+{
+const a=new Function(extract('scopedSummonArithmetic','summonArithmeticMarkup')+'return scopedSummonArithmetic')();
+const r={name:'Raise Skeletons',rawLimit:3,rawRecharge:18,linked:[{name:'Undead Legion',lines:['5 Summon Limit','+5 Summon Limit','-6 Second Skill Recharge']}],direct:[{target:'Raise Skeletons',item:'Warden',slot:'Weapon',line:'+1 Summon Limit'}]};
+assert.equal(a(r,[]).limit,9);assert.equal(a(r,[]).fields.limit.length,2);
+assert.equal(a({...r,linked:[{name:'Undead Legion',lines:['5 Summon Limit','+4 Summon Limit']}]},[]).limit,null);
+assert.equal(a({...r,linked:[{name:'Undead Legion',lines:['-6 Second Skill Recharge','-4 Second Skill Recharge']}]},[]).recharge,null);
+const w=new Function(extract('farmWeaponHands','farmCompareMarkup')+'return farmWeaponHands')();
+assert.equal(w({kind:'WeaponMelee_Dagger',record:'records/items/gearweapons/swords1h/a.dbr'}),1);
+assert.equal(w({kind:'WeaponMelee_Mace',record:'records/items/gearweapons/blunt1h/a.dbr'}),1);
+assert.equal(w({kind:'WeaponHunting_Ranged2h',record:'records/items/gearweapons/guns2h/a.dbr'}),2);
+assert.equal(w({kind:'WeaponMelee_Mace',record:'records/items/gearweapons/blunt2h/a.dbr'}),null);
+const f=new Function('itemRecordKey','farmName','equipLevel','slot',extract('farmIndexedCandidates','farmInspect')+'return farmIndexedCandidates')(s=>s,s=>s.toLowerCase(),v=>v,()=> 'Head');
+const v={name:'Crown',record:'a',level:30,stats:{petBonusName:'pet',other:2}};
+assert.equal(f([v,{...v,stats:{other:2,petBonusName:'pet'}}],47,new Set(),new Set()).length,1);
+assert.match(js,/oninput="clearBossComparison\(\)"/);
 }
