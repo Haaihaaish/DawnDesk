@@ -299,3 +299,7 @@ Show per-category candidate coverage and explicit unresolved/disabled status aft
 ## v1.0.0-rc.13 encounter state hardening
 
 Respect category exclusions in raw summon, optional gear, conversion and generic effect calculations. Clear prepared proc candidates on category changes, reset and rerender. Invalidate raw enemy evidence on target/difficulty or manual record query edits and discard stale asynchronous results by generation. Preserve last queried fragment on rerender. 1400 JS adapter assertions passed; integrated syntax checked; HTML 457136 bytes below updater limit. Browser/Windows and actual mechanics validation pending; no verified whole-kit simulation. Backend v0.86 unchanged.
+
+## Frontend source migration — compatibility stage
+
+Production stays RC13 and index.html remains byte-for-byte identical. New frontend/shell.html, frontend/styles.css, frontend/core.js are build-time source files; scripts/build-frontend.cjs reassembles a single legacy-compatible bundle with --check mode. Edit sources and rebuild together; index.html remains the distribution artifact. Exact reconstruction, inline syntax and 1400 JS adapter assertions verified. No runtime module loading or backend changes. The existing 500000-byte release guard stays until local updater migration is verified. Windows, live updater and real game tests pending.
