@@ -1709,3 +1709,14 @@ assert.match(js,/Session difficulty is not verified/);
 assert.match(js,/Export both weapon sets separately after syncing/);
 assert.match(js,/saved snapshot, not proof of a live weapon swap/);
 }
+
+{
+const f=new Function(extract('combatTimingConstraints','combatRotationPreview')+extract('encounterScheduleEvidence','encounterScheduleMarkup')+'return encounterScheduleEvidence')();
+const x={id:'attack-1',kind:'pet attack',name:'Skeleton',record:'attack.dbr',variant:'skeleton.dbr',components:[{type:'Physical',min:10,max:20}],reportedLimit:9,rawTiming:[{field:'skillCooldown',value:2}]};
+const row=f([x])[0];assert.equal(row.cooldown,2);assert.equal(row.interval,null);assert.equal(row.first,null);assert.equal(row.verified,false);
+assert.equal(f([{...x,rawTiming:[{field:'skillCooldown',value:2},{field:'skillCooldown',value:3}]}])[0].cooldown,null);
+assert.ok(f([x,x])[0].issues.includes('Source identity ambiguous'));
+assert.ok(f([{...x,populationAmbiguous:true}])[0].issues.includes('Population unresolved'));
+assert.equal(f([{...x,kind:'devotion'}]).length,0);
+assert.match(js,/encounterScheduleMarkup\(x\)/);
+}
