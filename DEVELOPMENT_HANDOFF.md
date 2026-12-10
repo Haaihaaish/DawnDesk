@@ -335,3 +335,7 @@ Frontend v1.0.0-rc.17-QA, backend v0.89, 540199 UTF-8 bytes, 1903 adapter assert
 
 ## v1.1.0-dev.1 — isolated combat development
 Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no changes to RC17 or main. 1914 adapter assertions, 542079 bytes. Automatic attack scheduling evidence table exposes raw cooldown candidates, exact attack/creature records, reported limits and missing inputs. Never substitutes cooldown for attack cadence or summon cap for variant population. No automatic damage output. Native Windows validation outstanding. Next: source-bound measured attack observations, variant counts and explicitly hypothetical schedule preview.
+
+
+## v1.1.0-dev.2 — source-linked rotation preview
+1930 JS adapter assertions; 545916 bytes. Group unique attack identities by summon name and exact creature variant. Single-creature priority preview requires explicit timing for every action; raw cooldown is displayed only, never automatically assigned. No population or damage inference. Native browser tests pending. RC17 and main untouched.
