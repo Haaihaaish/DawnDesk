@@ -1157,3 +1157,23 @@ assert.match(api.skeletonCapacityMarkup(s,[]),/Conditional estimate: 9/);
 assert.match(api.skeletonCapacityMarkup(s,['missing tooltip']),/Conditional known subtotal: 9/);
 assert.match(js,/skeletonCapacityMarkup\(evidence.skeleton,evidence.notes\)/);
 }
+
+{
+const api=new Function(extract('summonModifierLedger','summonModifierMarkup')+'return summonModifierLedger')();
+const roster=[{name:'Raise Skeletons',limit:3},{name:'Summon Familiar',limit:1},{name:'Summon Hellhound',limit:1},{name:'Summon Blight Fiend',limit:1},{name:'Summon Revenant',limit:1}];
+const skills=[{name:'Undead Legion',rank:5,lines:['+4 Summon Limit']},{name:'Storm Spirit',rank:2,lines:['12% Damage']},{name:'Hellfire',rank:3,lines:['10 Fire Damage']},{name:'Blight Burst',rank:1,lines:['5 Acid Damage']},{name:'Blood of Dreeg',rank:5,lines:['10% Health']},{name:'Ember Claw',rank:0,lines:['Damage']}];
+const gear=[{target:'Storm Spirit',item:'A',line:'+10% Damage'},{target:'Summon Hellhound',item:'B',line:'+1 Summon Limit'},{target:'Blood of Dreeg',item:'C',line:'+2 Seconds Recharge'}];
+const x=api(roster,skills,gear);
+assert.equal(x.rows.length,5);
+assert.equal(x.rows[0].linked[0].name,'Undead Legion');
+assert.equal(x.rows[1].linked[0].name,'Storm Spirit');
+assert.equal(x.rows[1].direct.length,1);
+assert.equal(x.rows[2].linked.length,1);
+assert.equal(x.rows[2].direct[0].line,'+1 Summon Limit');
+assert.equal(x.rows[3].linked[0].name,'Blight Burst');
+assert.equal(x.rows[4].linked.length,0);
+assert.equal(x.unmapped[0].name,'Blood of Dreeg');
+assert.equal(x.unassigned.length,1);
+assert.equal(x.rows.every(r=>!r.verified),true);
+assert.match(js,/summonModifierMarkup\(roster,evidence.kitSkills,evidence.summonGear\)/);
+}
