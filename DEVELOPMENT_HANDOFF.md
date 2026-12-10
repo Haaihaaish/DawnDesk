@@ -283,3 +283,7 @@ Extract bounded explicit percentage chance-on-event lines from invested mastery 
 ## v1.0.0-rc.9 equipment trigger evidence
 
 Extract explicit conditional trigger lines from complete equipped-item tooltips, preserving owner, slot and parent context. Weapon/off-hand trigger extraction requires resolved active-hand tooltip; partial and ambiguous reports excluded. Include candidates in existing combat kit and proc category. No inferred proc record, rank, event rate, damage or uptime. 1357 JS adapter assertions passed; inline syntax checked; HTML 449842 bytes below 500000-byte launcher limit. Windows/browser and game validation pending. Backend v0.86 unchanged.
+
+## v1.0.0-rc.10 conservative conditional-effect gear protection
+
+Block conservative automatic swap suggestions for current equipment with supported positive conditional trigger lines, even when alternative text matches, because effect equivalence is unverified. Surface trigger review on farming targets without changing heuristic order or claiming DPS. 1367 JS adapter assertions passed; inline syntax checked; HTML 451331 bytes below 500000-byte launcher limit. Actual proc equivalence, runtime and game validation pending. Backend v0.86 unchanged.
