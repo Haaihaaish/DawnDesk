@@ -1494,6 +1494,24 @@ function runProcExpectation(){
  const u=x&&Number.isFinite(duration)?assumedProcUptime(p.chance,read('procEventInterval'),cd.result,read('procHorizon'),duration):null;
  n.textContent=x?x.events+' assumed eligible events · '+x.expected.toFixed(3)+' expected activations · assumed cooldown '+cd.result.toFixed(3)+' s'+(u?' · expected uptime '+(u.uptime*100).toFixed(1)+'%':Number.isFinite(duration)?' · uptime withheld: overlapping or invalid duration':' · uptime unknown')+' · hypothetical only; not effective DPS.':'Invalid or missing assumptions.';
 }
+function encounterScheduleEvidence(sources){
+ const counts=new Map();
+ for(const x of sources||[])if(x&&typeof x.id==='string')counts.set(x.id,(counts.get(x.id)||0)+1);
+ return (sources||[]).filter(x=>x?.kind==='pet attack').map(x=>{
+ const timing=combatTimingConstraints(x.rawTiming),issues=[];
+ if(!x.id||counts.get(x.id)!==1)issues.push('Source identity ambiguous');
+ if(!x.record||!x.variant)issues.push('Exact attack or creature missing');
+ if(!Array.isArray(x.components)||!x.components.length)issues.push('Raw damage missing');
+ if(x.populationAmbiguous||!Number.isSafeInteger(x.reportedLimit)||x.reportedLimit<=0)issues.push('Population unresolved');
+ if(timing.candidateCooldown===null)issues.push(timing.note);
+ issues.push('Attack cadence, animation and AI not established');
+ return {id:x.id,name:x.name,record:x.record,variant:x.variant,cooldown:timing.candidateCooldown,reportedLimit:x.reportedLimit??null,interval:null,first:null,issues,verified:false};
+ });
+}
+function encounterScheduleMarkup(plan){
+ const rows=encounterScheduleEvidence(plan.sources),show=v=>v==null?'Unknown':esc(String(v));
+ return '<details><summary>Automatic attack scheduling evidence ('+rows.length+')</summary><p>Raw skill cooldown is not attack cadence. Summon limits are not per-variant populations. No schedule or DPS is inferred.</p>'+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Attack source</th><th>Raw cooldown (s)</th><th>Reported limit</th><th>Remaining inputs</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.name)+'<br><small>'+show(r.variant)+' · '+show(r.record)+'</small></td><td>'+show(r.cooldown)+'</td><td>'+show(r.reportedLimit)+'</td><td>'+esc(r.issues.join('; '))+'</td></tr>').join('')+'</tbody></table></div>':'<p>No eligible raw attack records yet. Resolve summon rank and creature links first.</p>')+'</details>';
+}
 function encounterReadinessRows(plan){
  const categories=plan?.categories||[];
  return categories.map(c=>{
@@ -1516,7 +1534,7 @@ function prepareAutomaticEncounter(){
  const n=el('autoEncounterResult');if(!n||!autoEncounterPlan)return;
  autoEncounterTarget=el('autoEnemy')?.value||'';if(autoEncounterOverride)autoEncounterDifficulty=el('autoDifficulty')?.value||'';
  const x=encounterAutoPlan(autoEncounterPlan,autoEncounterDisabled,autoEncounterTarget,autoEncounterDifficulty);
- n.innerHTML='<div class="boss-notice"><strong>'+ (x.fullKit?'Full-kit candidate plan':'Partial-kit candidate plan')+'</strong><p>'+x.sources.length+' enabled candidate entries · '+x.eligible+' verified scheduling inputs</p><div class="boss-summary"><div><small>Raw damage ranges</small><strong>'+x.audit.rawDamage+'</strong></div><div><small>Raw timing fields</small><strong>'+x.audit.rawTiming+'</strong></div><div><small>Reported summon limits</small><strong>'+x.audit.reportedPopulation+'</strong></div></div><p>Counts represent candidate entries, not distinct summons or verified inputs.</p><p>Automatic calculation blocked:</p>'+x.blockers.map(b=>'<p>• '+esc(b)+'</p>').join('')+'</div>'+encounterReadinessMarkup(x)+'<div class="workspace-actions"><button onclick="openRawEncounterDiagnostics()">Inspect raw summon scenario</button><button onclick="switchBossView(1)">Compare hypothetical loadouts</button></div>'+procExpectationMarkup(x.sources);
+ n.innerHTML='<div class="boss-notice"><strong>'+ (x.fullKit?'Full-kit candidate plan':'Partial-kit candidate plan')+'</strong><p>'+x.sources.length+' enabled candidate entries · '+x.eligible+' verified scheduling inputs</p><div class="boss-summary"><div><small>Raw damage ranges</small><strong>'+x.audit.rawDamage+'</strong></div><div><small>Raw timing fields</small><strong>'+x.audit.rawTiming+'</strong></div><div><small>Reported summon limits</small><strong>'+x.audit.reportedPopulation+'</strong></div></div><p>Counts represent candidate entries, not distinct summons or verified inputs.</p><p>Automatic calculation blocked:</p>'+x.blockers.map(b=>'<p>• '+esc(b)+'</p>').join('')+'</div>'+encounterReadinessMarkup(x)+encounterScheduleMarkup(x)+'<div class="workspace-actions"><button onclick="openRawEncounterDiagnostics()">Inspect raw summon scenario</button><button onclick="switchBossView(1)">Compare hypothetical loadouts</button></div>'+procExpectationMarkup(x.sources);
  const query=el('bossRecordQuery');if(query&&/^[a-zA-Z0-9_ -]{3,48}$/.test(autoEncounterTarget)&&autoEncounterTarget.trim().length>=3){query.value=autoEncounterTarget;query.closest('details').open=true;runBossRecordSearch()}
 }
 function bossWorkspace(models,evidence){
