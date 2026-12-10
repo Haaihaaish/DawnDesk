@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.87"
+VERSION = "0.88"
 
 def configure_workspace(app):
     import os
@@ -133,6 +133,12 @@ def read_item_index(app):
         except (OSError,ValueError):pass
     return enrich_item_links(index,skill_index(app))
 
+def raw_difficulty_evidence(detail):
+    """Preserve an explicit gd-edit field; no mapping to session difficulty."""
+    values={int(x) for x in re.findall(r"(?im)^\s*last-difficulty\s*:\s*(\d{1,3})\s*$",detail or "")}
+    value=next(iter(values)) if len(values)==1 else None
+    return {"rawLastDifficulty":value,"source":"gd-edit show","ambiguous":len(values)>1,"sessionVerified":False}
+
 def install(app):
     original=app.run_export
     def run(c):
@@ -153,6 +159,7 @@ def install(app):
             (app.ROOT/"last-details.txt").write_text(detail,encoding="utf-8")
             if before!=sig():raise RuntimeError("Save changed during tooltip extraction; retry on next sync.")
             data['weaponSets']=parse_weapons(detail)
+            data['difficultyEvidence']=raw_difficulty_evidence(detail)
             try:data["indexedItemCount"]=update_item_index(app,items,detail)
             except Exception as exc:data["itemIndexError"]=str(exc)
             parsed=parse_details(detail)
@@ -1299,6 +1306,10 @@ if __name__=="__main__":
         assert boss_record_evidence("records/test.dbr",{"Class":"Monster","characterLife":"charLevel*100","defensiveFire":"50"})["effectiveStatsVerified"] is False
         assert pet_direct_root_paths("records/skills/playerclass03/summon.dbr\n  spawnObjects: records/skills/playerclass08/not_a_header.dbr\nrecords/skills/playerclass08/sub/root.dbr\nrecords/skills/playerclass03/pets/creature.dbr\n")==["records/skills/playerclass03/summon.dbr","records/skills/playerclass08/sub/root.dbr"]
         assert pet_root_candidates(["records/skills/playerclass03/a.dbr","records/skills/playerclass08/pets/a.dbr","records/skills/playerclass08/b.dbr","records/skills/playerclass06/a.dbr"])==["records/skills/playerclass03/a.dbr","records/skills/playerclass08/b.dbr"]
+        assert raw_difficulty_evidence("  last-difficulty : 16\n")["rawLastDifficulty"]==16
+        assert raw_difficulty_evidence("last-difficulty: 16\nlast-difficulty: 0\n")["ambiguous"]
+        assert raw_difficulty_evidence("difficulty: 16")["rawLastDifficulty"] is None
+        assert not raw_difficulty_evidence("last-difficulty: 16")["sessionVerified"]
         assert client_disconnected(BrokenPipeError())
         assert client_disconnected(ConnectionAbortedError())
         assert client_disconnected(ConnectionResetError())
