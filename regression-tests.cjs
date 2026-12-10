@@ -1500,3 +1500,16 @@ assert.equal(a.rrActiveEffects([e],4).length,1);
 assert.equal(a.rrActiveEffects([e,e],0),null);
 assert.match(js,/rawRRActive/);
 }
+
+{
+const a=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+extract('petGearScenario','petExtraTooltipEvidence')+'return rawJointEffectsComparison')();
+const p={actors:[{id:'pet',count:1,actions:[{id:'hit',cooldown:2,components:[{type:'Fire',min:100,max:100}]}]}]};
+const shared={rows:[{id:'aura',name:'Aura',sums:{Fire:50}}],ambiguous:[]};
+const cycle={active:2,down:2,offset:0},rr=[{id:'curse',kind:'additive',type:'Fire',value:30,cycle}];
+const x=a(p,shared,'aura',cycle,rr,1,6,10000,50);
+assert.equal(x.baseline.total,150);assert.equal(x.skillOnly.total,200);assert.equal(x.rrOnly.total,210);assert.equal(x.adjusted.total,290);assert.equal(x.delta,140);assert.equal(x.verified,false);
+assert.equal(a(p,shared,'aura',cycle,[{...rr[0],cycle:{...cycle,offset:2}}],1,6,10000,50).adjusted.total,230);
+assert.equal(a(p,shared,'aura',cycle,[],1,6,10000,50),null);
+assert.equal(a(p,shared,'unknown',cycle,rr,1,6,10000,50),null);
+assert.match(js,/jointMarkup/);
+}
