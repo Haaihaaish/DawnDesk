@@ -1303,6 +1303,15 @@ function nativeDevotions(d){
  const m=key.match(/^(.+?)\s+(\d+)\/(\d+)\s+stars(?:\s+\(complete\))?$/i);
  if(m&&typeof value==='string')out.push({name:m[1].trim(),stars:Number(m[2]),max:Number(m[3]),lines:value.split(/\r?\n/).filter(l=>l.trim())});
  }
+ // Native constellation headings are authoritative for the displayed tally.
+ // Structured proc entries are evidence of an allocation, not a proc level.
+ const crook=out.filter(x=>/^Shepherd['’]s Crook$/i.test(x.name));
+ const calls=out.filter(x=>/^Shepherd['’]s Call$/i.test(x.name));
+ if(crook.length===1&&calls.length===1&&crook[0].stars===4&&calls[0].stars===1&&calls[0].max===1&&(crook[0].max===4||crook[0].max===5)){
+ const x=crook[0],call=calls[0];
+ x.stars=5;x.max=5;x.lines=[...x.lines,...call.lines];x.splitAllocation=true;x.procRank=null;
+ return out.filter(v=>v!==call);
+ }
  return out;
 }
 function reportEffects(lines){
@@ -1463,7 +1472,7 @@ function devotionPlanner(d){
 
 function nativeDevotionPanel(d){
  const rows=nativeDevotions(d);
- return card('<h2>Devotion effects</h2><p class="muted">Reported constellation bonuses and completion. Proc uptime and affinity requirements are not calculated.</p>'+(rows.length?'<div class="mastery-columns">'+rows.map(x=>'<details class="native-skill"><summary><span>'+esc(x.name)+'</span><b>'+x.stars+'/'+x.max+' stars</b></summary><progress max="'+Math.max(1,x.max,x.stars)+'" value="'+x.stars+'"></progress>'+reportedEffectList(x.lines)+'</details>').join('')+'</div>':'<p>No native devotion sections recognised.</p>'));
+ return card('<h2>Devotion effects</h2><p class="muted">Reported constellation bonuses and completion. Proc uptime, binding, proc rank and affinity requirements are not calculated. Split Shepherd’s Call allocation is not an additional constellation.</p>'+(rows.length?'<div class="mastery-columns">'+rows.map(x=>'<details class="native-skill"><summary><span>'+esc(x.name)+'</span><b>'+x.stars+'/'+x.max+' stars</b></summary><progress max="'+Math.max(1,x.max,x.stars)+'" value="'+x.stars+'"></progress>'+reportedEffectList(x.lines)+'</details>').join('')+'</div>':'<p>No native devotion sections recognised.</p>'));
 }
 function nativeSynergyEvidence(d){
  const target=String(buildDamage).toLowerCase(),skills=nativeSkillGroups(d).flatMap(g=>g.skills),devotions=nativeDevotions(d);
@@ -1673,9 +1682,9 @@ function farmingJournal(){return card('<h2>Acquisition checklist</h2><p class="m
 
 
 function rankEvidence(d){
- const saved=d.skills||[],rows=[];
+ const saved=Array.isArray(d.skills)?d.skills:[],rows=[];
  for(const g of nativeSkillGroups(d))for(const r of g.skills){
- const matches=saved.filter(x=>String(x.name).toLowerCase()===r.name.toLowerCase());
+ const matches=saved.filter(x=>String(x.name||'').trim().toLowerCase()===r.name.trim().toLowerCase());
  const v=matches.length===1?reportedPoints(matches[0].level):null;
  const valid=Number.isInteger(v)&&v>=0;
  const hypotheses=[];
