@@ -1829,7 +1829,7 @@ function petReportEvidence(){
  try{
  const d=S?.data;if(!d?.character)return {ranks:[],gear:null,notes:[]};
  const ranks=rankEvidence(d),snapshot=armySnapshot(d);
- return {ranks,gear:petGearDamageEvidence(snapshot.bonusEntries),extra:snapshot.extraPetEvidence,equipmentTriggers:snapshot.equipmentTriggers,rows:snapshot.rows,devotions:nativeDevotions(d),notes:snapshot.notes};
+ return {ranks,gear:petGearDamageEvidence(snapshot.bonusEntries),extra:snapshot.extraPetEvidence,equipmentTriggers:snapshot.equipmentTriggers,rows:snapshot.rows,skeleton:snapshot.skeleton,devotions:nativeDevotions(d),notes:snapshot.notes};
  }catch(e){return {ranks:[],gear:null,notes:['Character report evidence unavailable.']}}
 }
 function petEffectRows(creature){
@@ -1920,6 +1920,26 @@ function petGrantCoverage(models,rows){
  }
  }
  return grants;
+}
+function skeletonCapacityBreakdown(skeleton,notes){
+ const base=skeleton?.stats?.limit,support=skeleton?.limit;
+ const valid=x=>Number.isSafeInteger(x)&&x>=0&&x<=1000;
+ if(!valid(base)||!valid(support)||!Array.isArray(skeleton?.gear))return {base:valid(base)?base:null,support:valid(support)?support:null,gear:null,subtotal:null,complete:false};
+ let gear=0,unknown=false;
+ for(const row of skeleton.gear){
+ const line=String(row?.line||'').trim();
+ if(!/summon limit/i.test(line))continue;
+ const m=line.match(/^([+-]\d+)\s+Summon Limit$/i);
+ if(!m||Math.abs(Number(m[1]))>1000){unknown=true;continue}
+ gear+=Number(m[1]);
+ }
+ const subtotal=base+support+gear;
+ return {base,support,gear,subtotal:valid(subtotal)&&subtotal>0?subtotal:null,complete:!unknown&&Array.isArray(notes)&&notes.length===0};
+}
+function skeletonCapacityMarkup(skeleton,notes){
+ const x=skeletonCapacityBreakdown(skeleton,notes);
+ const show=v=>v===null?'unresolved':String(v);
+ return '<div class="boss-notice"><strong>Skeleton capacity breakdown</strong><p>Raw Raise Skeletons limit: '+show(x.base)+' · Undead Legion modifier: '+show(x.support)+' · explicit signed equipment modifiers: '+show(x.gear)+'</p><p>Conditional '+(x.complete?'estimate':'known subtotal')+': '+show(x.subtotal)+'</p><p>'+ (x.complete?'Assumes separate modifiers are not already included in the raw limit.':'Incomplete or ambiguous report evidence; additional modifiers may be missing.')+' Confirm maximum simultaneous skeletons in game. This estimate is not used for automatic damage.</p></div>';
 }
 function skeletonPopulationNeedsResolution(name){return /^raise skeletons$/i.test(String(name||'').trim())}
 function petPopulationRoster(rows){
@@ -2384,7 +2404,7 @@ function bossWorkspace(models,evidence){
  if(rows.some(r=>r.status!=='not invested'&&!r.status.startsWith('candidate rank')))missing.push('One or more mastery rank-to-creature mappings');
  if(grants.length)missing.push('Exact equipped item-to-summon linkage');
  if(kit.constellations.length)missing.push('Devotion proc bindings and uptime');
- return '<section class="boss-workspace"><div class="boss-head"><div><h2>Boss Encounter</h2><p>Plan, compare and inspect your combat kit in one place.</p></div><span class="boss-pill">Experimental</span></div><div class="boss-tabs" role="tablist" aria-label="Encounter views">'+['Encounter','Compare','Diagnostics'].map((label,i)=>'<button type="button" role="tab" id="bossTab'+i+'" aria-controls="bossView'+i+'" aria-selected="'+(i===0)+'" onclick="switchBossView('+i+')">'+label+'</button>').join('')+'</div><section id="bossView0" role="tabpanel" aria-labelledby="bossTab0"><div class="boss-summary"><div><small>Reported summons</small><strong>'+roster.length+'</strong></div><div><small>Mastery abilities</small><strong>'+kit.abilities.length+'</strong></div><div><small>Constellations</small><strong>'+kit.constellations.length+'</strong></div></div>'+automaticConfigPanel(plan)+'<h3>Synced combat kit</h3><div class="boss-kit">'+roster.map(x=>'<div><strong>'+esc(x.name)+'</strong><small>'+esc(x.source)+(x.capacityUnresolved?' · raw skill limit '+(x.limit??'unknown')+' · final capacity unresolved': ' · reported limit '+(x.limit??'unknown'))+'</small></div>').join('')+'</div><div class="boss-notice"><strong>Automatic encounter not ready</strong><p>These dependencies must be verified before a character-level result can be calculated.</p>'+missing.map(x=>'<p>• '+esc(x)+'</p>').join('')+'</div>'+bossRecordPanel()+buildSection('Combat source details',automaticEncounterMarkup(plan))+calibrationCoverageMarkup(plan)+'<button class="boss-primary" onclick="switchBossView(1)">Try hypothetical comparison</button></section><section id="bossView1" role="tabpanel" aria-labelledby="bossTab1" hidden>'+bossComparePanel()+'</section><section id="bossView2" role="tabpanel" aria-labelledby="bossTab2" hidden><p>Raw combat evidence and advanced calculators are available below.</p>'+petAutomaticMarkup(models,evidence)+combatKitMarkup({...evidence,preparedKit:kit},skillDB)+petScenarioLab()+bossDefenceLab()+armyEncounterLab()+combatRotationPanel()+rotationDamagePanel()+multiActorPanel()+rawPetRotationPanel(plan,evidence.gear,evidence.extra)+combatCalibrationPanel(plan)+petExtraEvidenceMarkup(evidence.extra)+'</section></section>';
+ return '<section class="boss-workspace"><div class="boss-head"><div><h2>Boss Encounter</h2><p>Plan, compare and inspect your combat kit in one place.</p></div><span class="boss-pill">Experimental</span></div><div class="boss-tabs" role="tablist" aria-label="Encounter views">'+['Encounter','Compare','Diagnostics'].map((label,i)=>'<button type="button" role="tab" id="bossTab'+i+'" aria-controls="bossView'+i+'" aria-selected="'+(i===0)+'" onclick="switchBossView('+i+')">'+label+'</button>').join('')+'</div><section id="bossView0" role="tabpanel" aria-labelledby="bossTab0"><div class="boss-summary"><div><small>Reported summons</small><strong>'+roster.length+'</strong></div><div><small>Mastery abilities</small><strong>'+kit.abilities.length+'</strong></div><div><small>Constellations</small><strong>'+kit.constellations.length+'</strong></div></div>'+automaticConfigPanel(plan)+'<h3>Synced combat kit</h3><div class="boss-kit">'+roster.map(x=>'<div><strong>'+esc(x.name)+'</strong><small>'+esc(x.source)+(x.capacityUnresolved?' · raw skill limit '+(x.limit??'unknown')+' · final capacity unresolved': ' · reported limit '+(x.limit??'unknown'))+'</small></div>').join('')+'</div>'+ (roster.some(x=>x.capacityUnresolved)?skeletonCapacityMarkup(evidence.skeleton,evidence.notes):'')+'<div class="boss-notice"><strong>Automatic encounter not ready</strong><p>These dependencies must be verified before a character-level result can be calculated.</p>'+missing.map(x=>'<p>• '+esc(x)+'</p>').join('')+'</div>'+bossRecordPanel()+buildSection('Combat source details',automaticEncounterMarkup(plan))+calibrationCoverageMarkup(plan)+'<button class="boss-primary" onclick="switchBossView(1)">Try hypothetical comparison</button></section><section id="bossView1" role="tabpanel" aria-labelledby="bossTab1" hidden>'+bossComparePanel()+'</section><section id="bossView2" role="tabpanel" aria-labelledby="bossTab2" hidden><p>Raw combat evidence and advanced calculators are available below.</p>'+petAutomaticMarkup(models,evidence)+combatKitMarkup({...evidence,preparedKit:kit},skillDB)+petScenarioLab()+bossDefenceLab()+armyEncounterLab()+combatRotationPanel()+rotationDamagePanel()+multiActorPanel()+rawPetRotationPanel(plan,evidence.gear,evidence.extra)+combatCalibrationPanel(plan)+petExtraEvidenceMarkup(evidence.extra)+'</section></section>';
 }
 let activeBossView=0;
 function switchBossView(i){
