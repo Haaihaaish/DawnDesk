@@ -1578,3 +1578,17 @@ assert.deepEqual(d('bad'),{slot:'All',source:'All',open:false});
 const storage=new Map(),api=new Function('localStorage',extract('farmDiscoveryPrefs','captureFarmDiscoveryView')+ "let farmDiscoverySlot='All',farmDiscoverySource='All',farmDiscoveryOpen=false,farmDiscoveryPage=0,farmDiscoveryLoadedKey=null,name='A';const farmKey=()=>name;return {load:loadFarmDiscoveryPrefs,save:saveFarmDiscoveryPrefs,set:(slot,source,open)=>{farmDiscoverySlot=slot;farmDiscoverySource=source;farmDiscoveryOpen=open},character:n=>name=n,get:()=>[farmDiscoverySlot,farmDiscoverySource,farmDiscoveryOpen]}")({getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)});
 api.load();api.set('Head','Ambiguous tier',true);api.save();api.character('B');api.load();assert.deepEqual(api.get(),['All','All',false]);api.character('A');api.load();assert.deepEqual(api.get(),['Head','Ambiguous tier',true]);
 }
+
+{
+const a=new Function(extract('farmWeaponHands','farmCompareMarkup')+'return {farmWeaponHands,farmReplacementSet}')();
+const gear=[{slot:'Weapon',name:'Mace'},{slot:'Off-hand',name:'Book'},{slot:'Head',name:'Hat'}];
+assert.equal(a.farmWeaponHands({kind:'WeaponMelee_Mace1h'}),null);
+assert.equal(a.farmWeaponHands({kind:'WeaponMelee_Mace_1h'}),1);
+assert.equal(a.farmWeaponHands({kind:'WeaponHunting_Ranged_2h'}),2);
+assert.equal(a.farmWeaponHands({}),null);
+assert.deepEqual(a.farmReplacementSet({slot:'Weapon'},{kind:'WeaponMelee_Mace_1h'},gear).items,[gear[0]]);
+assert.deepEqual(a.farmReplacementSet({slot:'Weapon'},{kind:'WeaponMelee_Mace_2h'},gear).items,gear.slice(0,2));
+assert.equal(a.farmReplacementSet({slot:'Weapon'},{},gear).complete,false);
+assert.deepEqual(a.farmReplacementSet({slot:'Off-hand'},{},gear).items,[gear[1]]);
+assert.match(js,/individual numeric comparisons withheld/);
+}
