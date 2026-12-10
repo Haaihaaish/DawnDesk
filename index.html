@@ -27,7 +27,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .boss-workspace{margin:1rem 0;min-width:0}.boss-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.boss-head h2{margin:0}.boss-head p{margin:.3rem 0}.boss-pill{font-size:.75rem;border:1px solid currentColor;padding:4px 9px;border-radius:99px;opacity:.75}.boss-tabs{display:flex;gap:6px;margin:1rem 0;flex-wrap:wrap}.boss-tabs button{flex:1;min-width:90px}.boss-tabs button[aria-selected=true]{outline:2px solid #b99b63;outline-offset:-2px}.boss-workspace [hidden],#bossRawEvidence[hidden]{display:none!important}.boss-summary,.boss-compare-grid,.boss-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.boss-summary{grid-template-columns:repeat(3,minmax(0,1fr));margin:1rem 0}.boss-summary>div,.boss-side,.boss-notice,.boss-settings{border:1px solid #7775;border-radius:10px;padding:12px;min-width:0}.boss-summary strong,.boss-result strong{display:block;font-size:1.3rem}.boss-summary small,.boss-result small,.boss-kit small{display:block;opacity:.75}.boss-kit>div{padding:10px 0;border-bottom:1px solid #7774;overflow-wrap:anywhere}.boss-notice{margin:1rem 0}.boss-notice p{margin:.4rem 0}.boss-primary{margin:1rem 0;width:100%;min-height:44px}.boss-inputs label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;min-width:0}.boss-inputs input{width:100%;box-sizing:border-box;min-width:0}.boss-settings{margin:12px 0}.boss-side details{margin:8px 0}.boss-result{display:grid;gap:4px;margin:10px 0}.boss-result strong{overflow-wrap:anywhere}.boss-side h3{margin-top:0}@media(max-width:650px){.boss-compare-grid{grid-template-columns:1fr}.boss-summary{grid-template-columns:1fr}.boss-summary>div{display:flex;justify-content:space-between;align-items:center}.boss-tabs button{min-width:0;font-size:.85rem}.boss-inputs{gap:8px}}
 .boss-summary>button{min-width:0;min-height:64px;white-space:normal;overflow-wrap:anywhere;text-align:left;padding:10px}.boss-summary>button[aria-pressed=true]{outline:2px solid #b99b63;outline-offset:-2px}.boss-workspace textarea,.boss-workspace select{max-width:100%;width:100%;box-sizing:border-box}.boss-workspace .army-card{overflow-wrap:anywhere}@media(max-width:650px){.boss-summary:has(>button){grid-template-columns:repeat(2,minmax(0,1fr))}.boss-summary>button{min-height:54px}.boss-workspace .boss-inputs{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:350px){.boss-workspace .boss-inputs{grid-template-columns:1fr}}
 .workspace-title{border-left:3px solid var(--brass,#b99a62);padding:4px 0 4px 16px;margin:4px 0 16px}.workspace-title h2{font-size:26px;line-height:1.2;margin:5px 0}.workspace-title small{letter-spacing:.11em}.workspace-title p{max-width:68ch;margin:6px 0 12px}.workspace-actions{display:flex;flex-wrap:wrap;gap:8px}.workspace-primary{min-height:44px;width:100%;border-color:var(--brass,#b99a62)}.home-actions button{min-height:84px;text-align:left}.home-actions button strong{display:block;margin-bottom:4px}.farm-card h3{overflow-wrap:anywhere}.boss-workspace .build-section{margin:12px 0}@media(max-width:650px){.workspace-title h2{font-size:22px}.workspace-actions button{flex:1;min-width:120px}.home-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.home-actions button{min-width:0;overflow-wrap:anywhere}}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.0.0-rc.8</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.0.0-rc.9</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Smart Farming','Boss Encounter','Guide','Settings'];
@@ -1808,7 +1808,7 @@ function petReportEvidence(){
  try{
  const d=S?.data;if(!d?.character)return {ranks:[],gear:null,notes:[]};
  const ranks=rankEvidence(d),snapshot=armySnapshot(d);
- return {ranks,gear:petGearDamageEvidence(snapshot.bonusEntries),extra:snapshot.extraPetEvidence,rows:snapshot.rows,devotions:nativeDevotions(d),notes:snapshot.notes};
+ return {ranks,gear:petGearDamageEvidence(snapshot.bonusEntries),extra:snapshot.extraPetEvidence,equipmentTriggers:snapshot.equipmentTriggers,rows:snapshot.rows,devotions:nativeDevotions(d),notes:snapshot.notes};
  }catch(e){return {ranks:[],gear:null,notes:['Character report evidence unavailable.']}}
 }
 function petEffectRows(creature){
@@ -1937,7 +1937,18 @@ function conditionalTriggerEvidence(lines){
  }
  return found;
 }
-function combatKitEvidence(ranks,devotions,index){
+function equipmentTriggerCandidates(item,slot,text){
+ if(typeof item!=='string'||!item.trim()||typeof slot!=='string'||!slot.trim()||typeof text!=='string'||text.length>100000)return [];
+ const out=[];
+ for(const row of tooltipRows(text)){
+ for(const e of conditionalTriggerEvidence([row.line])){
+ out.push({...e,owner:item,source:slot,context:row.context||'',kind:'equipment trigger',record:null,rank:null});
+ if(out.length>=50)return out;
+ }
+ }
+ return out;
+}
+function combatKitEvidence(ranks,devotions,index,equipmentTriggers){
  const norm=x=>String(x||'').trim().toLowerCase().replace(/[’]/g,"'");
  const names=new Map();
  for(const [key,x] of Object.entries(index||{})){
@@ -1959,11 +1970,12 @@ function combatKitEvidence(ranks,devotions,index){
  const conditional=[];
  for(const a of abilities)for(const e of conditionalTriggerEvidence(a.lines))conditional.push({...e,owner:a.name,source:a.source,kind:'mastery trigger',record:a.record,rank:a.rank});
  for(const d of constellations)for(const e of conditionalTriggerEvidence(d.lines))conditional.push({...e,owner:d.name,source:'Devotion report',kind:'devotion trigger',record:null,rank:null});
+ for(const e of equipmentTriggers||[])if(e?.kind==='equipment trigger'&&e.verified===false)conditional.push(e);
  return {abilities,constellations,conditional};
 }
 function combatKitMarkup(evidence,index){
- const k=combatKitEvidence(evidence.ranks,evidence.devotions,index);
- return '<h3>Synced player and devotion combat kit</h3><p>All invested non-core-summon mastery abilities are listed, including modifiers and support skills. Exact unique name matches are candidates only; reported ranks are used solely for raw field previews. Constellation stars are never treated as proc rank.</p><p>'+k.abilities.length+' mastery entries · '+k.abilities.filter(x=>x.record).length+' named record candidates · '+k.constellations.length+' invested constellations</p>'+k.abilities.map(x=>'<details class="army-card"><summary>'+esc(x.name)+' · rank '+x.rank+' · '+esc(x.status)+'</summary><p>'+esc(x.source||'Mastery')+' · '+esc(x.class||'Unknown class')+' · '+esc(x.role)+'</p>'+(x.record?'<p>'+esc(x.record)+'</p>':'')+x.rawFields.map(f=>'<p>'+esc(f.field)+': '+esc(String(f.raw))+(f.preview===null?'':' · array preview '+f.preview)+'</p>').join('')+x.lines.map(l=>'<p>'+esc(l)+'</p>').join('')+'</details>').join('')+k.constellations.map(x=>'<details class="army-card"><summary>'+esc(x.name)+' · '+x.stars+' invested stars</summary><p>'+esc(x.status)+'</p>'+x.lines.map(l=>'<p>'+esc(l)+'</p>').join('')+'</details>').join('')+'<details class="army-card"><summary>Explicit conditional trigger evidence ('+k.conditional.length+')</summary><p>Reported text only; no proc rank, event rate or uptime is inferred. Constellation stars are not proc levels.</p>'+k.conditional.map(p=>'<p>'+esc(p.owner)+' · '+esc(p.line)+' · '+esc(p.kind)+'</p>').join('')+'</details><p class="muted">No player attack or devotion damage is added to pet totals. Trigger identity, binding, active rank, uptime and damage scaling still require validation.</p>';
+ const k=combatKitEvidence(evidence.ranks,evidence.devotions,index,evidence.equipmentTriggers);
+ return '<h3>Synced player and devotion combat kit</h3><p>All invested non-core-summon mastery abilities are listed, including modifiers and support skills. Exact unique name matches are candidates only; reported ranks are used solely for raw field previews. Constellation stars are never treated as proc rank.</p><p>'+k.abilities.length+' mastery entries · '+k.abilities.filter(x=>x.record).length+' named record candidates · '+k.constellations.length+' invested constellations</p>'+k.abilities.map(x=>'<details class="army-card"><summary>'+esc(x.name)+' · rank '+x.rank+' · '+esc(x.status)+'</summary><p>'+esc(x.source||'Mastery')+' · '+esc(x.class||'Unknown class')+' · '+esc(x.role)+'</p>'+(x.record?'<p>'+esc(x.record)+'</p>':'')+x.rawFields.map(f=>'<p>'+esc(f.field)+': '+esc(String(f.raw))+(f.preview===null?'':' · array preview '+f.preview)+'</p>').join('')+x.lines.map(l=>'<p>'+esc(l)+'</p>').join('')+'</details>').join('')+k.constellations.map(x=>'<details class="army-card"><summary>'+esc(x.name)+' · '+x.stars+' invested stars</summary><p>'+esc(x.status)+'</p>'+x.lines.map(l=>'<p>'+esc(l)+'</p>').join('')+'</details>').join('')+'<details class="army-card"><summary>Explicit conditional trigger evidence ('+k.conditional.length+')</summary><p>Reported text only; no proc rank, event rate or uptime is inferred. Constellation stars are not proc levels.</p>'+k.conditional.map(p=>'<p>'+esc(p.owner)+' · '+esc(p.line)+' · '+esc(p.kind)+(p.context?' · '+esc(p.context):'')+'</p>').join('')+'</details><p class="muted">No player attack or devotion damage is added to pet totals. Trigger identity, binding, active rank, uptime and damage scaling still require validation.</p>';
 }
 function combatCompareScenarios(a,b,defence,horizon,health){
  const left=combatArmyScenario(a,defence,horizon,health),right=combatArmyScenario(b,defence,horizon,health);
@@ -2002,7 +2014,7 @@ function automaticEncounterSources(coverage,population,grants,kit){
  }
  for(const g of grants||[])sources.push({id:'grant|'+norm(g.name)+'|'+g.source,name:g.name,kind:'item grant',count:null,reportedLimit:g.population?.limit??null,components:[],interval:null,first:null,issues:[g.status,'Exact item-to-root linkage and active variant unverified']});
  for(const a of kit?.abilities||[])sources.push({id:'skill|'+norm(a.source)+'|'+norm(a.name),name:a.name,kind:'mastery ability',record:a.record,rank:a.rank,role:a.role||'role unresolved',count:null,components:[],interval:null,first:null,issues:[a.status,'Attack, passive, modifier or support role and activation unverified']});
- for(const [i,p] of (kit?.conditional||[]).entries())sources.push({id:'proc-candidate|'+i+'|'+norm(p.owner),name:p.owner,kind:'proc candidate',trigger:p.trigger,chance:p.chance,record:p.record,rank:p.rank,count:null,components:[],interval:null,first:null,issues:['Reported trigger text only; effect identity, binding, event rate and cooldown unresolved']});
+ for(const [i,p] of (kit?.conditional||[]).entries())sources.push({id:'proc-candidate|'+i+'|'+norm(p.owner),name:p.owner,kind:'proc candidate',trigger:p.trigger,chance:p.chance,source:p.source,context:p.context||'',record:p.record,rank:p.rank,count:null,components:[],interval:null,first:null,issues:['Reported trigger text only; effect identity, binding, event rate and cooldown unresolved']});
  for(const d of kit?.constellations||[])sources.push({id:'devotion|'+norm(d.name),name:d.name,kind:'devotion',count:null,components:[],interval:null,first:null,issues:['Proc binding, rank, trigger and uptime unverified']});
  // Roster may contain other mastery summons not represented in the four core roots.
  const covered=new Set((coverage||[]).map(x=>norm(x.name)));
@@ -2294,7 +2306,7 @@ function prepareAutomaticEncounter(){
  const query=el('bossRecordQuery');if(query&&/^[a-zA-Z0-9_ -]{3,48}$/.test(autoEncounterTarget)&&autoEncounterTarget.trim().length>=3){query.value=autoEncounterTarget;query.closest('details').open=true;runBossRecordSearch()}
 }
 function bossWorkspace(models,evidence){
- const rows=petAutomaticCoverage(models,evidence.ranks),roster=petPopulationRoster(evidence.rows),grants=petGrantCoverage(models,evidence.rows),kit=combatKitEvidence(evidence.ranks,evidence.devotions,skillDB);
+ const rows=petAutomaticCoverage(models,evidence.ranks),roster=petPopulationRoster(evidence.rows),grants=petGrantCoverage(models,evidence.rows),kit=combatKitEvidence(evidence.ranks,evidence.devotions,skillDB,evidence.equipmentTriggers);
  const plan=automaticEncounterSources(rows,roster,grants,kit);
  const missing=['Effective attack timings and rotations','Validated damage scaling and buff activation','Actual boss stats and mitigation rules'];
  if(rows.some(r=>r.status!=='not invested'&&!r.status.startsWith('candidate rank')))missing.push('One or more mastery rank-to-creature mappings');
@@ -3132,7 +3144,7 @@ function armySnapshot(d){
  !Array.isArray(d.equipment)||!d.equipment.every(e=>e&&typeof e.name==='string')||equipLevel(c.level)===null)throw Error('Select a DawnDesk complete report with a named character, level, masteries and equipment.');
  const classes=c.masteries.map(m=>m.name.toLowerCase()).sort().join('/');
  const scenario={character:c.name,level:equipLevel(c.level),classes,difficulty:reportDifficulty(c.difficulty)};
- const groups=nativeSkillGroups(d),rows=new Map(),notes=[],offense=[],protection=[],bonusEntries=[],skeletonGear=[],extraPetEvidence=[];
+ const groups=nativeSkillGroups(d),rows=new Map(),notes=[],offense=[],protection=[],bonusEntries=[],skeletonGear=[],extraPetEvidence=[],equipmentTriggers=[];
  const add=(key,row)=>{const list=rows.get(key)||[];list.push(row);rows.set(key,list)};
  for(const g of groups)for(const s of g.skills){
  if(!s.rank||!(/^(Raise Skeletons|Summon Familiar|Summon Hellhound|Summon Blight Fiend)$/i.test(s.name)||/^(Summon|Conjure) /i.test(s.name)))continue;
@@ -3151,7 +3163,10 @@ function armySnapshot(d){
  if(!text){notes.push(e.name+' has no calculated tooltip.');continue}
  notes.push(e.name+' uses partial saved-section pet evidence.');
  }
- if(!partial)extraPetEvidence.push(...petExtraTooltipEvidence(text).map(x=>({...x,item:e.name})));
+ if(!partial){extraPetEvidence.push(...petExtraTooltipEvidence(text).map(x=>({...x,item:e.name})));
+ // Weapon triggers require exactly one resolved active hand; do not infer from fallback equipment text.
+ if(!['Weapon','Off-hand'].includes(e.slot)||active.length===1&&cleanRolledText(active[0].tooltip))equipmentTriggers.push(...equipmentTriggerCandidates(e.name,e.slot,text));
+ }
  for(const r of comparisonMap(text).values()){
  if(r.scope!=='pet')continue;
  bonusEntries.push({...r,partial,item:e.name});
@@ -3180,7 +3195,7 @@ function armySnapshot(d){
  const playerSkills=named.filter(n=>named.indexOf(n)===named.lastIndexOf(n));
  const kitSkills=groups.flatMap(g=>g.skills).filter(s=>s.rank>0).map(s=>({name:s.name,rank:s.rank,lines:s.lines}));
  const kitDevotions=nativeDevotions(d).filter(x=>x.stars>0).map(x=>({name:x.name,stars:x.stars,lines:x.lines}));
- return {scenario,rows,notes,defenses,offense,protection,bonusEntries,extraPetEvidence,playerSkills,kitSkills,kitDevotions,skeleton:armySkeletonFields(groups,skeletonGear)};
+ return {scenario,rows,notes,defenses,offense,protection,bonusEntries,extraPetEvidence,equipmentTriggers,playerSkills,kitSkills,kitDevotions,skeleton:armySkeletonFields(groups,skeletonGear)};
 }
 // Only compare a simple skill report containing direct numeric fields. Sub-ability
 // headings, ranges and conditional text require a richer attack identity.
