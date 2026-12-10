@@ -1125,3 +1125,14 @@ assert.match(js,/preparedProcCandidates=\[\];refreshAutoCategoryCount/);
 assert.match(js,/!autoEncounterDisabled.includes\('gear'\)/);
 assert.match(js,/!autoEncounterDisabled.includes\('effects'\)/);
 }
+
+{
+const status=new Function(extract('farmTargetStatus','farmRows')+'return farmTargetStatus')();
+assert.equal(status({open:true,future:true,unresolved:true}),'Check item tier');
+assert.equal(status({open:true,future:true}),'Future level');
+assert.equal(status({open:true,base:{}}),'Review route');
+assert.equal(status({open:true,base:{},unresolved:true}),'Check item tier');
+assert.equal(status({exactTier:true,unresolved:true}),'Already owned');
+assert.equal(status({routeNote:'ambiguous',open:true,base:{}}),'Check route');
+assert.equal(status({open:false,base:{}}),'Access unconfirmed');
+}
