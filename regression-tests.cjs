@@ -1405,7 +1405,7 @@ assert.equal(dev({sections:{"Shepherd's Crook 5/5 stars":"Complete"}})[0].stars,
 }
 
 {
-const a=new Function('el','document','window',extract('captureFarmDiscoveryView','farmDiscoveryPanel')+'let farmDiscoveryOpen=false;return {captureFarmDiscoveryView,restoreFarmDiscoveryView}') ;
+const a=new Function('el','document','window',extract('farmDiscoveryPrefs','farmDiscoveryPanel')+`let farmDiscoveryOpen=false,farmDiscoveryLoadedKey='test:discovery';const farmKey=()=> 'test';return {captureFarmDiscoveryView,restoreFarmDiscoveryView}`) ;
 let focused=false,scroll=null;
 const node={id:'farmDiscoverySource',focus(o){focused=o.preventScroll}};
 const drawer={open:true,contains:n=>n===node,querySelector:()=>node};
@@ -1563,4 +1563,18 @@ assert.equal(fn([a,{...a,level:31}],47,new Set(),new Set()).length,0);
 assert.match(js,/Ambiguous exact tier/);
 assert.match(js,/rawRRSource/);
 assert.match(js,/Main-hand comparison only/);
+}
+
+{
+const p=new Function(extract('difficultyProvenance','armySectionEvidence')+'return difficultyProvenance')();
+assert.equal(p({index:0,name:'Normal'},null).mode,'Unknown');
+assert.equal(p({index:0,name:'Normal'},'Veteran').campaign,'Normal');
+assert.equal(p({index:0,name:'Normal'},'Veteran').mode,'Veteran');
+assert.equal(p({index:0,name:'Normal'},'Veteran').verified,false);
+const d=new Function(extract('farmDiscoveryPrefs','loadFarmDiscoveryPrefs')+'return farmDiscoveryPrefs')();
+assert.deepEqual(d('{"slot":"Head","source":"Ambiguous tier","open":true}'),{slot:'Head',source:'Ambiguous tier',open:true});
+assert.deepEqual(d('{"slot":"bad","source":"bad","open":1}'),{slot:'All',source:'All',open:false});
+assert.deepEqual(d('bad'),{slot:'All',source:'All',open:false});
+const storage=new Map(),api=new Function('localStorage',extract('farmDiscoveryPrefs','captureFarmDiscoveryView')+ "let farmDiscoverySlot='All',farmDiscoverySource='All',farmDiscoveryOpen=false,farmDiscoveryPage=0,farmDiscoveryLoadedKey=null,name='A';const farmKey=()=>name;return {load:loadFarmDiscoveryPrefs,save:saveFarmDiscoveryPrefs,set:(slot,source,open)=>{farmDiscoverySlot=slot;farmDiscoverySource=source;farmDiscoveryOpen=open},character:n=>name=n,get:()=>[farmDiscoverySlot,farmDiscoverySource,farmDiscoveryOpen]}")({getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)});
+api.load();api.set('Head','Ambiguous tier',true);api.save();api.character('B');api.load();assert.deepEqual(api.get(),['All','All',false]);api.character('A');api.load();assert.deepEqual(api.get(),['Head','Ambiguous tier',true]);
 }
