@@ -287,3 +287,7 @@ Extract explicit conditional trigger lines from complete equipped-item tooltips,
 ## v1.0.0-rc.10 conservative conditional-effect gear protection
 
 Block conservative automatic swap suggestions for current equipment with supported positive conditional trigger lines, even when alternative text matches, because effect equivalence is unverified. Surface trigger review on farming targets without changing heuristic order or claiming DPS. 1367 JS adapter assertions passed; inline syntax checked; HTML 451331 bytes below 500000-byte launcher limit. Actual proc equivalence, runtime and game validation pending. Backend v0.86 unchanged.
+
+## v1.0.0-rc.11 conditional activation sensitivity
+
+Prepared encounter includes enabled reported proc candidates and optional expected activation calculation with explicitly assumed independent regularly spaced eligible events, initially ready and deterministic cooldown. Bounded probability recurrence, no inferred event rate, actual binding, damage, uptime or whole-kit total. 1379 JS adapter assertions passed; inline syntax checked; HTML 454145 bytes below updater limit. Windows/browser and game validation pending. Backend v0.86 unchanged.
