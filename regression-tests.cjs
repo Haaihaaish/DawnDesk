@@ -1656,3 +1656,15 @@ assert.equal(cd(18,0,0).result.toFixed(1),'18.0');
 assert.equal(cd(18,7,17).verified,false);
 assert.match(js,/Paired-export estimate/);
 }
+
+{
+const f=new Function(extract('cabalistRankAudit','cabalistRankAuditMarkup')+extract('pairedLoadoutRankRows','pairedLoadoutRankMarkup')+'return pairedLoadoutRankRows')();
+const a={name:'Raise Skeletons',mastery:'Necromancer',saved:16,rank:16,normalMax:16,gear:5},b={...a,gear:4};
+assert.equal(f([a],[b])[0].delta,-1);
+assert.equal(f([a],[{...b,saved:15,rank:15}])[0].delta,null);
+assert.equal(f([a],[])[0].alternative,null);
+assert.equal(f([a,a],[b])[0].delta,null);
+assert.equal(f([a],[{...b,gear:null}])[0].delta,null);
+assert.equal(f([a],[b])[0].verified,false);
+assert.match(js,/pairedLoadoutRankMarkup\(a,b\)/);
+}
