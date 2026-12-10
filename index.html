@@ -2222,7 +2222,7 @@ function scopedSummonArithmetic(row,notes){
  if(!m||(!/^[+-]/.test(s)&&!(allowUnsigned&&/^\d+\s+Summon Limit$/i.test(s)))){issues.push('Unresolved modifier: '+owner+' · '+s);return}
  const kind=/limit/i.test(m[2])?'limit':'recharge',v=Number(m[1]);
  if(!Number.isFinite(v)||Math.abs(v)>1000||kind==='limit'&&!Number.isSafeInteger(v)){issues.push('Invalid modifier: '+owner+' · '+s);return}
- const key=JSON.stringify([owner,scope,kind,s.toLowerCase()]);
+ const key=JSON.stringify([String(owner).trim().toLowerCase(),String(scope).trim().toLowerCase(),kind,v]);
  if(seen.has(key)){issues.push('Duplicate modifier: '+owner+' · '+s);return}
  seen.add(key);fields[kind].push({owner,scope,value:v,line:s});
  };
@@ -2234,7 +2234,7 @@ function scopedSummonArithmetic(row,notes){
  else if(/summon limit|recharge/i.test(g.line))issues.push('Child-skill equipment effect requires scope review: '+g.target);
  }
  const calc=(base,kind)=>{
- const grouped=new Map();for(const f of fields[kind]){const key=JSON.stringify([f.owner,f.scope]);const values=grouped.get(key)||new Set();values.add(f.value);grouped.set(key,values)}
+ const grouped=new Map();for(const f of fields[kind]){const key=JSON.stringify([String(f.owner).trim().toLowerCase(),String(f.scope).trim().toLowerCase()]);const values=grouped.get(key)||new Set();values.add(f.value);grouped.set(key,values)}
  if([...grouped.values()].some(v=>v.size>1)){issues.push('Conflicting '+kind+' modifiers from the same source');return null}
  if(!Number.isFinite(base)||base<0||kind==='limit'&&!Number.isSafeInteger(base))return null;
  const v=base+fields[kind].reduce((n,x)=>n+x.value,0);
@@ -2736,8 +2736,10 @@ function encounterAutoPlan(plan,disabled,target,difficulty){
  blockers.push('Exact boss identity, difficulty scaling and mitigation unverified');
  return {categories,sources,blockers,audit,status:'incomplete',eligible:0,damage:null,killTime:null,fullKit:categories.every(c=>c.enabled)};
 }
-let autoEncounterPlan=null,autoEncounterDisabled=[],autoEncounterTarget='salazar',autoEncounterDifficulty='',autoEncounterOverride=false;
+let autoEncounterPlan=null,autoEncounterDisabled=[],autoEncounterTarget='salazar',autoEncounterDifficulty='',autoEncounterOverride=false,autoEncounterCharacter=null;
 function automaticConfigPanel(plan){
+ const identity=JSON.stringify([S?.data?.character?.id??null,String(S?.data?.character?.name||'').trim().toLowerCase()]);
+ if(identity!==autoEncounterCharacter){autoEncounterCharacter=identity;autoEncounterOverride=false;autoEncounterDifficulty='';autoEncounterTarget='salazar';autoEncounterDisabled=[];invalidateAutoEncounter()}
  autoEncounterPlan=plan;preparedProcCandidates=[];
  const reported=encounterDifficulty(reportDifficulty(S?.data?.character?.difficulty));
  const selectedFarmMode=farmAccess().difficulty;
@@ -2844,8 +2846,9 @@ function switchBossView(i){
  for(let j=0;j<3;j++){const p=el('bossView'+j),b=el('bossTab'+j);if(p)p.hidden=j!==i;if(b)b.setAttribute('aria-selected',String(j===i))}
  const raw=el('bossRawEvidence');if(raw)raw.hidden=i!==2;
 }
+function clearBossComparison(){const n=el('bcResult');if(n)n.textContent='Inputs changed; compare again.'}
 function bossComparePanel(){
- const input=(id,label,value,min,max,step='1')=>'<label>'+label+'<input id="'+id+'" type="number" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>';
+ const input=(id,label,value,min,max,step='1')=>'<label>'+label+'<input id="'+id+'" type="number" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'" oninput="clearBossComparison()" onchange="clearBossComparison()"></label>';
  return '<h3>Shared encounter settings</h3><p class="muted">Hypothetical physical/fire sources. Both scenarios use exactly the same target and duration. This does not compare synced gear automatically.</p><div class="boss-inputs">'+input('bcHealth','Target health',10000,1,1e12)+input('bcDuration','Duration (s)',30,0.1,3600,'0.1')+'</div><details class="boss-settings"><summary>Advanced target defences</summary><div class="boss-inputs">'+input('bcPhysical','Physical resistance %',25,-100,100)+input('bcFire','Fire resistance %',50,-100,100)+input('bcPRR','Physical reduction (points)',0,0,200)+input('bcFRR','Fire reduction (points)',0,0,200)+input('bcArmour','Armour',50,0,1e12)+input('bcAbsorb','Armour absorption %',70,0,100)+'</div></details><div class="boss-compare-grid">'+['A','B'].map((side,j)=>'<section class="boss-side"><h3>Scenario '+side+'</h3>'+[1,2].map(i=>'<details open><summary>'+ (i===1?'Pet source':'Player source')+'</summary><div class="boss-inputs">'+input('bc'+side+i+'count','Population',i===1?4:1,1,1000)+input('bc'+side+i+'physical','Physical hit',i===1?100+j*20:50,0,1e12)+input('bc'+side+i+'fire','Fire hit',i===1?20:200,0,1e12)+input('bc'+side+i+'interval','Interval (s)',i===1?1.5:3,0.01,3600,'0.01')+'</div><details><summary>Optional uptime and buffs</summary><p class="muted">All members share one repeating availability cycle. Attack clocks continue during downtime. Buffs modify direct damage before mitigation.</p><div class="boss-inputs">'+input('bc'+side+i+'active','Active time (s)',30,0.01,3600,'0.01')+input('bc'+side+i+'down','Downtime / resummon (s)',0,0,3600,'0.01')+input('bc'+side+i+'buffActive','Buff active time (s)',5,0.01,3600,'0.01')+input('bc'+side+i+'buffDown','Buff downtime (s)',10,0,3600,'0.01')+input('bc'+side+i+'buffPct','Buff damage change %',0,-100,900,'1')+input('bc'+side+i+'buffOffset','First buff delay (s)',0,0,3600,'0.01')+'</div></details></details>').join('')+'</section>').join('')+'</div><button class="boss-primary" onclick="runBossComparison()">Compare scenarios</button><div id="bcResult" role="status" aria-live="polite"></div>';
 }
 function runBossComparison(){
@@ -3348,10 +3351,13 @@ function farmTradeoffMarkup(x){
  (x.triggers.length?'<p class="warn">Current gear has '+x.triggers.length+' reported conditional triggers; activation and replacement impact unresolved.</p>':'')+'</div>';
 }
 function farmWeaponHands(base){
- const kind=String(base?.kind||base?.stats?.Class||base?.stats?.class||'').trim();
- if(/(?:^|_)2h(?:$|_)|two[- ]handed/i.test(kind))return 2;
- if(/(?:^|_)1h(?:$|_)|one[- ]handed/i.test(kind))return 1;
- return null;
+ const kind=String(base?.kind||base?.stats?.Class||base?.stats?.class||'').trim(),path=String(base?.record||'').toLowerCase().replace(/\\/g,'/');
+ const values=new Set();
+ if(/2h(?:$|_)|two[- ]handed/i.test(kind))values.add(2);
+ if(/1h(?:$|_)|one[- ]handed/i.test(kind)||/^WeaponMelee_(?:Dagger|Mace|Sword|Axe|Scepter)$/i.test(kind))values.add(1);
+ const p=path.match(/\/gearweapons\/(?:swords|blunt|axes|guns|ranged|melee)([12])h\//);
+ if(p)values.add(Number(p[1]));
+ return values.size===1?[...values][0]:null;
 }
 function farmReplacementSet(x,base,equipment){
  const items=Array.isArray(equipment)?equipment:[];
@@ -3471,7 +3477,8 @@ function farmIndexedCandidates(items,level,excluded,owned){
  if(!record||!name||excluded.has(name)||owned.has(record))continue;
  const sl=slot({fields:{basename:record}});
  if(!validSlots.has(sl))continue;
- const signature=JSON.stringify([name,req,v.stats||{},v.linkedEffects||[],v.kind||'']);
+ const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+ const signature=JSON.stringify(canonical([name,req,v.stats||{},v.linkedEffects||[],v.kind||'']));
  if(seen.has(record)){if(seen.get(record)!==signature)conflicts.add(record);continue}
  seen.set(record,signature);
  const stats=v.stats||{},links=Array.isArray(v.linkedEffects)?v.linkedEffects:[],reasons=[];
@@ -3857,9 +3864,10 @@ function armyBonusComparison(a,b){
 function armySkeletonFields(groups,gear){
  const skills=groups.flatMap(g=>g.skills),base=skills.filter(s=>/^Raise Skeletons$/i.test(s.name)),support=skills.filter(s=>/^Undead Legion$/i.test(s.name));
  if(base.length!==1)return null;
- const stats=summonNumbers(base[0].lines),extra=support.length===1?summonNumbers(support[0].lines):{},signed=support.length===1?signedSummonModifiers(support[0].lines):{limit:[],recharge:[]};
- const limit=signed.limit.length===1?signed.limit[0]:signed.limit.length===0&&Number.isFinite(extra.limit)?extra.limit:null;
- const recharge=signed.recharge.length===1?signed.recharge[0]:null;
+ const stats=summonNumbers(base[0].lines);
+ const x=scopedSummonArithmetic({name:'Raise Skeletons',rawLimit:0,rawRecharge:1000,linked:support.map(s=>({name:s.name,lines:s.lines})),direct:[]},[]);
+ const limit=support.length===1&&x.limit!==null&&x.fields.limit.length?x.limit:null;
+ const recharge=support.length===1&&x.recharge!==null&&x.fields.recharge.length?x.recharge-1000:null;
  return {stats,limit,recharge,gear};
 }
 function armySkeletonView(x){
