@@ -1190,6 +1190,9 @@ def mobile_handler():
                     data["config"]={"save":str(data.get("data",{}).get("character",{}).get("name","character")),"tool":"","interval":20}
                     data["mobileReadOnly"]=True
                     content=json.dumps(data,ensure_ascii=False).encode("utf-8")
+            except Exception:
+                return self.send_error(502,"Local DawnDesk unavailable")
+            try:
                 self.send_response(200)
                 self.send_header("Content-Type",mime)
                 self.send_header("Content-Length",str(len(content)))
@@ -1197,8 +1200,9 @@ def mobile_handler():
                 self.send_header("X-Content-Type-Options","nosniff")
                 self.end_headers()
                 self.wfile.write(content)
-            except Exception:
-                self.send_error(502,"Local DawnDesk unavailable")
+            except OSError as exc:
+                if not client_disconnected(exc):raise
+                self.close_connection=True
         def do_POST(self):
             self.send_error(403,"Phone access is read-only; use the desktop for maintenance.")
     return MobileHandler
