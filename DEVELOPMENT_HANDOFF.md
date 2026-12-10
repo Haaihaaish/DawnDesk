@@ -339,3 +339,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.2 — source-linked rotation preview
 1930 JS adapter assertions; 545916 bytes. Group unique attack identities by summon name and exact creature variant. Single-creature priority preview requires explicit timing for every action; raw cooldown is displayed only, never automatically assigned. No population or damage inference. Native browser tests pending. RC17 and main untouched.
+
+
+## v1.1.0-dev.3 — simultaneous source-linked summon schedule
+1954 JS adapter assertions; 550842 bytes. Explicit per-variant counts, all-action timing assumptions and shared reported-limit guards when unambiguous. Counts are synchronized copies, no actual variant population, attack AI, damage or eligibility inferred. Unknown limits flagged; unlinked grants excluded. Native browser validation pending. RC17 and main untouched.
