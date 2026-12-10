@@ -1200,7 +1200,7 @@ assert.equal(api(rows,[],[],[])[0].capacityUnresolved,false);
 assert.equal(api(rows,[],[{target:'Summon Hellhound',item:'Gear',line:'+1 Summon Limit'}],[])[0].capacityUnresolved,true);
 assert.equal(api(rows,[],[],['Missing equipment'])[0].capacityUnresolved,true);
 assert.equal(api(rows,[],[],[])[0].limit,1);
-assert.match(js,/petPopulationRoster\(evidence.rows,evidence.kitSkills,evidence.summonGear,evidence.notes\)/);
+assert.match(js,/petPopulationRoster\(evidence.rows,evidence.kitSkills,evidence.summonGear,evidence.notes,evidence.skeleton\)/);
 }
 
 {
@@ -1261,4 +1261,18 @@ assert.equal(a.rawCombinedComparison(p,{...m,actionSpeedPercent:-1},1,6,10000,0)
 assert.equal(p.actors[0].actions[0].cooldown,2);
 assert.equal(a.rawCombinedComparison(p,m,1,6,100,0).adjusted.total,100);
 assert.match(js,/rawCombinedEnabled/);
+}
+
+{
+const a=new Function(extract('petPopulationEvidence','petPopulationMarkup')+extract('summonNumbers','signedSummonModifiers')+'return petPopulationRoster')();
+const rows=new Map([['mastery|raise skeletons',[{name:'Raise Skeletons',lines:['3 Summon Limit']}]],['mastery|summon hellhound',[{name:'Summon Hellhound',lines:['1 Summon Limit']}]]]);
+const skeleton={stats:{limit:3},limit:4,gear:[{line:'+2 Summon Limit'}]};
+const x=a(rows,[],[{target:'Summon Hellhound',item:'Test',line:'+1 Summon Limit'}],[],skeleton);
+assert.equal(x[0].capacityCandidate.value,9);
+assert.equal(x[0].capacityCandidate.verified,false);
+assert.equal(x[0].capacityUnresolved,true);
+assert.equal(x[1].capacityCandidate.value,2);
+assert.equal(x[1].capacityUnresolved,true);
+assert.match(a(rows,[],[],['missing gear'],skeleton)[0].capacityCandidate.reason,/Incomplete/);
+assert.equal(a(rows,[],[],[],null)[0].capacityCandidate.value,3);
 }
