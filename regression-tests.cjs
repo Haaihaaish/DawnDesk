@@ -1592,3 +1592,11 @@ assert.equal(a.farmReplacementSet({slot:'Weapon'},{},gear).complete,false);
 assert.deepEqual(a.farmReplacementSet({slot:'Off-hand'},{},gear).items,[gear[1]]);
 assert.match(js,/individual numeric comparisons withheld/);
 }
+
+{
+assert.match(js,/Automatic damage prediction unavailable/);
+assert.match(js,/0 independently verified effective ranks/);
+assert.match(js,/Advanced simulation lab/);
+assert.match(js,/Summon and rank evidence/);
+assert.match(js,/Enemy and source evidence/);
+}
