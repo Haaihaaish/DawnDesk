@@ -993,7 +993,7 @@ assert.equal(api.rawEnemyHealthCandidate(boss,20).verified,false);
 assert.equal(api.rawEnemyHealthCandidate({...boss,effectiveStatsVerified:true},20),null);
 assert.equal(api.rawEnemyHealthCandidate({...boss,fields:{characterLife:'unknown*100'}},20),null);
 assert.match(js,/Use raw health assumption/);
-assert.match(js,/rawPetRotationPanel\(plan,evidence.gear,evidence.extra,summonModifierLedger\(roster,evidence.kitSkills,evidence.summonGear\)\)/);
+assert.match(js,/rawPetRotationPanel\(plan,evidence.gear,evidence.extra,summonModifierLedger\(roster,evidence.kitSkills,evidence.summonGear\),evidence.kitSkills\)/);
 }
 
 {
@@ -1359,4 +1359,21 @@ assert.equal(a.rawScopedDamagePlan(p,a.scopedDamageCandidates({rows:[row,row]}),
 assert.equal(a.rawScopedDamagePlan(p,a.scopedDamageCandidates({rows:[{...row,direct:[{...row.direct[0],slot:''}]}]}),null),null);
 assert.equal(a.rawScopedDamagePlan(p,a.scopedDamageCandidates({rows:[{...row,direct:[{...row.direct[0],line:'+50% Cold Damage'}]}]}),null),null);
 assert.match(js,/rawScopedEnabled/);
+}
+
+{
+const a=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+extract('petGearScenario','petExtraTooltipEvidence')+extract('combatModifierLine','summonModifierLedger')+'return {sharedSkillDamageCandidates,rawSharedSkillComparison}')();
+const skill={name:'Test aura',rank:5,lines:['Bonus to All Pets','  +50% Fire Damage','  +10% Attack Speed','Other','+99% Fire Damage']};
+const s=a.sharedSkillDamageCandidates([skill]);
+assert.equal(s.rows.length,1);assert.equal(s.rows[0].sums.Fire,50);assert.equal(s.excluded,1);
+assert.equal(a.sharedSkillDamageCandidates([skill,skill]).rows.length,0);
+assert.equal(a.sharedSkillDamageCandidates([{...skill,rank:0}]).rows.length,0);
+assert.equal(a.sharedSkillDamageCandidates([{...skill,lines:['Bonus to All Pets','  +50% Fire Damage','  +10% Fire Damage']}]).rows.length,0);
+const actor=(id,type)=>({id,count:1,actions:[{id:'hit',cooldown:2,components:[{type,min:10,max:10}]}]});
+const p={actors:[actor('familiar','Fire'),actor('hellhound','Fire'),actor('other','Cold')]};
+const x=a.rawSharedSkillComparison(p,s,'test aura',1,6,10000,0);
+assert.equal(x.baseline.total,90);assert.equal(x.adjusted.total,120);assert.equal(x.delta,30);assert.equal(x.verified,false);
+assert.equal(a.rawSharedSkillComparison(p,s,'unknown',1,6,10000,0),null);
+assert.equal(a.rawSharedSkillComparison({actors:[actor('other','Cold')]},s,'test aura',1,6,10000,0),null);
+assert.match(js,/rawSharedEnabled/);
 }
