@@ -1065,3 +1065,12 @@ const group=new Function(extract('encounterDifficulty','automaticConfigPanel')+'
 assert.equal(group(plan).find(c=>c.id==='procs').entries.length,1);
 assert.match(js,/Explicit conditional trigger evidence/);
 }
+
+{
+const api=new Function(extract('conditionalTriggerEvidence','combatKitMarkup')+extract('combatClassCandidate','conditionalTriggerEvidence')+extract('petRawNumber','petBaseDamage')+extract('cleanRolledText','directPetBonus')+'return {equipmentTriggerCandidates,combatKitEvidence}')();
+const rows=api.equipmentTriggerCandidates('Fixture Ring','Ring 1','Rare Ring\nGranted Skill\n  25% Chance on Attack\n  101% Chance on Kill');
+assert.equal(rows.length,1);assert.equal(rows[0].owner,'Fixture Ring');assert.equal(rows[0].source,'Ring 1');assert.equal(rows[0].context,'Granted Skill');assert.equal(rows[0].rank,null);assert.equal(rows[0].verified,false);
+assert.equal(api.equipmentTriggerCandidates('','Ring 1','25% Chance on Attack').length,0);
+assert.equal(api.combatKitEvidence([],[],{},rows).conditional.length,1);
+assert.match(js,/active.length===1&&cleanRolledText\(active\[0\].tooltip\)\)equipmentTriggers/);
+}
