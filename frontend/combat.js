@@ -1084,9 +1084,32 @@ function calibratedCreatureCoverage(models,ranks){
  return result;
  });
 }
+function creatureEquipmentScenario(components,modifiers){
+ const types=['All','Physical','Pierce','Fire','Cold','Lightning','Poison','Life','Aether','Chaos'];
+ if(!Array.isArray(components)||!components.length||!Array.isArray(modifiers)||!modifiers.length||modifiers.length>200)return null;
+ const seen=new Set(),percent={},conversions=[];
+ for(const m of modifiers){
+ if(!m||typeof m.id!=='string'||!m.id.trim()||seen.has(m.id)||!['global pet','summon specific'].includes(m.scope)||!Number.isFinite(m.value)||m.value<0)return null;
+ seen.add(m.id);
+ if(m.kind==='percent'&&types.includes(m.type)&&m.value<=10000)percent[m.type]=(percent[m.type]||0)+m.value;
+ else if(m.kind==='conversion'&&types.slice(1).includes(m.from)&&types.slice(1).includes(m.to)&&m.value<=100)conversions.push({from:m.from,to:m.to,percent:m.value});
+ else return null;
+ }
+ const result=combatComponentScenario(components,[],conversions,percent,0);
+ return result?{...result,modifierCount:seen.size,verified:false,scope:'Explicit equipment-only scenario; conversion before percentage scaling assumed'}:null;
+}
+function creatureEquipmentEvidence(gear){
+ const sums=gear?.sums;
+ if(!sums||typeof sums!=='object')return [];
+ return Object.entries(sums).filter(([type,value])=>['All','Physical','Pierce','Fire','Cold','Lightning','Poison','Life','Aether','Chaos'].includes(type)&&Number.isFinite(value)&&value>=0&&value<=10000).map(([type,value])=>({id:'aggregate-global-pet:'+type,scope:'global pet',kind:'percent',type,value}));
+}
+function creatureEquipmentMarkup(rows,evidence){
+ const mods=creatureEquipmentEvidence(evidence.gear);
+ return '<details><summary>Equipment-only damage illustration</summary><p>Applies reported aggregate global pet percentages to candidate raw direct ranges, assuming pet scaling. Item-level identities, local modifiers, conversion and support effects are not reconciled with these aggregates; they are deliberately excluded. Not effective damage or DPS.</p>'+(mods.length?'<p>'+esc(mods.map(m=>m.type+' +'+m.value+'%').join(' · '))+'</p>':'<p>No usable reported global pet percentage evidence.</p>')+rows.map(r=>'<section class="army-card"><strong>'+esc(r.name)+'</strong>'+r.attacks.map(a=>{const v=creatureEquipmentScenario(a.components,mods);return '<p>'+esc(String(a.record||'Unknown'))+' · '+(v?esc(v.components.map(x=>x.type+' '+x.min.toFixed(1)+'–'+x.max.toFixed(1)).join(', ')||'Zero direct range'):'Range withheld')+'</p>'}).join('')+'</section>').join('')+'</details>';
+}
 function calibratedCreatureMarkup(models,evidence){
  const rows=calibratedCreatureCoverage(models,evidence.ranks);
- return '<details><summary>Calibrated creature rank and attack evidence</summary><p>Diagnostic only. Saved and equipment ranks are reconciled once; creature attack expressions are evaluated separately. No equipment damage, supporting effects or timing are applied here.</p>'+rows.map(r=>'<section class="army-card"><strong>'+esc(r.name)+'</strong><p>Saved: '+esc(String(r.saved??'Unknown'))+' · Gear: '+esc(String(r.gear??'Unknown'))+' · Candidate summon rank: '+esc(String(r.entry??'Unknown'))+'</p><p>'+esc(r.basis+' · '+r.status)+'</p>'+r.attacks.map(a=>'<p>'+esc(String(a.record||'Unknown'))+' · attack rank '+esc(String(a.attackRank??'Unknown'))+' · '+esc(a.components.map(x=>x.type+' '+x.min+'–'+(x.max??'Unknown')).join(', ')||'Raw damage unavailable')+'</p>').join('')+'</section>').join('')+'</details>';
+ return '<details><summary>Calibrated creature rank and attack evidence</summary><p>Diagnostic only. Saved and equipment ranks are reconciled once; creature attack expressions are evaluated separately. No equipment damage, supporting effects or timing are applied here.</p>'+rows.map(r=>'<section class="army-card"><strong>'+esc(r.name)+'</strong><p>Saved: '+esc(String(r.saved??'Unknown'))+' · Gear: '+esc(String(r.gear??'Unknown'))+' · Candidate summon rank: '+esc(String(r.entry??'Unknown'))+'</p><p>'+esc(r.basis+' · '+r.status)+'</p>'+r.attacks.map(a=>'<p>'+esc(String(a.record||'Unknown'))+' · attack rank '+esc(String(a.attackRank??'Unknown'))+' · '+esc(a.components.map(x=>x.type+' '+x.min+'–'+(x.max??'Unknown')).join(', ')||'Raw damage unavailable')+'</p>').join('')+'</section>').join('')+'</details>'+creatureEquipmentMarkup(rows,evidence);
 }
 function petAutomaticMarkup(models,evidence){
  const rows=petAutomaticCoverage(models,evidence.ranks);
