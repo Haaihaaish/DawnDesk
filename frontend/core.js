@@ -1816,12 +1816,13 @@ function adaptivePanel(d){
 
 
 let armyAlternative=null,armyMessage='',armyRead=0;
-function difficultyProvenance(value,selected){
+function difficultyProvenance(value,selected,evidence){
+ const raw=Number.isSafeInteger(evidence?.rawLastDifficulty)&&evidence.rawLastDifficulty>=0&&evidence.rawLastDifficulty<=999&&evidence.ambiguous!==true&&evidence.source==='gd-edit show'?evidence.rawLastDifficulty:null;
  const reported=reportDifficulty(value),manual=typeof selected==='string'?reportDifficulty(selected):null;
  const campaign=reported==='veteran'?'normal':reported;
  const mode=manual||(reported==='normal'?null:reported);
  const label=x=>x?x[0].toUpperCase()+x.slice(1):'Unknown';
- return {campaign:label(campaign),mode:label(mode),source:manual?'Manual farming selection':mode?'Reported difficulty; session not independently verified':'Session mode unverified',reported:label(reported),verified:false};
+ return {campaign:label(campaign),mode:label(mode),source:manual?'Manual farming selection':mode?'Reported difficulty; session not independently verified':'Session mode unverified',reported:label(reported),verified:false,rawLastDifficulty:raw,rawMeaning:raw===null?'Unavailable':'Unmapped raw field; not a session mode'};
 }
 function reportDifficulty(value){
  const name=typeof value==='string'?value:value&&typeof value==='object'?value.name:null;
@@ -1880,7 +1881,7 @@ function armySnapshot(d){
  if(!c||typeof c.name!=='string'||!c.name.trim()||!Array.isArray(c.masteries)||!c.masteries.every(m=>typeof m?.name==='string')||
  !Array.isArray(d.equipment)||!d.equipment.every(e=>e&&typeof e.name==='string')||equipLevel(c.level)===null)throw Error('Select a DawnDesk complete report with a named character, level, masteries and equipment.');
  const classes=c.masteries.map(m=>m.name.toLowerCase()).sort().join('/');
- const scenario={character:c.name,level:equipLevel(c.level),classes,difficulty:reportDifficulty(c.difficulty)};
+ const scenario={character:c.name,level:equipLevel(c.level),classes,difficulty:reportDifficulty(c.difficulty),difficultyEvidence:difficultyProvenance(c.difficulty,null,d.difficultyEvidence)};
  const groups=nativeSkillGroups(d),rows=new Map(),notes=[],offense=[],protection=[],bonusEntries=[],skeletonGear=[],summonGear=[],extraPetEvidence=[],equipmentTriggers=[];
  const namedSkills=new Set(groups.flatMap(g=>g.skills).map(s=>s.name.toLowerCase()));
  const add=(key,row)=>{const list=rows.get(key)||[];list.push(row);rows.set(key,list)};
@@ -2235,7 +2236,7 @@ function loadoutSimulationMarkup(a,b){
  const x=loadoutSimulationReadiness(a,b);
  if(!x)return '<p>Automatic loadout comparison requires matching character, class, level and known difficulty.</p>';
  const fmt=v=>v===null?'Not reported':String(v)+'%';
- return '<section class="army-card"><h3>Automatic loadout evidence comparison</h3><p><strong>Simulation blocked — no automatic winner</strong></p><p>Compare reported equipment bonuses and combat-source coverage from the two selected reports. These are evidence differences, not effective damage differences.</p>'+pairedLoadoutRankMarkup(a,b)+pairedSupportMarkup(a,b)+pairedDevotionMarkup(a,b)+'<details open><summary>Reported additive pet damage bonuses</summary>'+(x.gear.length?'<div class="boss-compare-grid">'+x.gear.map(g=>'<div class="army-card"><strong>'+esc(g.type)+'</strong><p>Current: '+fmt(g.current)+' · Alternative: '+fmt(g.alternative)+'</p><small>'+(g.delta===null?'Delta unavailable':(g.delta>0?'+':'')+g.delta+' percentage points')+'</small></div>').join('')+'</div>':'<p>No supported explicit bonus values reported.</p>')+'<p class="muted">Excluded or unsupported bonus entries: '+x.excluded[0]+' current / '+x.excluded[1]+' alternative. Unreported is not zero. Totals include only supported explicit equipment tooltip lines.</p></details>'+loadoutSensitivityMarkup(x)+'<details><summary>Source-level blockers ('+x.sources.length+')</summary>'+x.sources.map(k=>'<p><strong>'+esc(k.name)+'</strong> · '+esc(k.kind)+'<br><small>'+esc(k.issues.join('; '))+'</small></p>').join('')+'</details><p class="muted">'+esc(x.blockers.join('; '))+'</p></section>';
+ return '<section class="army-card"><h3>Automatic loadout evidence comparison</h3><p><strong>Simulation blocked — no automatic winner</strong></p><p>Compare reported equipment bonuses and combat-source coverage from the two selected reports. Session difficulty is not verified. Raw last-difficulty: '+esc(a.scenario.difficultyEvidence?.rawLastDifficulty??'Unknown')+' / '+esc(b.scenario.difficultyEvidence?.rawLastDifficulty??'Unknown')+' (unmapped). These are evidence differences, not effective damage differences.</p>'+pairedLoadoutRankMarkup(a,b)+pairedSupportMarkup(a,b)+pairedDevotionMarkup(a,b)+'<details open><summary>Reported additive pet damage bonuses</summary>'+(x.gear.length?'<div class="boss-compare-grid">'+x.gear.map(g=>'<div class="army-card"><strong>'+esc(g.type)+'</strong><p>Current: '+fmt(g.current)+' · Alternative: '+fmt(g.alternative)+'</p><small>'+(g.delta===null?'Delta unavailable':(g.delta>0?'+':'')+g.delta+' percentage points')+'</small></div>').join('')+'</div>':'<p>No supported explicit bonus values reported.</p>')+'<p class="muted">Excluded or unsupported bonus entries: '+x.excluded[0]+' current / '+x.excluded[1]+' alternative. Unreported is not zero. Totals include only supported explicit equipment tooltip lines.</p></details>'+loadoutSensitivityMarkup(x)+'<details><summary>Source-level blockers ('+x.sources.length+')</summary>'+x.sources.map(k=>'<p><strong>'+esc(k.name)+'</strong> · '+esc(k.kind)+'<br><small>'+esc(k.issues.join('; '))+'</small></p>').join('')+'</details><p class="muted">'+esc(x.blockers.join('; '))+'</p></section>';
 }
 function fullKitPanel(a,b){
  const kit=fullKitCoverage(a,b),sources=kit.filter(x=>x.kind==='Summon'||x.kind==='Player attack'),effects=kit.filter(x=>!sources.includes(x));
@@ -2347,7 +2348,7 @@ function bossPanel(a,b){
 }
 
 function armyReportPanel(d){
- const controls=armyExchangePanel()+'<h3>Compare army reports</h3><p>Compare your current report with a second loadout from the same Cabalist. Use the same difficulty. Both columns use the same target-independent scenario: reported summon and equipment fields before combat. Confirm matching buff and target conditions in game.</p><label>Alternative DawnDesk complete report<input type="file" accept=".json,application/json" onchange="loadArmyAlternative(this.files[0])"></label>'+
+ const controls=armyExchangePanel()+'<h3>Compare army reports</h3><p>Compare your current report with a second loadout from the same Cabalist. Matching exported campaign labels do not prove matching session modes. Use the same difficulty. Both columns use the same target-independent scenario: reported summon and equipment fields before combat. Confirm matching buff and target conditions in game.</p><label>Alternative DawnDesk complete report<input type="file" accept=".json,application/json" onchange="loadArmyAlternative(this.files[0])"></label>'+
  '<button onclick="armyUseCurrent()">Use current as alternative</button>'+(armyAlternative?'<button onclick="armyClear()">Clear alternative</button>':'');
  if(armyMessage)return controls+'<p role="status">'+esc(armyMessage)+'</p>';
  if(!armyAlternative)return controls+'<p>Choose a report from Build advice → Download complete report.</p>';
@@ -2603,7 +2604,7 @@ function mechanicPreserved(m,x){
  return m.key===x.key;
 }
 
-function render(){if(!S)return;const farmViewState=tab==='Smart Farming'?captureFarmDiscoveryView():null;let d=S.data,c=d.character;const difficulty=difficultyProvenance(c.difficulty,farmAccess().difficulty);el('who').textContent=c.name+' · Level '+c.level+' · '+c.masteries.map(m=>m.name).join(' / ')+' · Campaign: '+difficulty.campaign+' · Mode: '+difficulty.mode+' ('+difficulty.source+')';el('status').textContent=S.status;el('err').textContent=S.error||'';el('nav').innerHTML=navMarkup();el('mobileNav').innerHTML=mobileNav();let h='';
+function render(){if(!S)return;const farmViewState=tab==='Smart Farming'?captureFarmDiscoveryView():null;let d=S.data,c=d.character;const difficulty=difficultyProvenance(c.difficulty,farmAccess().difficulty,d.difficultyEvidence);el('who').textContent=c.name+' · Level '+c.level+' · '+c.masteries.map(m=>m.name).join(' / ')+' · Campaign: '+difficulty.campaign+' · Mode: '+difficulty.mode+' ('+difficulty.source+')';el('status').textContent=S.status;el('err').textContent=S.error||'';el('nav').innerHTML=navMarkup();el('mobileNav').innerHTML=mobileNav();let h='';
 if(tab==='Overview'){h=homeActions(d)+actionBoard(d)+dossier(d)+buildSection('Progression history',progressionChart()+progressionPanel())}
 if(tab==='Equipment'){h=card('<div class="page-heading"><div><h2>Native character report</h2><small>Load original game artwork and structured stats into matching equipment cards.</small></div><button id="sheetBtn" onclick="nativeSheet()" '+(nativeBusy?'disabled':'')+'>Refresh native report</button></div><p id="sheetStatus" role="status">'+esc(nativeMessage)+'</p><div id="sheetActions"></div>')+equipmentView(d)}
 if(tab==='Inventory & stash'){h=card('<h2>Inventory browser</h2>'+lootSummary()+'<div class="filters"><input id="search" placeholder="Search item names" value="'+esc(query)+'" oninput="query=this.value;items()"><select aria-label="Location" onchange="locationFilter=this.value;items()">'+opts(['All',...new Set(S.inventory.map(i=>i.location))],locationFilter)+'</select><select aria-label="Item type" onchange="slotFilter=this.value;items()">'+opts(['All',...new Set(S.inventory.map(slot))],slotFilter)+'</select></div><button onclick="gridMode=!gridMode;render()">'+(gridMode?'List view':'Grid view')+'</button> <button onclick="gearOnly=!gearOnly;render()">'+(gearOnly?'Show all items':'Equipment only')+'</button>'+lootControls()+'<div id="items"></div>')+card('<details><summary>Raw inventory / stash output</summary>'+pre(S.raw||'No live inventory export yet.')+'</details>')}
