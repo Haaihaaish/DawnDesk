@@ -2150,17 +2150,24 @@ function cabalistRankAudit(rows){
  return [...grouped.values()].map(list=>{
  const r=list[0],valid=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000;
  const report=valid(r.rank)?r.rank:null,saved=valid(r.saved)?r.saved:null,gear=valid(r.gear)?r.gear:null;
- let candidate=null,status='Rank semantics unresolved';
+ let candidate=null,status='Rank semantics unresolved',hypotheses=[];
  if(list.length!==1)status='Duplicate skill report';
  else if(report!==null&&saved!==null&&gear!==null&&gear>0&&saved+gear===report){candidate=report;status='Saved + gear agrees with reported rank'}
  else if(report!==null&&saved===report&&gear===0){candidate=report;status='Saved and reported rank agree; zero reported gear'}
  else if(report!==null&&saved!==null&&gear!==null&&report+gear===saved&&gear>0){status='Saved may include gear; verify report semantics'}
- return {name:r.name,mastery:r.mastery,report,saved,gear,candidate,status,verified:false};
+ else if(saved!==null&&saved===report){status=gear===null?'Saved and reported agree; gear field absent':'Saved and reported agree; gear may already be included'}
+ else if(saved===null&&report!==null)status='Saved rank absent or ambiguous; reported rank only';
+ if(list.length===1&&report!==null){
+ hypotheses.push({value:report,basis:'Reported rank as effective'});
+ if(gear!==null&&gear>0&&report+gear<=1000)hypotheses.push({value:report+gear,basis:'If reported rank excludes gear'});
+ if(saved!==null&&gear!==null&&saved+gear<=1000&&!hypotheses.some(x=>x.value===saved+gear))hypotheses.push({value:saved+gear,basis:'If saved rank excludes gear'});
+ }
+ return {name:r.name,mastery:r.mastery,report,saved,gear,candidate,status,hypotheses,verified:false};
  });
 }
 function cabalistRankAuditMarkup(rows){
  const a=cabalistRankAudit(rows),show=v=>v===null?'—':String(v);
- return '<details class="boss-settings"><summary>Skill rank reconciliation · '+a.filter(x=>x.candidate!==null).length+'/'+a.length+' candidate agreements</summary><p>Candidate agreements are not independently verified effective ranks. No skill rank is automatically changed.</p><div class="table-scroll"><table><thead><tr><th>Skill</th><th>Saved</th><th>Report</th><th>Gear</th><th>Candidate</th></tr></thead><tbody>'+a.map(x=>'<tr><td>'+esc(x.name)+'<br><small>'+esc(x.status)+'</small></td><td>'+show(x.saved)+'</td><td>'+show(x.report)+'</td><td>'+show(x.gear)+'</td><td>'+show(x.candidate)+'</td></tr>').join('')+'</tbody></table></div></details>';
+ return '<details class="boss-settings"><summary>Skill rank reconciliation · '+a.filter(x=>x.candidate!==null).length+'/'+a.length+' candidate agreements</summary><p>Candidate agreements are not independently verified effective ranks. Alternate interpretations below are diagnostic only, not selected combat inputs. Missing gear is not zero.</p><div class="table-scroll"><table><thead><tr><th>Skill</th><th>Saved</th><th>Report</th><th>Gear</th><th>Candidate</th></tr></thead><tbody>'+a.map(x=>'<tr><td>'+esc(x.name)+'<br><small>'+esc(x.status)+'</small>'+x.hypotheses.map(h=>'<small class="muted">'+esc(h.basis+': '+h.value)+'</small>').join('')+'</td><td>'+show(x.saved)+'</td><td>'+show(x.report)+'</td><td>'+show(x.gear)+'</td><td>'+show(x.candidate)+'</td></tr>').join('')+'</tbody></table></div></details>';
 }
 function combatModifierAuditMarkup(ledger,evidence){
  const a=combatModifierAudit(ledger,evidence.kitSkills,evidence.summonGear,evidence.gear,evidence.extra,evidence.devotions);
@@ -2772,6 +2779,15 @@ function nativeDevotions(d){
  const m=key.match(/^(.+?)\s+(\d+)\/(\d+)\s+stars(?:\s+\(complete\))?$/i);
  if(m&&typeof value==='string')out.push({name:m[1].trim(),stars:Number(m[2]),max:Number(m[3]),lines:value.split(/\r?\n/).filter(l=>l.trim())});
  }
+ // Native constellation headings are authoritative for the displayed tally.
+ // Structured proc entries are evidence of an allocation, not a proc level.
+ const crook=out.filter(x=>/^Shepherd['’]s Crook$/i.test(x.name));
+ const calls=out.filter(x=>/^Shepherd['’]s Call$/i.test(x.name));
+ if(crook.length===1&&calls.length===1&&crook[0].stars===4&&calls[0].stars===1&&calls[0].max===1&&(crook[0].max===4||crook[0].max===5)){
+ const x=crook[0],call=calls[0];
+ x.stars=5;x.max=5;x.lines=[...x.lines,...call.lines];x.splitAllocation=true;x.procRank=null;
+ return out.filter(v=>v!==call);
+ }
  return out;
 }
 function reportEffects(lines){
@@ -2932,7 +2948,7 @@ function devotionPlanner(d){
 
 function nativeDevotionPanel(d){
  const rows=nativeDevotions(d);
- return card('<h2>Devotion effects</h2><p class="muted">Reported constellation bonuses and completion. Proc uptime and affinity requirements are not calculated.</p>'+(rows.length?'<div class="mastery-columns">'+rows.map(x=>'<details class="native-skill"><summary><span>'+esc(x.name)+'</span><b>'+x.stars+'/'+x.max+' stars</b></summary><progress max="'+Math.max(1,x.max,x.stars)+'" value="'+x.stars+'"></progress>'+reportedEffectList(x.lines)+'</details>').join('')+'</div>':'<p>No native devotion sections recognised.</p>'));
+ return card('<h2>Devotion effects</h2><p class="muted">Reported constellation bonuses and completion. Proc uptime, binding, proc rank and affinity requirements are not calculated. Split Shepherd’s Call allocation is not an additional constellation.</p>'+(rows.length?'<div class="mastery-columns">'+rows.map(x=>'<details class="native-skill"><summary><span>'+esc(x.name)+'</span><b>'+x.stars+'/'+x.max+' stars</b></summary><progress max="'+Math.max(1,x.max,x.stars)+'" value="'+x.stars+'"></progress>'+reportedEffectList(x.lines)+'</details>').join('')+'</div>':'<p>No native devotion sections recognised.</p>'));
 }
 function nativeSynergyEvidence(d){
  const target=String(buildDamage).toLowerCase(),skills=nativeSkillGroups(d).flatMap(g=>g.skills),devotions=nativeDevotions(d);
@@ -3436,9 +3452,9 @@ function farmingJournal(){return card('<h2>Acquisition checklist</h2><p class="m
 
 
 function rankEvidence(d){
- const saved=d.skills||[],rows=[];
+ const saved=Array.isArray(d.skills)?d.skills:[],rows=[];
  for(const g of nativeSkillGroups(d))for(const r of g.skills){
- const matches=saved.filter(x=>String(x.name).toLowerCase()===r.name.toLowerCase());
+ const matches=saved.filter(x=>String(x.name||'').trim().toLowerCase()===r.name.trim().toLowerCase());
  const v=matches.length===1?reportedPoints(matches[0].level):null;
  const valid=Number.isInteger(v)&&v>=0;
  const hypotheses=[];
