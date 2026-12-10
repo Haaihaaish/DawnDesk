@@ -1220,3 +1220,16 @@ const audit=a.combatModifierAudit({rows:[],unmapped:[]},skills,[],{sums:{Fire:20
 assert.equal(audit.shared.length,1);assert.equal(audit.globalGear.length,1);assert.equal(audit.rawExtra.length,1);assert.equal(audit.devotion[0].activation,'unresolved');assert.equal(audit.verified,false);
 assert.match(js,/combatModifierAuditMarkup\(summonModifierLedger/);
 }
+
+{
+const a=new Function(extract('cabalistRankAudit','cabalistRankAuditMarkup')+'return cabalistRankAudit')();
+const r={name:'Raise Skeletons',mastery:'Necromancer',rank:16,saved:12,gear:4};
+assert.equal(a([r])[0].candidate,16);
+assert.equal(a([{...r,saved:16,gear:4}])[0].candidate,null);
+assert.equal(a([{...r,saved:16,gear:0}])[0].candidate,16);
+assert.equal(a([{...r,saved:20}])[0].candidate,null);
+assert.equal(a([r,r])[0].candidate,null);
+assert.equal(a([{...r,gear:null}])[0].candidate,null);
+assert.equal(a([r])[0].verified,false);
+assert.match(js,/cabalistRankAuditMarkup\(evidence.ranks\)/);
+}
