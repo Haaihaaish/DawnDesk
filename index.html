@@ -3205,10 +3205,54 @@ function farmRows(d){
  return {x,n,variants,top,base,owned,open,status,tierUnresolved:tier.unresolved,conflicts:tier.conflicts,score:review.score,review};
  }));
 }
+function farmIndexedCandidates(items,level,excluded,owned){
+ const groups=new Map(),seen=new Set(),conflicts=new Set();
+ const validSlots=new Set(['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon','Component','Augment']);
+ for(const v of items||[]){
+ const record=itemRecordKey(v?.record),name=farmName(v?.name||''),req=equipLevel(v?.level);
+ if(!record||!name||excluded.has(name)||owned.has(record))continue;
+ const sl=slot({fields:{basename:record}});
+ if(!validSlots.has(sl))continue;
+ if(seen.has(record)){conflicts.add(record);continue}
+ seen.add(record);
+ const stats=v.stats||{},links=Array.isArray(v.linkedEffects)?v.linkedEffects:[],reasons=[];
+ if(Object.entries(stats).some(([key,value])=>/^petBonusName\d*$/i.test(key)&&typeof value==='string'&&value.trim()))reasons.push('Pet bonus reference');
+ const cabalist=/raise[\s_-]*skeleton|summon[\s_-]*(?:raven|familiar|hellhound|blight[\s_-]*fiend)|undead[\s_-]*legion|will[\s_-]*of[\s_-]*(?:the[\s_-]*)?crypt|necromancer|occultist/i;
+ if(Object.entries(stats).some(([key,value])=>/^(?:augmentSkillName|augmentMasteryName|modifiedSkillName|modifierSkillName)\d*$/i.test(key)&&typeof value==='string'&&cabalist.test(value)))reasons.push('Cabalist skill reference');
+ if(links.some(l=>/^(?:augmentSkillName|augmentMasteryName|modifiedSkillName|modifierSkillName)\d*$/i.test(l.field||'')&&cabalist.test(l.name||'')))reasons.push('Named Cabalist skill reference');
+ if(!reasons.length)continue;
+ const status=level===null||req===null?'Level unknown':req>level?'Future level':'Equip-level eligible';
+ const key=sl+'|'+name;
+ const row={v,record,slot:sl,req,status,reasons,key};
+ if(!groups.has(key))groups.set(key,[]);
+ groups.get(key).push(row);
+ }
+ const result=[];
+ for(const rows of groups.values()){
+ const valid=rows.filter(r=>!conflicts.has(r.record));
+ if(!valid.length)continue;
+ valid.sort((a,b)=>(a.status==='Equip-level eligible'?0:a.status==='Future level'?1:2)-(b.status==='Equip-level eligible'?0:b.status==='Future level'?1:2)||(a.status==='Future level'?(a.req??0)-(b.req??0):(b.req??0)-(a.req??0))||a.record.localeCompare(b.record));
+ const r=valid[0];result.push({...r,variants:valid.length});
+ }
+ return result.sort((a,b)=>(a.status==='Equip-level eligible'?0:a.status==='Future level'?1:2)-(b.status==='Equip-level eligible'?0:b.status==='Future level'?1:2)||b.reasons.length-a.reasons.length||String(a.v.name).localeCompare(String(b.v.name)));
+}
+let farmDiscoverySlot='All',farmDiscoveryPage=0;
+function farmDiscoveryPanel(d){
+ const exclude=new Set(farmSources.flatMap(x=>[x.name,...(x.aliases||[])].map(farmName)));
+ const owned=new Set([...(d.equipment||[]),...(S.inventory||[])].map(i=>itemRecordKey(i.fields?.basename||i.basename)).filter(Boolean));
+ const all=farmIndexedCandidates(Object.values(learnedItems),equipLevel(d.character.level),exclude,owned);
+ const slots=['All',...new Set(all.map(x=>x.slot))];
+ const rows=all.filter(x=>farmDiscoverySlot==='All'||x.slot===farmDiscoverySlot);
+ const pages=Math.max(1,Math.ceil(rows.length/12));farmDiscoveryPage=Math.min(Math.max(0,farmDiscoveryPage),pages-1);
+ return card('<details class="farm-card"><summary>Discover more Cabalist gear · '+all.length+' indexed families</summary><p>Local database candidates with explicit pet or Cabalist references. Routes, enemy drops, roll quality and effective upgrade value are not established. Exact owned records and curated families are excluded.</p><div class="filters"><label>Slot<select onchange="farmDiscoverySlot=this.value;farmDiscoveryPage=0;render()">'+opts(slots,farmDiscoverySlot)+'</select></label></div><div class="farm-results">'+rows.slice(farmDiscoveryPage*12,farmDiscoveryPage*12+12).map(r=>{
+ const n=farmVariants.push(r.v)-1;
+ return '<article class="farm-card"><div class="planner-option">'+artwork({name:r.v.name,fields:{basename:r.record}})+'<div><small>'+esc(r.slot)+'</small><h3>'+esc(r.v.name)+'</h3><p>'+esc(r.status)+' · '+esc(r.req??'Unknown')+'</p></div></div><p>'+esc(r.reasons.join(' · '))+'</p><p class="muted">Acquisition unverified · '+r.variants+' indexed candidate records</p>'+farmCompareMarkup({x:{slot:r.slot},base:r.v,owned:[]},d)+'<div class="filters"><button onclick="farmInspect('+n+')">Inspect item</button>'+wishButton(r.record)+'</div>'+acquisitionLinks(r.record)+'</article>';
+ }).join('')+'</div>'+(!rows.length?'<p>No additional indexed candidates in this category. Build or refresh the local item index to expand coverage.</p>':'')+'<div class="filters"><button '+(farmDiscoveryPage===0?'disabled':'')+' onclick="farmDiscoveryPage--;render()">Previous</button><small>Page '+(farmDiscoveryPage+1)+' / '+pages+'</small><button '+(farmDiscoveryPage+1>=pages?'disabled':'')+' onclick="farmDiscoveryPage++;render()">Next</button></div></details>');
+}
 function farmInspect(n){const x=farmVariants[n];if(!x)return;++lookupGeneration;hideHover();const d=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x);if(!d.open)d.showModal();hydrateArt()}
 function farmingWorkspace(d){
  const classes=(d.character.masteries||[]).map(m=>String(m.name).toLowerCase()).sort().join('/');
- return card('<div class="workspace-title"><small>ACQUISITION PLANNER</small><h2>Smart Farming</h2><p>Choose a target, check its route and compare the indexed tier against your gear.</p><div class="workspace-actions"><button onclick="switchTab(\'Equipment\')">Current equipment</button><button onclick="switchTab(\'Build advice\')">Build settings</button></div></div>')+(classes==='necromancer/occultist'?farmPanel(d)+campaignEvidence(d):card('<h3>Build coverage</h3><p>Curated routes currently target Cabalist summoners. No other mastery-specific farming ranking is claimed.</p>'))+farmingJournal();
+ return card('<div class="workspace-title"><small>ACQUISITION PLANNER</small><h2>Smart Farming</h2><p>Choose a target, check its route and compare the indexed tier against your gear.</p><div class="workspace-actions"><button onclick="switchTab(\'Equipment\')">Current equipment</button><button onclick="switchTab(\'Build advice\')">Build settings</button></div></div>')+(classes==='necromancer/occultist'?farmPanel(d)+farmDiscoveryPanel(d)+campaignEvidence(d):card('<h3>Build coverage</h3><p>Curated routes currently target Cabalist summoners. No other mastery-specific farming ranking is claimed.</p>'))+farmingJournal();
 }
 let encounterAutoLoadKey=null;
 function autoLoadEncounterModels(){
