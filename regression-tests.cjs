@@ -1248,3 +1248,17 @@ assert.equal(x.baseline.total,90);assert.equal(x.adjusted.total,270);assert.equa
 assert.equal(a.rawPetPopulationComparison(p,{pet:9},1,6,100,0).adjusted.total,100);
 assert.match(js,/rawPopulationEnabled/);
 }
+
+{
+const a=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+'return {rawCombinedPlan,rawCombinedComparison}')();
+const p={actors:[{id:'pet',count:3,actions:[{id:'hit',components:[{type:'Fire',min:10,max:10}],cooldown:2}]}]};
+const m={counts:{pet:9},damagePercent:100,cooldownPercent:50,actionSpeedPercent:0};
+const x=a.rawCombinedComparison(p,m,1,6,10000,0);
+assert.equal(x.baseline.total,90);assert.equal(x.adjusted.total,1080);assert.equal(x.delta,990);assert.equal(x.verified,false);
+assert.equal(a.rawCombinedPlan(p,{...m,cooldownPercent:100}),null);
+assert.equal(a.rawCombinedPlan(p,{...m,damagePercent:-1}),null);
+assert.equal(a.rawCombinedComparison(p,{...m,actionSpeedPercent:-1},1,6,10000,0),null);
+assert.equal(p.actors[0].actions[0].cooldown,2);
+assert.equal(a.rawCombinedComparison(p,m,1,6,100,0).adjusted.total,100);
+assert.match(js,/rawCombinedEnabled/);
+}
