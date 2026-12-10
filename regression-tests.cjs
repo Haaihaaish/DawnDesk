@@ -1485,3 +1485,18 @@ assert.equal(p({farm:{difficulty:'Veteran',Normal:{Town:true}}},[],[],['Town']).
 assert.match(js,/a\.difficulty==='Veteran'\?'Normal':a\.difficulty/);
 assert.match(js,/opts\(\['Normal','Veteran','Elite','Ultimate'\],difficulty\)/);
 }
+
+{
+const a=new Function(extract('combatExplicitSchedule','rawPetRotationPanel')+extract('combatTimingConstraints','combatObservationStats')+extract('combatDefenceScenario','combatBossScenario')+'return {rrActiveEffects,rawRRStackComparison}')();
+const p={actors:[{id:'pet',count:1,actions:[{id:'hit',cooldown:2,components:[{type:'Fire',min:100,max:100}]}]}]};
+const e={id:'curse',kind:'additive',type:'Fire',value:30,cycle:{active:2,down:2,offset:0}};
+const r=a.rawRRStackComparison(p,[e],1,6,10000,50);
+assert.equal(r.baseline.total,150);assert.equal(r.adjusted.total,210);assert.equal(r.timed,true);
+assert.equal(a.rawRRStackComparison(p,[{...e,cycle:{active:2,down:0,offset:0}}],1,6,10000,50).adjusted.total,240);
+assert.equal(a.rawRRStackComparison(p,[{...e,cycle:{active:2,down:2,offset:2}}],1,6,10000,50).adjusted.total,180);
+assert.equal(a.rawRRStackComparison(p,[{...e,cycle:{active:0,down:2,offset:0}}],1,6,10000,50),null);
+assert.equal(a.rrActiveEffects([e],2).length,0);
+assert.equal(a.rrActiveEffects([e],4).length,1);
+assert.equal(a.rrActiveEffects([e,e],0),null);
+assert.match(js,/rawRRActive/);
+}
