@@ -2202,11 +2202,40 @@ function pairedSupportMarkup(a,b){
  const rows=pairedSupportRows(a.kitSkills,b.kitSkills),show=(v,u)=>v===null?'Unknown':String(Number(v.toFixed(3)))+u;
  return '<details><summary>Supporting skill effect comparison</summary><p class="muted">Reported lines only. Linked skill ownership does not establish target coverage; explicit all-pet sections do not establish uptime. No effects are summed or applied to damage predictions. Missing and conflicting lines remain unknown.</p>'+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Source / scope</th><th>Current</th><th>Alternative</th><th>Change</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.owner+' · '+r.label)+'<br><small>'+esc(r.scope)+'</small></td><td>'+show(r.current,r.unit)+'</td><td>'+show(r.alternative,r.unit)+'</td><td>'+show(r.delta,r.unit==='%'?' pp':r.unit)+'</td></tr>').join('')+'</tbody></table></div>':'<p>No comparable supporting lines reported.</p>')+'</details>';
 }
+function pairedDevotionEvidence(devotions){
+ const out=new Map(),counts=new Map();
+ const norm=s=>String(s||'').trim().toLowerCase().replace(/’/g,"'");
+ for(const d of devotions||[]){const key=norm(d?.name);if(key)counts.set(key,(counts.get(key)||0)+1)}
+ for(const d of devotions||[]){
+ const key=norm(d?.name);if(!key||counts.get(key)!==1||!Number.isSafeInteger(d.stars)||d.stars<=0)continue;
+ const fields={chance:[],recharge:[],duration:[],binding:[],procRank:[]};
+ for(const raw of d.lines||[]){
+ const line=String(raw).trim();let m;
+ if((m=line.match(/^(\d+(?:\.\d+)?)% Chance (?:on|when) .+$/i))&&Number(m[1])<=100)fields.chance.push(Number(m[1]));
+ if((m=line.match(/^(\d+(?:\.\d+)?) Seconds? (?:Skill )?Recharge$/i)))fields.recharge.push(Number(m[1]));
+ if((m=line.match(/^(\d+(?:\.\d+)?) Seconds? Duration$/i)))fields.duration.push(Number(m[1]));
+ if((m=line.match(/^Bound (?:to|skill:)\s*(.+)$/i)))fields.binding.push(m[1].trim());
+ if((m=line.match(/^Proc Rank:\s*(\d+)\/(\d+)$/i))&&Number(m[1])<=Number(m[2]))fields.procRank.push(m[1]+'/'+m[2]);
+ }
+ const one=v=>new Set(v).size===1?v[0]:null;
+ out.set(key,{name:d.name,stars:d.stars,fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,one(v)])),conflicts:Object.keys(fields).filter(k=>new Set(fields[k]).size>1),verified:false,uptime:null});
+ }
+ return out;
+}
+function pairedDevotionMarkup(a,b){
+ const left=pairedDevotionEvidence(a.kitDevotions),right=pairedDevotionEvidence(b.kitDevotions),keys=[...new Set([...left.keys(),...right.keys()])];
+ const show=v=>v==null?'Unknown':String(v);
+ const fields=[['chance','Reported trigger chance','%'],['recharge','Reported recharge',' s'],['duration','Reported duration',' s'],['binding','Explicit binding',''],['procRank','Explicit proc rank','']];
+ return '<details><summary>Devotion activation evidence</summary><p class="muted">Constellation allocation is not proc rank. Report lines may mix passive and triggered effects; these fields are diagnostic only. Trigger delivery, effective cooldown, actual uptime and pet coverage remain unverified. No temporary bonuses enter permanent totals.</p>'+keys.map(k=>{
+ const x=left.get(k),y=right.get(k);
+ return '<section class="army-card"><strong>'+esc((x||y).name)+'</strong><p>Allocated stars: '+show(x?.stars)+' / '+show(y?.stars)+' (current / alternative)</p>'+fields.map(([id,label,unit])=>'<p>'+label+': '+esc(show(x?.fields[id])+(x?.fields[id]!=null?unit:''))+' / '+esc(show(y?.fields[id])+(y?.fields[id]!=null?unit:''))+'</p>').join('')+((x?.conflicts.length||y?.conflicts.length)?'<p class="warn">Conflicting report lines withheld.</p>':'')+'</section>';
+ }).join('')+(keys.length?'':'<p>No unambiguous devotion allocations reported.</p>')+'</details>';
+}
 function loadoutSimulationMarkup(a,b){
  const x=loadoutSimulationReadiness(a,b);
  if(!x)return '<p>Automatic loadout comparison requires matching character, class, level and known difficulty.</p>';
  const fmt=v=>v===null?'Not reported':String(v)+'%';
- return '<section class="army-card"><h3>Automatic loadout evidence comparison</h3><p><strong>Simulation blocked — no automatic winner</strong></p><p>Compare reported equipment bonuses and combat-source coverage from the two selected reports. These are evidence differences, not effective damage differences.</p>'+pairedLoadoutRankMarkup(a,b)+pairedSupportMarkup(a,b)+'<details open><summary>Reported additive pet damage bonuses</summary>'+(x.gear.length?'<div class="boss-compare-grid">'+x.gear.map(g=>'<div class="army-card"><strong>'+esc(g.type)+'</strong><p>Current: '+fmt(g.current)+' · Alternative: '+fmt(g.alternative)+'</p><small>'+(g.delta===null?'Delta unavailable':(g.delta>0?'+':'')+g.delta+' percentage points')+'</small></div>').join('')+'</div>':'<p>No supported explicit bonus values reported.</p>')+'<p class="muted">Excluded or unsupported bonus entries: '+x.excluded[0]+' current / '+x.excluded[1]+' alternative. Unreported is not zero. Totals include only supported explicit equipment tooltip lines.</p></details>'+loadoutSensitivityMarkup(x)+'<details><summary>Source-level blockers ('+x.sources.length+')</summary>'+x.sources.map(k=>'<p><strong>'+esc(k.name)+'</strong> · '+esc(k.kind)+'<br><small>'+esc(k.issues.join('; '))+'</small></p>').join('')+'</details><p class="muted">'+esc(x.blockers.join('; '))+'</p></section>';
+ return '<section class="army-card"><h3>Automatic loadout evidence comparison</h3><p><strong>Simulation blocked — no automatic winner</strong></p><p>Compare reported equipment bonuses and combat-source coverage from the two selected reports. These are evidence differences, not effective damage differences.</p>'+pairedLoadoutRankMarkup(a,b)+pairedSupportMarkup(a,b)+pairedDevotionMarkup(a,b)+'<details open><summary>Reported additive pet damage bonuses</summary>'+(x.gear.length?'<div class="boss-compare-grid">'+x.gear.map(g=>'<div class="army-card"><strong>'+esc(g.type)+'</strong><p>Current: '+fmt(g.current)+' · Alternative: '+fmt(g.alternative)+'</p><small>'+(g.delta===null?'Delta unavailable':(g.delta>0?'+':'')+g.delta+' percentage points')+'</small></div>').join('')+'</div>':'<p>No supported explicit bonus values reported.</p>')+'<p class="muted">Excluded or unsupported bonus entries: '+x.excluded[0]+' current / '+x.excluded[1]+' alternative. Unreported is not zero. Totals include only supported explicit equipment tooltip lines.</p></details>'+loadoutSensitivityMarkup(x)+'<details><summary>Source-level blockers ('+x.sources.length+')</summary>'+x.sources.map(k=>'<p><strong>'+esc(k.name)+'</strong> · '+esc(k.kind)+'<br><small>'+esc(k.issues.join('; '))+'</small></p>').join('')+'</details><p class="muted">'+esc(x.blockers.join('; '))+'</p></section>';
 }
 function fullKitPanel(a,b){
  const kit=fullKitCoverage(a,b),sources=kit.filter(x=>x.kind==='Summon'||x.kind==='Player attack'),effects=kit.filter(x=>!sources.includes(x));
