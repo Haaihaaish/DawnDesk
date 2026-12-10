@@ -1829,7 +1829,7 @@ function petReportEvidence(){
  try{
  const d=S?.data;if(!d?.character)return {ranks:[],gear:null,notes:[]};
  const ranks=rankEvidence(d),snapshot=armySnapshot(d);
- return {ranks,gear:petGearDamageEvidence(snapshot.bonusEntries),extra:snapshot.extraPetEvidence,equipmentTriggers:snapshot.equipmentTriggers,rows:snapshot.rows,skeleton:snapshot.skeleton,devotions:nativeDevotions(d),notes:snapshot.notes};
+ return {ranks,gear:petGearDamageEvidence(snapshot.bonusEntries),extra:snapshot.extraPetEvidence,equipmentTriggers:snapshot.equipmentTriggers,rows:snapshot.rows,skeleton:snapshot.skeleton,summonGear:snapshot.summonGear,kitSkills:snapshot.kitSkills,devotions:nativeDevotions(d),notes:snapshot.notes};
  }catch(e){return {ranks:[],gear:null,notes:['Character report evidence unavailable.']}}
 }
 function petEffectRows(creature){
@@ -1941,6 +1941,28 @@ function skeletonCapacityMarkup(skeleton,notes){
  const show=v=>v===null?'unresolved':String(v);
  return '<div class="boss-notice"><strong>Skeleton capacity breakdown</strong><p>Raw Raise Skeletons limit: '+show(x.base)+' · Undead Legion modifier: '+show(x.support)+' · explicit signed equipment modifiers: '+show(x.gear)+'</p><p>Conditional '+(x.complete?'estimate':'known subtotal')+': '+show(x.subtotal)+'</p><p>'+ (x.complete?'Assumes separate modifiers are not already included in the raw limit.':'Incomplete or ambiguous report evidence; additional modifiers may be missing.')+' Confirm maximum simultaneous skeletons in game. This estimate is not used for automatic damage.</p></div>';
 }
+function summonModifierLedger(roster,skills,gear){
+ const norm=x=>String(x||'').trim().toLowerCase();
+ // Known Cabalist tree relationships, not inferred from neighbouring report headings.
+ const parents={'undead legion':'raise skeletons','will of the crypt':'raise skeletons','mend flesh':'summon familiar','storm spirit':'summon familiar','lightning strike':'summon familiar','ember claw':'summon hellhound','hellfire':'summon hellhound','rotting fumes':'summon blight fiend','blight burst':'summon blight fiend'};
+ const effectLine=x=>typeof x==='string'&&/damage|summon|recharge|cooldown|duration|health|resistance|speed|to all pets|armor|armour|chance/i.test(x);
+ const active=(skills||[]).filter(s=>Number.isSafeInteger(s.rank)&&s.rank>0);
+ const rows=(roster||[]).map(p=>{
+ const name=norm(p.name),modifiers=active.filter(s=>parents[norm(s.name)]===name);
+ const targets=new Set([name,...modifiers.map(s=>norm(s.name))]);
+ const direct=(gear||[]).filter(g=>targets.has(norm(g.target)));
+ const linked=modifiers.map(s=>({name:s.name,rank:s.rank,lines:(s.lines||[]).filter(effectLine).slice(0,40)}));
+ return {name:p.name,key:p.key,rawLimit:p.limit,linked,direct,verified:false};
+ });
+ const unmapped=active.filter(s=>!parents[norm(s.name)]&&!rows.some(r=>norm(r.name)===norm(s.name))).map(s=>({name:s.name,rank:s.rank,lines:(s.lines||[]).filter(effectLine).slice(0,40)})).filter(s=>s.lines.length);
+ const unassigned=(gear||[]).filter(g=>!rows.some(r=>r.direct.includes(g)));
+ return {rows,unmapped,unassigned};
+}
+function summonModifierMarkup(roster,skills,gear){
+ const x=summonModifierLedger(roster,skills,gear);
+ const lines=a=>a.length?a.map(l=>'<p class="muted">'+esc(l)+'</p>').join(''):'<p class="muted">No explicit effect lines in report.</p>';
+ return '<details class="boss-settings"><summary>Summon skills and modifier evidence</summary><p>Known support relationships and named equipment effects are grouped automatically. Raw effects are not final damage, attack rates or verified stacking.</p>'+x.rows.map(r=>'<details class="army-card"><summary>'+esc(r.name)+' · '+r.linked.length+' support skills · '+r.direct.length+' equipment lines</summary>'+r.linked.map(s=>'<p><strong>'+esc(s.name)+' · reported rank '+s.rank+'</strong></p>'+lines(s.lines)).join('')+r.direct.map(g=>'<p>'+esc(g.item+' → '+g.target+' · '+g.line)+'</p>').join('')+(!r.linked.length&&!r.direct.length?'<p>No linked modifiers resolved; this does not establish that none apply.</p>':'')+'</details>').join('')+'<details><summary>Other skills and equipment effects — scope unresolved</summary>'+x.unmapped.map(s=>'<p><strong>'+esc(s.name)+'</strong></p>'+lines(s.lines)).join('')+x.unassigned.map(g=>'<p>'+esc(g.item+' → '+g.target+' · '+g.line)+'</p>').join('')+'</details></details>';
+}
 function skeletonPopulationNeedsResolution(name){return /^raise skeletons$/i.test(String(name||'').trim())}
 function petPopulationRoster(rows){
  if(!(rows instanceof Map))return [];
@@ -2048,7 +2070,7 @@ function automaticEncounterSources(coverage,population,grants,kit){
  const issues=['Attack interval and first-hit timing unverified','Effective damage scaling and activation unverified','Actual simultaneous population unverified'];
  if(!completeProbability)issues.push('Invalid or incomplete spawn probability distribution');
  if(!p||p.ambiguous||!Number.isSafeInteger(p.limit)||p.limit<=0)issues.push('Reported summon limit unresolved');
- if(p?.capacityUnresolved)issues.push('Final skeleton capacity unresolved: reconcile Undead Legion and equipment modifiers');
+ if(p?.capacityUnresolved)issues.push('Final summon capacity unresolved: reconcile supporting skills and equipment modifiers');
  if(!a.complete)issues.push('Direct damage range or ability rank incomplete');
  if(summon.variants.length>1)issues.push('Actual variant population cannot be inferred from spawn probability');
  sources.push({id:'pet|'+norm(summon.name)+'|'+v.record+'|'+a.record,name:summon.name,kind:'pet attack',variant:v.record,record:a.record,probability:v.probability,reportedLimit:p?.limit??null,count:null,components:a.complete?a.components:[],interval:null,first:null,rawTiming:a.timing,populationAmbiguous:!p||p.ambiguous===true||p.capacityUnresolved===true,issues});
@@ -2404,7 +2426,7 @@ function bossWorkspace(models,evidence){
  if(rows.some(r=>r.status!=='not invested'&&!r.status.startsWith('candidate rank')))missing.push('One or more mastery rank-to-creature mappings');
  if(grants.length)missing.push('Exact equipped item-to-summon linkage');
  if(kit.constellations.length)missing.push('Devotion proc bindings and uptime');
- return '<section class="boss-workspace"><div class="boss-head"><div><h2>Boss Encounter</h2><p>Plan, compare and inspect your combat kit in one place.</p></div><span class="boss-pill">Experimental</span></div><div class="boss-tabs" role="tablist" aria-label="Encounter views">'+['Encounter','Compare','Diagnostics'].map((label,i)=>'<button type="button" role="tab" id="bossTab'+i+'" aria-controls="bossView'+i+'" aria-selected="'+(i===0)+'" onclick="switchBossView('+i+')">'+label+'</button>').join('')+'</div><section id="bossView0" role="tabpanel" aria-labelledby="bossTab0"><div class="boss-summary"><div><small>Reported summons</small><strong>'+roster.length+'</strong></div><div><small>Mastery abilities</small><strong>'+kit.abilities.length+'</strong></div><div><small>Constellations</small><strong>'+kit.constellations.length+'</strong></div></div>'+automaticConfigPanel(plan)+'<h3>Synced combat kit</h3><div class="boss-kit">'+roster.map(x=>'<div><strong>'+esc(x.name)+'</strong><small>'+esc(x.source)+(x.capacityUnresolved?' · raw skill limit '+(x.limit??'unknown')+' · final capacity unresolved': ' · reported limit '+(x.limit??'unknown'))+'</small></div>').join('')+'</div>'+ (roster.some(x=>x.capacityUnresolved)?skeletonCapacityMarkup(evidence.skeleton,evidence.notes):'')+'<div class="boss-notice"><strong>Automatic encounter not ready</strong><p>These dependencies must be verified before a character-level result can be calculated.</p>'+missing.map(x=>'<p>• '+esc(x)+'</p>').join('')+'</div>'+bossRecordPanel()+buildSection('Combat source details',automaticEncounterMarkup(plan))+calibrationCoverageMarkup(plan)+'<button class="boss-primary" onclick="switchBossView(1)">Try hypothetical comparison</button></section><section id="bossView1" role="tabpanel" aria-labelledby="bossTab1" hidden>'+bossComparePanel()+'</section><section id="bossView2" role="tabpanel" aria-labelledby="bossTab2" hidden><p>Raw combat evidence and advanced calculators are available below.</p>'+petAutomaticMarkup(models,evidence)+combatKitMarkup({...evidence,preparedKit:kit},skillDB)+petScenarioLab()+bossDefenceLab()+armyEncounterLab()+combatRotationPanel()+rotationDamagePanel()+multiActorPanel()+rawPetRotationPanel(plan,evidence.gear,evidence.extra)+combatCalibrationPanel(plan)+petExtraEvidenceMarkup(evidence.extra)+'</section></section>';
+ return '<section class="boss-workspace"><div class="boss-head"><div><h2>Boss Encounter</h2><p>Plan, compare and inspect your combat kit in one place.</p></div><span class="boss-pill">Experimental</span></div><div class="boss-tabs" role="tablist" aria-label="Encounter views">'+['Encounter','Compare','Diagnostics'].map((label,i)=>'<button type="button" role="tab" id="bossTab'+i+'" aria-controls="bossView'+i+'" aria-selected="'+(i===0)+'" onclick="switchBossView('+i+')">'+label+'</button>').join('')+'</div><section id="bossView0" role="tabpanel" aria-labelledby="bossTab0"><div class="boss-summary"><div><small>Reported summons</small><strong>'+roster.length+'</strong></div><div><small>Mastery abilities</small><strong>'+kit.abilities.length+'</strong></div><div><small>Constellations</small><strong>'+kit.constellations.length+'</strong></div></div>'+automaticConfigPanel(plan)+'<h3>Synced combat kit</h3><div class="boss-kit">'+roster.map(x=>'<div><strong>'+esc(x.name)+'</strong><small>'+esc(x.source)+(x.capacityUnresolved?' · raw skill limit '+(x.limit??'unknown')+' · final capacity unresolved': ' · reported limit '+(x.limit??'unknown'))+'</small></div>').join('')+'</div>'+summonModifierMarkup(roster,evidence.kitSkills,evidence.summonGear)+ (roster.some(x=>x.capacityUnresolved)?skeletonCapacityMarkup(evidence.skeleton,evidence.notes):'')+'<div class="boss-notice"><strong>Automatic encounter not ready</strong><p>These dependencies must be verified before a character-level result can be calculated.</p>'+missing.map(x=>'<p>• '+esc(x)+'</p>').join('')+'</div>'+bossRecordPanel()+buildSection('Combat source details',automaticEncounterMarkup(plan))+calibrationCoverageMarkup(plan)+'<button class="boss-primary" onclick="switchBossView(1)">Try hypothetical comparison</button></section><section id="bossView1" role="tabpanel" aria-labelledby="bossTab1" hidden>'+bossComparePanel()+'</section><section id="bossView2" role="tabpanel" aria-labelledby="bossTab2" hidden><p>Raw combat evidence and advanced calculators are available below.</p>'+petAutomaticMarkup(models,evidence)+combatKitMarkup({...evidence,preparedKit:kit},skillDB)+petScenarioLab()+bossDefenceLab()+armyEncounterLab()+combatRotationPanel()+rotationDamagePanel()+multiActorPanel()+rawPetRotationPanel(plan,evidence.gear,evidence.extra)+combatCalibrationPanel(plan)+petExtraEvidenceMarkup(evidence.extra)+'</section></section>';
 }
 let activeBossView=0;
 function switchBossView(i){
@@ -3247,7 +3269,7 @@ function armySnapshot(d){
  !Array.isArray(d.equipment)||!d.equipment.every(e=>e&&typeof e.name==='string')||equipLevel(c.level)===null)throw Error('Select a DawnDesk complete report with a named character, level, masteries and equipment.');
  const classes=c.masteries.map(m=>m.name.toLowerCase()).sort().join('/');
  const scenario={character:c.name,level:equipLevel(c.level),classes,difficulty:reportDifficulty(c.difficulty)};
- const groups=nativeSkillGroups(d),rows=new Map(),notes=[],offense=[],protection=[],bonusEntries=[],skeletonGear=[],extraPetEvidence=[],equipmentTriggers=[];
+ const groups=nativeSkillGroups(d),rows=new Map(),notes=[],offense=[],protection=[],bonusEntries=[],skeletonGear=[],summonGear=[],extraPetEvidence=[],equipmentTriggers=[];
  const add=(key,row)=>{const list=rows.get(key)||[];list.push(row);rows.set(key,list)};
  for(const g of groups)for(const s of g.skills){
  if(!s.rank||!(/^(Raise Skeletons|Summon Familiar|Summon Hellhound|Summon Blight Fiend)$/i.test(s.name)||/^(Summon|Conjure) /i.test(s.name)))continue;
@@ -3278,6 +3300,9 @@ function armySnapshot(d){
  else offense.push(line);
  }
  if(!partial)for(const row of tooltipRows(text)){
+ if(row.depth===1&&row.parent&&groups.some(g=>g.skills.some(s=>s.name.toLowerCase()===row.parent.toLowerCase()))&&/damage|summon|recharge|cooldown|duration|health|resistance|speed|to all pets|armor|armour|chance/i.test(row.line)){
+ summonGear.push({target:row.parent,item:e.name,slot:e.slot,line:row.line});
+ }
  if(row.depth!==1||!/^Raise Skeletons$/i.test(row.parent||''))continue;
  if(/^[+-]?\d+(?:\.\d+)?\s+(?:Summon Limit|Seconds? (?:Skill )?Recharge)$/i.test(row.line))skeletonGear.push({item:e.name,line:row.line});
  }
@@ -3298,7 +3323,7 @@ function armySnapshot(d){
  const playerSkills=named.filter(n=>named.indexOf(n)===named.lastIndexOf(n));
  const kitSkills=groups.flatMap(g=>g.skills).filter(s=>s.rank>0).map(s=>({name:s.name,rank:s.rank,lines:s.lines}));
  const kitDevotions=nativeDevotions(d).filter(x=>x.stars>0).map(x=>({name:x.name,stars:x.stars,lines:x.lines}));
- return {scenario,rows,notes,defenses,offense,protection,bonusEntries,extraPetEvidence,equipmentTriggers,playerSkills,kitSkills,kitDevotions,skeleton:armySkeletonFields(groups,skeletonGear)};
+ return {scenario,rows,notes,defenses,offense,protection,bonusEntries,extraPetEvidence,equipmentTriggers,playerSkills,kitSkills,kitDevotions,summonGear,skeleton:armySkeletonFields(groups,skeletonGear)};
 }
 // Only compare a simple skill report containing direct numeric fields. Sub-ability
 // headings, ranges and conditional text require a richer attack identity.
