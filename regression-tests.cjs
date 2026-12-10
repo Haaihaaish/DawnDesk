@@ -1617,3 +1617,15 @@ const v={name:'Crown',record:'a',level:30,stats:{petBonusName:'pet',other:2}};
 assert.equal(f([v,{...v,stats:{other:2,petBonusName:'pet'}}],47,new Set(),new Set()).length,1);
 assert.match(js,/oninput="clearBossComparison\(\)"/);
 }
+
+{
+const a=new Function(extract('canonicalRRIdentity','runRawPetRotation')+'return canonicalRRIdentity')();
+assert.equal(a('curse-of-frailty',''),'curse-of-frailty');
+assert.equal(a('custom',' CoF '),'curse-of-frailty');
+assert.equal(a('custom','Curse-of-Frailty'),'curse-of-frailty');
+assert.equal(a('custom','Vulnerability'),'vulnerability');
+assert.equal(a('custom',' '),'');
+assert.equal(a('','CoF'),'');
+assert.equal(a('custom','Different source'),'custom:differentsource');
+assert.match(js,/Other \/ self-declared source/);
+}
