@@ -2001,3 +2001,23 @@ const p=new Function(extract('farmPriorityLabel','farmActionText')+'return farmP
 assert.equal(p({status:'Already owned'}),'Compare owned rolls');assert.equal(p({status:'Review route'}),'Review now');
 assert.match(js,/farmGraphRequests.get\(node\)/);assert.match(js,/onfocus="focusFarmItem/);assert.match(js,/if\(!S\)return;hideHover\(\)/);assert.match(js,/indexedArtworkIdentity\(r.base\)/);
 }
+
+{
+const f=new Function(extract('farmVisibleRows','farmResetView')+'return {farmVisibleRows,farmReviewNow}')();
+const r=(n,status,slot,open,base,routeNote)=>({n,status,open,base,x:{name:'Item '+n,enemy:'Boss '+n,area:'Area '+n,slot,routeNote}});
+const a=r(1,'Review route','Weapon',true,{record:'records/items/a.dbr'}),b=r(2,'Already owned','Head',true,{record:'records/items/b.dbr'}),c=r(3,'Access unconfirmed','Weapon',false,{record:'records/items/c.dbr'}),d=r(4,'Review route','Weapon',true,null);
+const rows=[a,b,c,d],filters={query:'',slot:'All',status:'All',accessible:false,tracked:false};
+assert.deepEqual(f.farmReviewNow(rows),[a]);
+assert.deepEqual(f.farmVisibleRows(rows,{...filters,query:'boss 2'},[]),[b]);
+assert.deepEqual(f.farmVisibleRows(rows,{...filters,slot:'Weapon',accessible:true},[]),[a,d]);
+assert.deepEqual(f.farmVisibleRows(rows,{...filters,tracked:true},[b.base.record]),[b]);
+assert.deepEqual(f.farmVisibleRows(rows,{...filters,status:'Access unconfirmed'},[]),[c]);
+const search=new Function(extract('craftingRecordKey','craftingStock')+extract('farmSearchResults','farmDatabaseSearchPanel')+'return farmSearchResults')();
+const x={key:'records/items/a.dbr',layer:'base'},y={key:'records/items/b.dbr',layer:'gdx3'};
+assert.deepEqual(search({available:true,matches:[x,x,y,{...x,layer:'crucible1'},{key:'records/../bad.dbr',layer:'base'}]}),[y]);
+assert.deepEqual(search({available:false,matches:[x]}),[]);
+assert.match(js,/farmStartPanel\(allRows\)/);
+assert.match(js,/farmDatabaseSearchPanel\(\)\+campaignEvidence/);
+assert.match(js,/farm-technical/);
+assert.match(js,/farmTrackedOnly/);
+}
