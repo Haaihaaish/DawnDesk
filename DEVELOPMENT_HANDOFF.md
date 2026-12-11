@@ -418,3 +418,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.21-QA — Smart Farming exact record graph
 2199 adapter assertions; backend v0.93. Read-only reverse graph endpoint and on-demand exact-record chain inspector in curated/discovered farming, item inspection, blueprint inspection and missing material rows. Bounded 4 edges/40 expanded targets/120 chains and 2s deadline. Conservative role labels, no promotion to verified route or ranking. Source effective identity checked; edge layer provenance unavailable in current reader, shared parent expansion may omit alternate paths; not exhaustive. Existing route, owned-roll and tooltip behavior retained. Added Python synthetic fixtures (not executed here); native full graph replay, actual tooltip/browser and Windows QA pending. RC17/main untouched.
+
+
+## v1.1.0-dev.22-QA — Smart Farming interaction polish
+2211 adapter assertions. Per-panel acquisition request isolation, keyboard focus preview, touch title inspection retained, tooltip clears on render and hydrates only its artwork. Indexed farming/base inspector art uses exact bitmap or exact record cache key instead of name-based/native owned-roll fallback. Unresolved art deliberately shows placeholder. Priority labels reflect existing evidence status, not DPS or route efficiency. Browser/physical iPhone and actual image mapping QA pending. RC17/main untouched; no stable backport yet.
