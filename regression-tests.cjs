@@ -551,7 +551,7 @@ assert.match(js,/Experimental damage and timing calculator/);
 }
 
 {
-const api=new Function(extract('petAutomaticCoverage','petAutomaticMarkup')+extract('petCharacterRank','petGearDamageEvidence')+extract('petRawNumber','petCharacterRank')+extract('petTimingEvidence','petScenarioLab')+'return petAutomaticCoverage')();
+const api=new Function(extract('petAutomaticCoverage','petAutomaticMarkup')+extract('cabalistRankAudit','cabalistRankAuditMarkup')+extract('petCharacterRank','petGearDamageEvidence')+extract('petRawNumber','petCharacterRank')+extract('petTimingEvidence','petScenarioLab')+'return petAutomaticCoverage')();
 const attack={record:'records/hit.dbr',resolved:true,rankExpressions:[{expression:'1'}],slots:['specialAttackSkillName'],fields:{offensiveFireMin:'10',offensiveFireMax:'20',skillCooldownTime:'3'}};
 const model={name:'Raise Skeletons',rankPreviews:[{entry:2,variants:[{record:'records/pet.dbr',probability:1},{record:'records/zero.dbr',probability:0}]}],variants:[{record:'records/pet.dbr',resolved:true,attacks:[attack]}]};
 const ranks=[{name:'Raise Skeletons',rank:2,saved:1,gear:1}];
@@ -1925,4 +1925,15 @@ assert.match(js,/currentAttackRank:x\?\.attackRank/);
 assert.match(js,/kind==='farm'\?farmVariants\[n\]/);
 assert.match(js,/farmQuickTitle\(n,x.name/);
 assert.match(js,/farmQuickTitle\(n,r.v.name/);
+}
+
+{
+const f=new Function(extract('petAutomaticCoverage','petAutomaticMarkup')+extract('cabalistRankAudit','cabalistRankAuditMarkup')+extract('petCharacterRank','petGearDamageEvidence')+extract('petRawNumber','petCharacterRank')+extract('petTimingEvidence','petScenarioLab')+'return petAutomaticCoverage')();
+const v={record:'creature',probability:1},model={name:'Summon Hellhound',rankPreviews:[{entry:11,variants:[v]}],variants:[{record:'creature',resolved:true,attacks:[{record:'hit',resolved:true,slots:['attackSkillName'],rankExpressions:[{expression:'1'}],fields:{offensivePhysicalMin:'10',offensivePhysicalMax:'20'}}]}]};
+const ranks=[{name:'Summon Hellhound',mastery:'Occultist',rank:8,saved:8,gear:3,normalMax:16}];
+const x=f([model],ranks).find(r=>r.name==='Summon Hellhound');
+assert.equal(x.entry,11);assert.equal(x.rankBasis,'conditional paired-export estimate');assert.equal(x.verified,false);assert.equal(x.attacks.length,1);assert.equal(x.attacks[0].rank,1);assert.equal(x.attacks[0].complete,true);
+assert.equal(f([{...model,rankPreviews:[...model.rankPreviews,...model.rankPreviews]}],ranks).find(r=>r.name==='Summon Hellhound').status,'rank mapping unresolved');
+assert.equal(f([model],[{...ranks[0],gear:null}]).find(r=>r.name==='Summon Hellhound').status,'rank mapping unresolved');
+assert.match(js,/current export semantics and version not verified/);
 }
