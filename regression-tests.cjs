@@ -1815,3 +1815,16 @@ assert.equal(z.baselineStarts,10);assert.equal(z.starts,8);assert.equal(z.rows[0
 assert.equal(f.integratedSummonStarts(g,inputs,10,[]),null);
 assert.match(js,/lifecyclePreviewMarkup\(\)/);
 }
+
+{
+const f=new Function(extract('pairedAttackRangeEvidence','pairedAttackRangeMarkup')+'return pairedAttackRangeEvidence')();
+const a={name:'Raise Skeletons',entry:21,attacks:[{variant:'warrior',record:'strike',attackRank:3,components:[{type:'Physical',min:100,max:120}]}]};
+const b={...a,entry:20,attacks:[{...a.attacks[0],attackRank:2,components:[{type:'Physical',min:90,max:100}]}]};
+const x=f([a],[b])[0];assert.equal(x.currentRank,21);assert.equal(x.alternativeRank,20);assert.deepEqual(x.components[0].delta,[-10,-20]);assert.equal(x.verified,false);
+assert.equal(f([a],[])[0].components.length,0);
+assert.equal(f([a,a],[b])[0].components.length,0);
+assert.equal(f([a],[{...b,attacks:[{...b.attacks[0],variant:'mage'}]}]).length,2);
+assert.equal(f([a],[{...b,attacks:[{...b.attacks[0],components:[{type:'Fire',min:90,max:100}]}]}])[0].components.length,0);
+assert.equal(f([a],[{...b,attacks:[{...b.attacks[0],components:[{type:'Physical',min:90,max:null}]}]}])[0].components.length,0);
+assert.match(js,/pairedAttackRangeMarkup\(a,b,petModelData\?\.models\)/);
+}
