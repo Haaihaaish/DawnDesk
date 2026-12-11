@@ -1870,3 +1870,17 @@ assert.equal(f({sources:[source]},inputs,[],assumptions),null);
 assert.equal(f({sources:[source]},inputs,life,{...assumptions,defence:{...assumptions.defence,resists:{}}}),null);
 assert.equal(f({sources:[source]},[{...inputs[0],actions:[{...action,modifiers:undefined}]}],life,assumptions),null);
 }
+
+{
+const api=new Function(extract('combatObservationStats','combatCalibrationPanel')+'return {calibrationMatchReview,calibrationEntry}')();
+const c={character:'Haai',loadout:'A',target:'boss.dbr',difficulty:'Veteran',gameVersion:'1.3.1.2',attackRank:'3'};
+const e=api.calibrationEntry('a','isolated',[{time:0,damage:10},{time:1,damage:20}],null,c);
+assert.equal(api.calibrationMatchReview([e],'a',c).matches,1);
+assert.equal(api.calibrationMatchReview([e,e],'a',c).matches,2);
+assert.equal(api.calibrationMatchReview([e],'a',{...c,loadout:'B'}).matches,0);
+assert.equal(api.calibrationMatchReview([e],'a',null).applied,false);
+assert.match(js,/runUnifiedPreparedScenario/);
+assert.match(js,/unifiedSummonScenario\(unifiedPreparedPlan,inputs,lifecycle/);
+assert.match(js,/unifiedPreparedPlan=null;summonArmyOptions=\[\]/);
+assert.match(js,/Partial hypothetical result/);
+}
