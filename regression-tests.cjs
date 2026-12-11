@@ -1956,3 +1956,25 @@ assert.equal(f('missing',e,'softcore'),'Unknown');
 assert.equal(f('a',null,'softcore'),'Unknown');
 assert.match(js,/\/api\/blueprint-evidence/);
 }
+
+{
+const f=new Function(extract('craftingRecordKey','craftPlannerMarkup')+'return {craftingPlan,craftingStock}')();
+const key=x=>'records/items/'+x+'.dbr',a=key('a'),b=key('b'),m=key('m'),n=key('n'),r=key('recipe'),s=key('sub');
+const group=(quantity,alternatives)=>({quantity,alternatives,missing:[]});
+const recipe=(record,output,outputQuantity,ingredients)=>({record,output:[{record:output,resolved:true,kind:'ItemArtifact'}],forcedOutput:[],outputQuantity,ingredients,craftingCostRaw:'10'});
+const graph={[r]:recipe(r,a,1,[group(3,[b]),group(1,[m])]),[s]:recipe(s,b,2,[group(2,[m])])};
+let p=f.craftingPlan(graph,r,1,{[b]:1,[m]:1},{},true);
+assert.equal(p.complete,true);assert.deepEqual(p.needed,[{record:m,quantity:2}]);assert.equal(p.cost,20);
+assert.deepEqual(p.used,[{record:b,quantity:1},{record:m,quantity:1}]);
+p=f.craftingPlan(graph,r,2,{}, {},true);assert.equal(p.needed[0].quantity,8);assert.equal(p.cost,50);
+const alt={[r]:recipe(r,a,1,[group(2,[m,n])])};
+assert.equal(f.craftingPlan(alt,r,1).complete,false);
+assert.deepEqual(f.craftingPlan(alt,r,1,{}, {[r+'#0']:n}).needed,[{record:n,quantity:2}]);
+assert.equal(f.craftingPlan({...graph,[s]:recipe(s,b,1,[group(1,[a])])},r,1,{}, {},true).complete,false);
+assert.equal(f.craftingPlan({...graph,[s]:{...graph[s],output:[{record:b,resolved:true,kind:'LootItemTable'}]}},r,1,{}, {},true).steps.length,1);
+assert.equal(f.craftingPlan(graph,r,0),null);
+assert.equal(f.craftingPlan({[r]:{...graph[r],ingredients:[{...group(1,[m]),missing:[m]}]}},r,1).complete,false);
+assert.equal(f.craftingStock([{location:'Inventory bag 1',index:0,fields:{basename:m,'stack-count':'3'}}]).stock[m],3);
+assert.equal(f.craftingStock([{location:'Inventory bag 1',index:0,fields:{basename:m}}]).stock[m],undefined);
+assert.match(js,/craftPlannerMarkup\(x.record\)/);
+}
