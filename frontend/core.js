@@ -1922,7 +1922,8 @@ function armySnapshot(d){
  }
  for(const g of partial?[]:grantedDetails(text)){
  if(g.kind!=='Summon'&&!g.lines.some(l=>/\bsummon limit\b/i.test(l))){notes.push('Unclassified granted ability: '+g.name+' ('+e.name+').');continue}
- add('grant|'+g.name.toLowerCase(),{name:g.name,source:e.name+' · granted skill',scaling:g.scaling,lines:g.lines});
+ const exactItem=active.length===1?active[0].fields?.basename:!['Weapon','Off-hand'].includes(e.slot)?e.fields?.basename:null;
+ add('grant|'+g.name.toLowerCase(),{name:g.name,source:e.name+' · granted skill',itemRecord:typeof exactItem==='string'?exactItem.replace(/\\/g,'/').toLowerCase():null,scaling:g.scaling,lines:g.lines});
  }
  }
  if(!d.equipment.length)notes.push('No equipped items reported.');
