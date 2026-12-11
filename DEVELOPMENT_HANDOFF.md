@@ -375,3 +375,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.11 — unified explicit summon scenario
 2082 adapter assertions; 573025 bytes. Integration helper connects source-bound rotation, explicit equipment modifiers, survival filtering and target mitigation with shared health timeline. Partial selected direct attacks only; not wired to UI, not automatic calibration or verified DPS. Native QA pending. RC17 and main untouched.
+
+
+## v1.1.0-dev.12 — unified encounter UI and contextual review
+2091 adapter assertions; 577543 bytes. Unified explicit scenario accessible inside prepared simultaneous summon schedule. Explicit per-variant lifecycle, target mitigation and assumed all-pet percentage; clears results on input changes and clears prepared plan on target invalidation. Contextual calibration match count surfaced on observation analysis; no automatic application. Partial direct summon damage only, native browser interactions and Windows QA pending. RC17 and main untouched.
