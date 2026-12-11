@@ -2105,3 +2105,23 @@ assert.equal(api.farmSessionParse(JSON.stringify({...v,keys:['bad']})).ok,false)
 assert.equal(api.farmSessionParse('bad').ok,false);
 assert.match(js,/farmObjectivesPanel\(d,rows\)/);assert.match(js,/Existing session objectives will remain unchanged/);
 }
+
+{
+const api=new Function(extract('farmCampaignName','farmSetAreaMode')+'return {farmCampaignName,farmCampaignList,farmAreaEvidence}')();
+const gates=values=>({available:true,values,count:values.length,unresolved:0});
+const d={campaignEvidence:{schema:1,source:'gd-edit exact show paths',difficulties:{Normal:{gates:gates(["The Warden's Laboratory Riftgate","Burrwitch Outskirts","The Blood Grove","Old Arkovia","Darkvale Gate"])},Elite:{gates:gates(['Old Arkovia'])}}}};
+assert.equal(api.farmAreaEvidence(d,'Hidden Laboratory','Veteran').open,true);
+assert.equal(api.farmAreaEvidence(d,'Hidden Laboratory','Elite').open,false);
+assert.equal(api.farmAreaEvidence(d,'Hidden Laboratory','Ultimate').label,'Save evidence unavailable');
+assert.equal(api.farmAreaEvidence(d,'Darkvale Gate','Normal').open,true);
+assert.equal(api.farmAreaEvidence(d,'Depraved Sanctuary','Normal').open,false);
+assert.equal(api.farmAreaEvidence(d,'Bone Pit (Blood Grove)','Normal').label,'Nearby riftgate unlocked');
+assert.equal(api.farmAreaEvidence(d,'Hanneffy Mine','Elite').open,false);
+assert.equal(api.farmAreaEvidence(d,'Darkvale Village','Normal').open,false);
+assert.equal(api.farmAreaEvidence(d,'Hidden Laboratory','Normal',false).open,false);
+assert.equal(api.farmAreaEvidence(d,'Depraved Sanctuary','Normal',true).open,true);
+assert.equal(api.farmAreaEvidence({character:{level:100}},'Hidden Laboratory','Normal').open,false);
+assert.equal(api.farmCampaignList({campaignEvidence:{...d.campaignEvidence,source:'other'}},'Normal'),null);
+assert.equal(api.farmCampaignList(d,'Elite').values.length,1);
+assert.match(js,/farmSetAreaMode/);assert.match(js,/quest-specific gates|Quest-specific gates/);
+}

@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.94"
+VERSION = "0.95"
 
 def configure_workspace(app):
     import os
@@ -139,6 +139,46 @@ def raw_difficulty_evidence(detail):
     value=next(iter(values)) if len(values)==1 else None
     return {"rawLastDifficulty":value,"source":"gd-edit show","ambiguous":len(values)>1,"sessionVerified":False}
 
+def campaign_saved_list(detail,path,kind):
+    """Read only the exact resolved gd-edit show path, not substring or quest-name matches."""
+    lines=(detail or "").splitlines()
+    hits=[i for i,line in enumerate(lines) if line.strip()==path]
+    unknown={"available":False,"values":[],"unresolved":0,"count":None}
+    if len(hits)!=1:return unknown
+    start=hits[0]+1
+    values=[];unresolved=0;count=0
+    for line in lines[start:start+4098]:
+        line=line.strip()
+        if not line:
+            if count:break
+            continue
+        if line=="Empty" and count==0:return {"available":True,"values":[],"unresolved":0,"count":0}
+        match=re.fullmatch(r"(\d+):\s*(.+)",line)
+        if not match:
+            if count and (line.startswith(">") or line.startswith("show ") or re.fullmatch(r"(?:teleporter-points|tokens-per-difficulty)/[012]|weapon-sets/\d/items/\d",line)):break
+            return unknown
+        if int(match[1])!=count or count>=4096:return unknown
+        value=match[2].strip()
+        count+=1
+        if kind=="gate" and (re.match(r"byte array\[",value,re.I) or value=="???" or re.fullmatch(r"(?:[0-9A-Fa-f]{2}\s+){15}[0-9A-Fa-f]{2}",value)):
+            unresolved+=1
+        elif kind=="gate" and 0<len(value)<=160 and re.fullmatch(r"[\w '’().,&-]+",value) and not value.startswith("collection of "):
+            values.append(value)
+        elif kind=="token" and re.fullmatch(r"[A-Za-z0-9_./:-]{1,200}",value):
+            values.append(value)
+        else:unresolved+=1
+    if not count:return unknown
+    return {"available":True,"values":sorted(set(values),key=str.casefold),"unresolved":unresolved,"count":count}
+
+def saved_campaign_evidence(detail):
+    """Player.gdc lists only; quests.gdd completion and live session remain unverified."""
+    difficulties={}
+    for index,name in enumerate(("Normal","Elite","Ultimate")):
+        gates=campaign_saved_list(detail,"teleporter-points/"+str(index),"gate")
+        tokens=campaign_saved_list(detail,"tokens-per-difficulty/"+str(index),"token")
+        difficulties[name]={"gates":gates,"tokens":tokens}
+    return {"schema":1,"source":"gd-edit exact show paths","difficulties":difficulties,"questCompletionVerified":False,"sessionVerified":False}
+
 def install(app):
     original=app.run_export
     def run(c):
@@ -148,7 +188,7 @@ def install(app):
             return [(str(f),f.stat().st_mtime_ns,f.stat().st_size) for f in files if f.is_file()]
         before=sig()
         data,items,raw=original(c)
-        commands=['show']+[f'show weapon-sets/{a}/items/{b}' for a in range(2) for b in range(2)]+requests(items)
+        commands=['show']+[f'show {field}/{i}' for field in ('teleporter-points','tokens-per-difficulty') for i in range(3)]+[f'show weapon-sets/{a}/items/{b}' for a in range(2) for b in range(2)]+requests(items)
         try:
             if before!=sig():raise RuntimeError("Save changed during inventory extraction; retry on next sync.")
             with tempfile.TemporaryDirectory(prefix="DawnDesk-detail-") as d:
@@ -160,6 +200,7 @@ def install(app):
             if before!=sig():raise RuntimeError("Save changed during tooltip extraction; retry on next sync.")
             data['weaponSets']=parse_weapons(detail)
             data['difficultyEvidence']=raw_difficulty_evidence(detail)
+            data['campaignEvidence']=saved_campaign_evidence(detail)
             try:data["indexedItemCount"]=update_item_index(app,items,detail)
             except Exception as exc:data["itemIndexError"]=str(exc)
             parsed=parse_details(detail)
@@ -1517,6 +1558,18 @@ if __name__=="__main__":
         assert raw_difficulty_evidence("last-difficulty: 16\nlast-difficulty: 0\n")["ambiguous"]
         assert raw_difficulty_evidence("difficulty: 16")["rawLastDifficulty"] is None
         assert not raw_difficulty_evidence("last-difficulty: 16")["sessionVerified"]
+        sample="show teleporter-points/0\nteleporter-points/0\n0: Hidden Laboratory\n1: byte array[16] (00 01)\n\nshow teleporter-points/1\nteleporter-points/1\nEmpty\n\nshow tokens-per-difficulty/0\ntokens-per-difficulty/0\n0: FIXTURE_TOKEN\n\n"
+        campaign=saved_campaign_evidence(sample)
+        assert campaign["difficulties"]["Normal"]["gates"]["values"]==["Hidden Laboratory"]
+        assert campaign["difficulties"]["Normal"]["gates"]["unresolved"]==1
+        assert campaign["difficulties"]["Elite"]["gates"]["available"]
+        assert campaign["difficulties"]["Elite"]["gates"]["count"]==0
+        assert not campaign["difficulties"]["Ultimate"]["gates"]["available"]
+        assert campaign["difficulties"]["Normal"]["tokens"]["values"]==["FIXTURE_TOKEN"]
+        assert not campaign_saved_list("teleporter-points/0\n1: Hidden Laboratory","teleporter-points/0","gate")["available"]
+        assert not campaign_saved_list("teleporter-points/0\n0: Hidden Laboratory\nteleporter-points/0\n0: Other","teleporter-points/0","gate")["available"]
+        assert not campaign_saved_list("show teleporter-points/0\nNo matches found","teleporter-points/0","gate")["available"]
+        assert not campaign["questCompletionVerified"]
         assert client_disconnected(BrokenPipeError())
         assert client_disconnected(ConnectionAbortedError())
         assert client_disconnected(ConnectionResetError())
