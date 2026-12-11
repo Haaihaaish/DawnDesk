@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.91"
+VERSION = "0.92"
 
 def configure_workspace(app):
     import os
@@ -451,6 +451,38 @@ def deferred_blueprint(k):
     return "/crafting/blueprints/" in k.lower()
 
 
+
+def blueprint_evidence(app):
+    """Optional local evidence files; do not read original save files or mutate indexes."""
+    import json
+    def read(name,limit):
+        path=app.ROOT/"complete-index"/name
+        try:
+            if not path.is_file() or path.stat().st_size>limit:return None
+            with path.open(encoding="utf-8-sig") as f:return json.load(f)
+        except (OSError,ValueError):return None
+    graph=read("recipe-dependency-graph.json",20*1024*1024)
+    learned=read("learned-blueprint-evidence.json",1024*1024)
+    raw=read("blueprint-index.json",20*1024*1024)
+    recipes=graph.get("recipes") if isinstance(graph,dict) and graph.get("schema")==1 else None
+    pools=learned.get("pools",{}) if isinstance(learned,dict) and learned.get("schema")==1 else {}
+    known={}
+    for mode in ("softcore","hardcore"):
+        pool=pools.get(mode) if isinstance(pools,dict) else None
+        rows=pool.get("learnedExactRecords") if isinstance(pool,dict) and pool.get("status")=="read-only parsed copy" else None
+        if isinstance(rows,list):
+            known[mode]=sorted({r["record"] for r in rows if isinstance(r,dict) and pet_record_key(r.get("record"))==r.get("record") and isinstance(r.get("record"),str)})
+    return {"schema":1,"available":isinstance(recipes,dict),"recipes":recipes if isinstance(recipes,dict) else {},"known":known,"rawIndexAvailable":isinstance(raw,dict),"note":"Local archived evidence only; missing formulas are unknown, not unlearned. No live save or crafting eligibility verification."}
+
+def complete_blueprint_index(app):
+    import json
+    path=app.ROOT/"complete-index"/"blueprint-index.json"
+    try:
+        if path.is_file() and path.stat().st_size<=20*1024*1024:
+            with path.open(encoding="utf-8-sig") as f:raw=json.load(f)
+            if isinstance(raw,dict) and raw and all(isinstance(v,dict) and v.get("record")==k and pet_record_key(k)==k and isinstance(v.get("fields"),dict) for k,v in raw.items()):return raw
+    except (OSError,ValueError):pass
+    return read_json_file(app.ROOT/"blueprint-index.json",{})
 
 def blueprint_status(app):
     paths={k for k in discovered_records(app) if deferred_blueprint(k)}
@@ -1172,7 +1204,8 @@ def live_update_handler(app, updater=None):
                 key=parse_qs(urlparse(self.path).query).get("record",[""])[0]
                 if len(key)>512 or not pet_record_key(key):return self.send({"available":False,"note":"Invalid exact record path."})
                 return self.send(complete_index_query(app,key))
-            if path== '/api/blueprint-index':return self.send(read_json_file(app.ROOT/'blueprint-index.json',{}))
+            if path== '/api/blueprint-evidence':return self.send(blueprint_evidence(app))
+            if path== '/api/blueprint-index':return self.send(complete_blueprint_index(app))
             if path== '/api/storage-status':return self.send(storage_status(app))
             if path== '/api/skill-art-index':return self.send(skill_art_index(app))
             if path.startswith('/api/artwork/'):
