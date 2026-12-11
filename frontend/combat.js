@@ -1455,7 +1455,7 @@ function bossRecordSummary(x){
 let bossSearchBusy=false,bossSearchResult=null,bossSearchMessage='',bossSearchGeneration=0,bossSearchQuery='';
 function bossRecordResult(){
  const rows=bossRecordSummary(bossSearchResult);
- return '<p>'+esc(bossSearchMessage||'Search a local enemy record-name fragment, such as warden or salazar.')+'</p>'+(rows?'<p>'+rows.length+' monster candidates from '+bossSearchResult.checked+' checked paths. Results are bounded; a missing result does not establish absence.</p>'+rows.map((m,i)=>'<details class="army-card"><summary>'+esc(m.name||m.record)+'</summary><p>'+esc(m.record)+'</p><p>Raw database values only — level, difficulty and boss classification unverified.</p>'+bossLevelPanel(i)+Object.entries(m.fields).map(([k,v])=>'<p>'+esc(k)+': '+esc(String(v))+'</p>').join('')+'</details>').join(''):'');
+ return '<p>'+esc(bossSearchMessage||'Search a local enemy record-name fragment, such as warden or salazar.')+'</p>'+(rows?'<p>'+rows.length+' monster candidates from '+bossSearchResult.checked+' checked paths. Results are bounded; a missing result does not establish absence.</p>'+rows.map((m,i)=>'<details class="army-card"><summary>'+esc(m.name||m.record)+'</summary><p>'+esc(m.record)+'</p><p>Raw database values only — level, difficulty and boss classification unverified.</p><p>Raw health preview at assumed level '+bossPreviewLevel+': '+esc(String(bossCandidateEvidence(m,bossPreviewLevel)?.rawHealth??'Unknown'))+' · effective defences and difficulty scaling unknown.</p>'+bossLevelPanel(i)+Object.entries(m.fields).map(([k,v])=>'<p>'+esc(k)+': '+esc(String(v))+'</p>').join('')+'</details>').join(''):'');
 }
 function invalidateBossSearchEvidence(){
  ++bossSearchGeneration;bossSearchResult=null;bossSearchMessage='Target changed; search again.';bossSearchQuery='';
@@ -1688,6 +1688,51 @@ function runSummonArmy(){
  const r=summonArmySchedule(summonArmyOptions,inputs,read('saHorizon'));
  n.innerHTML=r?'<p>Assumed population: '+r.population+' · hypothetical action starts: '+r.starts+'</p>'+r.rows.map(x=>'<p>'+esc(x.name+' · '+x.variant)+': '+x.count+' creatures, '+x.starts+' starts'+(!x.limitKnown?' (limit unresolved)':'')+'</p>').join('')+'<p>Partial, synchronized schedule only. No damage or actual combat prediction.</p>':'<p>Preview blocked: check population totals, all timing fields and event limits.</p>';
 }
+function bossCandidateEvidence(model,level){
+ if(!model||model.class!=='Monster'||model.effectiveStatsVerified!==false||typeof model.record!=='string'||!model.record)return null;
+ const fields=bossLevelPreview(model.fields,level),health=rawEnemyHealthCandidate(model,level);
+ return {record:model.record,level,rawHealth:health?.health??null,defenceFields:fields.filter(x=>/^defensive/.test(x.field)),effectiveHealth:null,effectiveDefence:null,difficulty:null,verified:false};
+}
+function assumedSummonLifecycle(horizon,health,incoming,respawn){
+ // Constant net incoming damage, instantaneous full-health replacement, no healing.
+ if(![horizon,health,incoming,respawn].every(Number.isFinite)||horizon<=0||horizon>3600||health<=0||health>1e12||incoming<0||incoming>1e12||respawn<0.01||respawn>3600)return null;
+ const lifetime=incoming===0?Infinity:health/incoming,cycle=lifetime+respawn;
+ const deaths=incoming===0||lifetime>=horizon?0:Math.ceil((horizon-lifetime)/cycle);
+ const replacements=incoming===0?0:Math.max(0,Math.ceil(horizon/cycle)-1);
+ const cycles=incoming===0?0:Math.floor(horizon/cycle);
+ const aliveSeconds=incoming===0?horizon:cycles*lifetime+Math.min(lifetime,Math.max(0,horizon-cycles*cycle));
+ return {lifetime:Number.isFinite(lifetime)?lifetime:null,deaths,replacements,aliveSeconds,uptime:aliveSeconds/horizon,verified:false,assumed:true};
+}
+function integratedSummonStarts(groups,inputs,horizon,lifecycle){
+ const baseline=summonArmySchedule(groups,inputs,horizon);
+ if(!baseline||!Array.isArray(lifecycle)||lifecycle.length!==inputs.length)return null;
+ const life=new Map(lifecycle.map(x=>[x.id,x]));
+ if(life.size!==inputs.length)return null;
+ const actors=new Map(groups.flatMap(g=>g.actors).map(a=>[a.id,a]));
+ const rows=[];let starts=0;
+ for(const v of inputs){
+ const l=life.get(v.id),a=actors.get(v.id);
+ if(!l||!a)return null;
+ const survival=assumedSummonLifecycle(horizon,l.health,l.incoming,l.respawn);
+ const schedule=summonRotationScenario(a,v.actions,horizon);
+ if(!survival||!schedule)return null;
+ const cycle=survival.lifetime===null?null:survival.lifetime+l.respawn;
+ const active=schedule.events.filter(e=>cycle===null||e.at%cycle<survival.lifetime).length*v.count;
+ starts+=active;
+ rows.push({id:v.id,name:a.name,variant:a.variant,count:v.count,starts:active,deaths:survival.deaths*v.count,replacements:survival.replacements*v.count,uptime:survival.uptime});
+ }
+ return {rows,starts,baselineStarts:baseline.starts,damage:null,verified:false,assumed:true,scope:'Synchronized copies; clocks continue during downtime; constant net incoming damage and instantaneous replacements assumed'};
+}
+function lifecyclePreviewMarkup(){
+ return '<details><summary>Survival and resummoning illustration (experimental)</summary><p>Single creature, constant net incoming damage after mitigation, no healing. Replacement occurs after an assumed delay and restores full health. Does not infer boss attacks or actual summon availability.</p>'+[['Health','health'],['Incoming damage per second','incoming'],['Replacement delay (s)','respawn'],['Window (s)','horizon']].map(([label,key])=>'<label>'+label+'<input id="sl-'+key+'" type="number" min="0" step="any" oninput="clearLifecyclePreview()"></label>').join('')+'<button onclick="runLifecyclePreview()">Calculate hypothetical survival</button><div id="slResult"></div></details>';
+}
+function clearLifecyclePreview(){const n=el('slResult');if(n)n.textContent='Inputs changed; calculate again.'}
+function runLifecyclePreview(){
+ const n=el('slResult');if(!n)return;
+ const read=k=>{const v=el('sl-'+k)?.value;return v==null||v.trim()===''?NaN:Number(v)};
+ const x=assumedSummonLifecycle(read('horizon'),read('health'),read('incoming'),read('respawn'));
+ n.textContent=x?'Hypothetical deaths: '+x.deaths+' · replacements: '+x.replacements+' · active time: '+(x.uptime*100).toFixed(1)+'% (not observed)':'Enter valid explicit assumptions.';
+}
 function encounterScheduleMarkup(plan){
  const rows=encounterScheduleEvidence(plan.sources),show=v=>v==null?'Unknown':esc(String(v));
  return '<details><summary>Automatic attack scheduling evidence ('+rows.length+')</summary><p>Raw skill cooldown is not attack cadence. Summon limits are not per-variant populations. No schedule or DPS is inferred.</p>'+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Attack source</th><th>Raw cooldown (s)</th><th>Reported limit</th><th>Remaining inputs</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.name)+'<br><small>'+show(r.variant)+' · '+show(r.record)+'</small></td><td>'+show(r.cooldown)+'</td><td>'+show(r.reportedLimit)+'</td><td>'+esc(r.issues.join('; '))+'</td></tr>').join('')+'</tbody></table></div>':'<p>No eligible raw attack records yet. Resolve summon rank and creature links first.</p>')+'</details>';
@@ -1714,7 +1759,7 @@ function prepareAutomaticEncounter(){
  const n=el('autoEncounterResult');if(!n||!autoEncounterPlan)return;
  autoEncounterTarget=el('autoEnemy')?.value||'';if(autoEncounterOverride)autoEncounterDifficulty=el('autoDifficulty')?.value||'';
  const x=encounterAutoPlan(autoEncounterPlan,autoEncounterDisabled,autoEncounterTarget,autoEncounterDifficulty);
- n.innerHTML='<div class="boss-notice"><strong>'+ (x.fullKit?'Full-kit candidate plan':'Partial-kit candidate plan')+'</strong><p>'+x.sources.length+' enabled candidate entries · '+x.eligible+' verified scheduling inputs</p><div class="boss-summary"><div><small>Raw damage ranges</small><strong>'+x.audit.rawDamage+'</strong></div><div><small>Raw timing fields</small><strong>'+x.audit.rawTiming+'</strong></div><div><small>Reported summon limits</small><strong>'+x.audit.reportedPopulation+'</strong></div></div><p>Counts represent candidate entries, not distinct summons or verified inputs.</p><p>Automatic calculation blocked:</p>'+x.blockers.map(b=>'<p>• '+esc(b)+'</p>').join('')+'</div>'+encounterReadinessMarkup(x)+encounterScheduleMarkup(x)+summonRotationMarkup(x)+summonArmyMarkup(x)+'<div class="workspace-actions"><button onclick="openRawEncounterDiagnostics()">Inspect raw summon scenario</button><button onclick="switchBossView(1)">Compare hypothetical loadouts</button></div>'+procExpectationMarkup(x.sources);
+ n.innerHTML='<div class="boss-notice"><strong>'+ (x.fullKit?'Full-kit candidate plan':'Partial-kit candidate plan')+'</strong><p>'+x.sources.length+' enabled candidate entries · '+x.eligible+' verified scheduling inputs</p><div class="boss-summary"><div><small>Raw damage ranges</small><strong>'+x.audit.rawDamage+'</strong></div><div><small>Raw timing fields</small><strong>'+x.audit.rawTiming+'</strong></div><div><small>Reported summon limits</small><strong>'+x.audit.reportedPopulation+'</strong></div></div><p>Counts represent candidate entries, not distinct summons or verified inputs.</p><p>Automatic calculation blocked:</p>'+x.blockers.map(b=>'<p>• '+esc(b)+'</p>').join('')+'</div>'+encounterReadinessMarkup(x)+encounterScheduleMarkup(x)+summonRotationMarkup(x)+summonArmyMarkup(x)+lifecyclePreviewMarkup()+'<div class="workspace-actions"><button onclick="openRawEncounterDiagnostics()">Inspect raw summon scenario</button><button onclick="switchBossView(1)">Compare hypothetical loadouts</button></div>'+procExpectationMarkup(x.sources);
  renderSummonRotationInputs();
  const query=el('bossRecordQuery');if(query&&/^[a-zA-Z0-9_ -]{3,48}$/.test(autoEncounterTarget)&&autoEncounterTarget.trim().length>=3){query.value=autoEncounterTarget;query.closest('details').open=true;runBossRecordSearch()}
 }
