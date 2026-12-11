@@ -43,7 +43,9 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .farm-start{border:1px solid #7775;border-radius:10px;padding:14px;margin:12px 0 18px}.farm-start h3{margin:0 0 6px}.farm-shortlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px;margin:12px 0}.farm-shortlist button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;white-space:normal;text-align:left;min-height:88px;overflow-wrap:anywhere}.farm-shortlist strong{font-size:1rem}.farm-shortlist span{font-size:.83rem;opacity:.8}.farm-start-actions,.farm-filter-toggles{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.farm-start-actions button,.farm-filter-toggles button,.farm-search-form button{min-height:44px}.farm-filter-summary{margin:12px 0}.farm-filter-summary summary,.farm-technical summary,.farm-db-search summary{cursor:pointer;padding:8px 0}.farm-filter-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.farm-filter-bar label{min-width:0}.farm-filter-bar select{width:100%}.farm-search-form{display:flex;gap:8px;align-items:center;margin:8px 0}.farm-search-form input{flex:1;min-width:0}.farm-filter-toggles label{display:flex;align-items:center;gap:7px;min-height:44px}.farm-target-card{scroll-margin-top:90px}.farm-mechanics-warning{border-left:2px solid #c2a164;padding:6px 9px}.farm-technical{border-top:1px solid #7774;margin-top:12px}.farm-db-result{border-top:1px solid #7774;padding:12px 0;overflow-wrap:anywhere}.farm-db-result small{display:block;margin:4px 0}.farm-db-result button{min-height:44px}@media(max-width:650px){.farm-start{padding:10px}.farm-shortlist{grid-template-columns:1fr}.farm-shortlist button{min-height:64px}.farm-start-actions button{flex:1 1 120px}.farm-search-form{flex-wrap:wrap}.farm-search-form input{flex-basis:65%}.farm-filter-bar{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .farm-owned-option{border-top:1px solid #7774;padding:12px 0;overflow-wrap:anywhere}.farm-owned-option button,.farm-route-target button,.farm-craft button{min-height:44px}.farm-route-target{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}.farm-route-target span{min-width:0;overflow-wrap:anywhere}.farm-route-target small{display:block;opacity:.75}.farm-craft summary{padding:8px 0;cursor:pointer}.farm-craft{border-top:1px solid #7774;margin-top:10px}.farm-craft p{overflow-wrap:anywhere}@media(max-width:650px){.farm-route-target{align-items:flex-start;flex-wrap:wrap}}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.1.0-dev.22.2-QA</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+
+.farm-workspace-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px;scroll-margin-top:90px}.farm-workspace-nav button{min-height:48px;white-space:normal;overflow-wrap:anywhere}.farm-workspace-nav button[aria-pressed=true]{outline:2px solid #b99b63;outline-offset:-2px;background:#302b20}.farm-material-row{border-top:1px solid #7774;padding:10px 0;overflow-wrap:anywhere}.farm-material-row .ledger-line small{overflow-wrap:anywhere}@media(max-width:650px){.farm-workspace-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.1.0-dev.22.3-QA</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Smart Farming','Boss Encounter','Guide','Settings'];
@@ -1308,6 +1310,11 @@ function runCraftPlan(){
  if(!p){n.textContent='Enter valid recipe batches.';return}
  const rows=(items,trace=false)=>items.map(x=>'<div class="ledger-line"><span>'+esc(craftLabel(x.record))+'<small>'+esc(x.record)+'</small></span><span>×'+x.quantity+'</span></div>'+(trace?farmGraphControl(x.record):'')).join('')||'<p>None in this calculation.</p>';
  n.innerHTML='<p><strong>'+esc(p.complete?'Resolved material scenario':'Partial material scenario')+'</strong> · not verified craftability</p><h3>Materials to obtain (after reported stock)</h3>'+rows(p.needed,true)+'<h3>Reported stock allocated</h3>'+rows(p.used)+'<p>Raw recipe cost subtotal: '+esc(String(p.cost??'Unknown'))+'</p><h3>Recipe steps</h3>'+p.steps.map(x=>'<p>'+esc(recipeEvidence.recipes[x.record]?.name||x.record)+' ×'+x.batches+' · '+esc(recipeLearning(x.record,recipeEvidence,recipePool))+'</p>').join('')+p.alternatives.map((x,i)=>'<label>Alternative for '+esc(x.id)+'<select data-choice="'+i+'"><option value="">Choose one</option>'+x.options.map(v=>'<option value="'+esc(v)+'" '+(x.selected===v?'selected':'')+'>'+esc(craftLabel(v))+'</option>').join('')+'</select></label>').join('')+p.issues.map(x=>'<p class="muted">'+esc(x)+'</p>').join('')+(stock.unknown.length?'<p>Some reported stack counts are missing or ambiguous; excluded from usable stock.</p>':'')+'<p>Unreported materials are not proven absent. Costs and shortages are conditional on this plan.</p>';
+ if(p.complete&&p.needed.length&&!mobileMode()){
+ const context={identity:farmMaterialKey(),recipe:craftRecipe,pool:recipePool,batches:Number(el('craftBatches').value),stockUsed:el('craftStock').checked,expanded:el('craftExpand').checked};
+ const button=document.createElement('button'),msg=document.createElement('p');button.type='button';button.textContent='Save missing materials to Smart Farming';msg.setAttribute('role','status');
+ button.addEventListener('click',()=>{msg.textContent=farmSaveMaterials(p,context)});n.append(button,msg);
+ }
  n.querySelectorAll('[data-choice]').forEach(node=>node.addEventListener('change',()=>{craftChoices[p.alternatives[Number(node.dataset.choice)].id]=node.value;runCraftPlan()}));
 }
 function recipeGraphMarkup(record,evidence){
@@ -3767,7 +3774,7 @@ function wishButton(record){
  return '<button data-wish="'+esc(k)+'" aria-pressed="'+on+'" onclick="toggleWish(this.dataset.wish)">'+(on?'Remove target':'Track target')+'</button>';
 }
 let wishRecords=[];
-function inspectWish(n){const x=wishRecords[n];if(!x)return;++lookupGeneration;hideHover();const d=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x);if(!d.open)d.showModal();d.scrollTop=0;hydrateArt()}
+function inspectWish(n){const x=wishRecords[n];if(!x)return;++lookupGeneration;hideHover();const d=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x)+farmCraftControl(x.record)+farmGraphControl(x.record);if(!d.open)d.showModal();d.scrollTop=0;hydrateArt()}
 function wishListHtml(){
  const owned=new Set([...(S.inventory||[]).map(i=>i.fields?.basename),...(S.data.equipment||[]).map(i=>i.basename||i.fields?.basename)].filter(Boolean).map(x=>String(x).toLowerCase()));
  wishRecords=[];const a=wishes();
@@ -3945,7 +3952,7 @@ function farmRouteGroups(rows){
 }
 function farmRouteSummary(rows){
  const groups=farmRouteGroups(rows);
- return '<details class="farm-card"><summary>Accessible farming shortlist · '+groups.length+' areas</summary><p>Grouped by manually confirmed area access and eligible indexed tier. These are route leads, not confirmed enemy drops. Order follows build relevance hints, not travel time or expected drop rate.</p>'+(groups.length?groups.map(g=>'<div class="army-card"><strong>'+esc(g.area)+'</strong>'+g.targets.map(t=>'<div class="farm-route-target"><span>'+esc(t.name)+'<small>'+esc(t.enemy)+' · equip level '+esc(t.level)+'</small></span>'+(Number.isInteger(t.n)?'<button onclick="farmJumpToTarget('+t.n+')">Review target</button>':'')+'</div>').join('')+'</div>').join(''):'<p>No eligible accessible route leads. Check access and item tiers first.</p>')+'</details>';
+ return '<details class="farm-card" '+(farmWorkspaceView==='Farming plan'?'open':'')+'><summary>Accessible farming shortlist · '+groups.length+' areas</summary><p>Grouped by manually confirmed area access and eligible indexed tier. These are route leads, not confirmed enemy drops. Order follows build relevance hints, not travel time or expected drop rate.</p>'+(groups.length?groups.map(g=>'<div class="army-card"><strong>'+esc(g.area)+'</strong>'+g.targets.map(t=>'<div class="farm-route-target"><span>'+esc(t.name)+'<small>'+esc(t.enemy)+' · equip level '+esc(t.level)+'</small></span>'+(Number.isInteger(t.n)?'<button onclick="farmJumpToTarget('+t.n+')">Review target</button>':'')+'</div>').join('')+'</div>').join(''):'<p>No eligible accessible route leads. Check access and item tiers first.</p>')+'</details>';
 }
 function farmTargetStatus({exactTier,routeNote,open,base,future,unresolved}){
  if(exactTier)return 'Already owned';
@@ -4159,9 +4166,62 @@ function farmQuickTitle(n,name,record){
 }
 function focusFarmItem(e,n){const rect=e.currentTarget.getBoundingClientRect();hoverItem({clientX:rect.left,clientY:rect.bottom},n,'farm',true)}
 function farmInspect(n){const x=farmVariants[n];if(!x)return;++lookupGeneration;hideHover();const d=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x)+farmCraftControl(x.record)+farmGraphControl(x.record);if(!d.open)d.showModal();d.scrollTop=0;hydrateArt()}
+let farmWorkspaceView='Equipment',farmWorkspaceIdentity=null,farmPlanTracked=false;
+function farmViewName(value){return ['Equipment','Blueprints','Materials','Farming plan'].includes(value)?value:'Equipment'}
+function farmSelectView(value){
+ farmWorkspaceView=farmViewName(value);render();el('farmWorkspaceNav')?.scrollIntoView({block:'start'});
+}
+function farmPlanRows(rows,tracked,only){
+ const keys=new Set(tracked||[]);
+ return rows.filter(r=>!only||!!r.base&&keys.has(r.base.record));
+}
+function farmPlanPanel(d,curated){
+ const rows=curated?farmRows(d):[],keys=wishes(),selected=farmPlanRows(rows,keys,farmPlanTracked);
+ const waiting=selected.filter(r=>r.status!=='Review route');
+ const difficulty=farmAccess().difficulty||'Normal';
+ return card('<h2>Farming plan · '+esc(difficulty)+'</h2><p>Group accessible leads by destination; use the checklist for exact tracked records. This is not an optimized travel route or a verified drop schedule.</p><div class="filters"><label>Difficulty<select onchange="farmDifficulty(this.value)">'+opts(['Normal','Veteran','Elite','Ultimate'],difficulty)+'</select></label><label><input type="checkbox" '+(farmPlanTracked?'checked':'')+' onchange="farmPlanTracked=this.checked;render()"> Tracked curated targets only</label></div>'+(!curated?'<p>Curated destination groups currently cover Cabalist only. The exact-record checklist remains available.</p>':'')+farmRouteSummary(selected)+'<details><summary>Targets needing review · '+waiting.length+'</summary>'+waiting.map(r=>'<div class="farm-route-target"><span>'+esc(r.x.name)+'<small>'+esc(farmPriorityLabel(r))+' · '+esc(r.x.area)+'</small></span><button onclick="farmJumpToTarget('+r.n+')">Review target</button></div>').join('')+(!waiting.length?'<p>No additional curated targets in this selection.</p>':'')+'</details>')+farmingJournal()+farmMaterialPanel(true);
+}
+function farmMaterialSnapshot(raw){
+ if(raw===null)return {ok:true,value:null};
+ try{
+  const v=JSON.parse(raw);
+  if(v?.schema!==1||!craftingRecordKey(v.recipe)||!['softcore','hardcore'].includes(v.pool)||!Number.isSafeInteger(v.batches)||v.batches<1||v.batches>100||typeof v.stockUsed!=='boolean'||typeof v.expanded!=='boolean'||!Array.isArray(v.items)||v.items.length>250||!v.items.length||!Number.isSafeInteger(v.created)||v.created<0)return {ok:false,value:null};
+  const seen=new Set();
+  for(const x of v.items){if(!craftingRecordKey(x?.record)||seen.has(x.record)||!Number.isSafeInteger(x.quantity)||x.quantity<1||x.quantity>100000000)return {ok:false,value:null};seen.add(x.record)}
+  return {ok:true,value:v};
+ }catch(e){return {ok:false,value:null}}
+}
+function farmMaterialKey(){return wishKey()+':material-plan-v1'}
+function farmReadMaterials(){try{return farmMaterialSnapshot(localStorage.getItem(farmMaterialKey()))}catch(e){return {ok:false,value:null}}}
+function farmSaveMaterials(plan,context){
+ if(!plan?.complete||!Array.isArray(plan.needed)||!plan.needed.length||context.identity!==farmMaterialKey())return 'Recalculate a resolved plan for the current character first.';
+ const state=farmReadMaterials();
+ if(!state.ok)return 'Existing material plan is unreadable; not overwritten.';
+ if(state.value&&!confirm('Replace the saved material checklist with this calculation?'))return 'Existing checklist retained.';
+ const value={schema:1,recipe:context.recipe,pool:context.pool,batches:context.batches,stockUsed:context.stockUsed,expanded:context.expanded,created:Date.now(),items:plan.needed.map(x=>({record:x.record,quantity:x.quantity}))};
+ const raw=JSON.stringify(value);if(!farmMaterialSnapshot(raw).ok)return 'Material plan exceeds supported bounds.';
+ try{localStorage.setItem(farmMaterialKey(),raw);return 'Saved to Smart Farming → Materials. Quantities are a calculation snapshot.'}catch(e){return 'Unable to save checklist.'}
+}
+function farmClearMaterials(){
+ const state=farmReadMaterials();if(!state.ok||!state.value||!confirm('Clear this saved material checklist?'))return;
+ try{localStorage.removeItem(farmMaterialKey());render()}catch(e){alert('Unable to clear checklist.')}
+}
+function farmMaterialPanel(compact=false){
+ const state=farmReadMaterials(),v=state.value;
+ if(!state.ok)return card('<h2>Material checklist</h2><p class="warn">Saved material plan is unreadable. Existing data has been preserved.</p>');
+ if(!v)return card('<h2>Material checklist</h2><p>Calculate a resolved recipe plan in Blueprints, then save its missing-material list here.</p>'+(!mobileMode()?'<button onclick="farmSelectView(\'Blueprints\')">Open Blueprints</button>':'') );
+ return card('<h2>Material checklist · '+v.items.length+' records</h2><p>'+esc(craftLabel(v.recipe))+' · '+v.batches+' recipe batch(es) · '+esc(v.pool)+' · '+esc(new Date(v.created).toLocaleString())+'</p><p class="muted">'+(v.stockUsed?'After reported stock at calculation time.':'Without inventory subtraction.')+' '+(v.expanded?'Unique intermediate recipes expanded.':'Direct ingredients only.')+' Snapshot only; quantities do not update when inventory changes. Recalculate before crafting.</p>'+v.items.map(x=>'<div class="farm-material-row"><div class="ledger-line"><span>'+esc(craftLabel(x.record))+'<small>'+esc(x.record)+'</small></span><strong>×'+x.quantity+'</strong></div>'+farmGraphControl(x.record)+'</div>').join('')+'<div class="filters">'+(!mobileMode()?'<button onclick="farmSelectView(\'Blueprints\')">Recalculate in Blueprints</button>':'')+'<button onclick="farmClearMaterials()">Clear checklist</button></div>');
+}
 function farmingWorkspace(d){
  const classes=(d.character.masteries||[]).map(m=>String(m.name).toLowerCase()).sort().join('/');
- return card('<div class="workspace-title"><small>ACQUISITION PLANNER</small><h2>Smart Farming</h2><p>Choose a target, check its route and compare the indexed tier against your gear.</p><div class="workspace-actions"><button onclick="switchTab(\'Equipment\')">Current equipment</button><button onclick="switchTab(\'Build advice\')">Build settings</button></div></div>')+(classes==='necromancer/occultist'?farmPanel(d)+farmDiscoveryPanel(d)+farmDatabaseSearchPanel()+campaignEvidence(d):card('<h3>Build coverage</h3><p>Curated routes currently target Cabalist summoners. No other mastery-specific farming ranking is claimed.</p>'))+farmingJournal();
+ const identity=wishKey();if(farmWorkspaceIdentity!==identity){farmWorkspaceIdentity=identity;farmWorkspaceView='Equipment';farmPlanTracked=false;farmResetView()}
+ const curated=classes==='necromancer/occultist',views=mobileMode()?['Equipment','Materials','Farming plan']:['Equipment','Blueprints','Materials','Farming plan'];
+ if(!views.includes(farmWorkspaceView))farmWorkspaceView='Equipment';
+ const heading=card('<div class="workspace-title"><small>ACQUISITION PLANNER</small><h2>Smart Farming</h2><p>Find gear, plan crafting and organise your next farming session.</p><div class="workspace-actions"><button onclick="switchTab(\'Equipment\')">Current equipment</button><button onclick="switchTab(\'Build advice\')">Build settings</button></div></div><nav id="farmWorkspaceNav" class="farm-workspace-nav" aria-label="Smart Farming views">'+views.map(v=>'<button type="button" aria-pressed="'+(farmWorkspaceView===v)+'" data-view="'+esc(v)+'" onclick="farmSelectView(this.dataset.view)">'+esc(v)+'</button>').join('')+'</nav>');
+ if(farmWorkspaceView==='Blueprints')return heading+recipePanel()+farmDatabaseSearchPanel();
+ if(farmWorkspaceView==='Materials')return heading+farmMaterialPanel()+farmDatabaseSearchPanel();
+ if(farmWorkspaceView==='Farming plan')return heading+farmPlanPanel(d,curated)+campaignEvidence(d);
+ return heading+(classes==='necromancer/occultist'?farmPanel(d)+farmDiscoveryPanel(d)+farmDatabaseSearchPanel()+campaignEvidence(d):card('<h3>Build coverage</h3><p>Curated routes currently target Cabalist summoners. Other builds can use the local database search and checklist without mastery-specific ranking.</p>')+farmDatabaseSearchPanel())+farmingJournal();
 }
 let encounterAutoLoadKey=null;
 function autoLoadEncounterModels(){
@@ -4184,7 +4244,7 @@ function farmVisibleRows(rows,filters,tracked){
 function farmReviewNow(rows){return rows.filter(r=>r.status==='Review route'&&r.open===true&&!!r.base&&!r.x.routeNote).slice(0,3)}
 function farmResetView(){farmFilter='All';farmQuery='';farmAreaFilter='All';farmSlotFilter='All';farmTrackedOnly=false;farmAccessibleOnly=false}
 function farmApplySearch(){farmQuery=String(el('farmTargetSearch')?.value||'').trim().slice(0,100);render()}
-function farmJumpToTarget(n){farmResetView();render();const target=el('farm-target-'+n);if(target){target.scrollIntoView({block:'start'});target.querySelector('button')?.focus({preventScroll:true})}}
+function farmJumpToTarget(n){farmWorkspaceView='Equipment';farmResetView();render();const target=el('farm-target-'+n);if(target){target.scrollIntoView({block:'start'});target.querySelector('button')?.focus({preventScroll:true})}}
 function farmStartPanel(rows){
  const now=farmReviewNow(rows),waiting=rows.filter(r=>r.status==='Access unconfirmed').length,owned=rows.filter(r=>r.status==='Already owned').length;
  return '<section class="farm-start"><h3>What should I review first?</h3><p class="muted">Based on your level, build and confirmed area access. These are leads, not guaranteed upgrades or fastest routes.</p>'+
