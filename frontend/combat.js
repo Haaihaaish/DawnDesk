@@ -1716,6 +1716,30 @@ function summonArmySchedule(groups,inputs,horizon){
  return {rows,starts,population,groups:groups.map(g=>({name:g.name,selected:totals.get(g.id)||0,reportedLimit:g.reportedLimit})),assumed:true,verified:false,damage:null,scope:'Synchronized copies of each selected variant, no live population or AI inference'};
 }
 let summonArmyOptions=[],unifiedPreparedPlan=null;
+function encounterAssumptionSuggestions(groups,gear){
+ const population=[],cooldowns=[];
+ for(const g of groups||[]){
+ if(g.actors.length===1&&Number.isSafeInteger(g.reportedLimit)&&g.reportedLimit>0&&g.reportedLimit<=1000)population.push({id:g.actors[0].id,value:g.reportedLimit,basis:'Assume full reported capacity of the single resolved variant'});
+ for(const a of g.actors)for(const x of a.actions)if(Number.isFinite(x.cooldown)&&x.cooldown>0&&x.cooldown<=3600)cooldowns.push({actor:a.id,id:x.id,value:x.cooldown,basis:'Raw cooldown field, not observed attack cadence'});
+ }
+ const v=gear?.sums?.All;
+ return {population,cooldowns,bonus:Number.isFinite(v)&&v>=0&&v<=10000?v:null,verified:false};
+}
+function applyEncounterSuggestions(kind){
+ if(!unifiedPreparedPlan)return;
+ const x=encounterAssumptionSuggestions(summonArmyOptions,petReportEvidence().gear),actors=summonArmyOptions.flatMap(g=>g.actors);
+ let count=0;
+ const fill=(id,value)=>{const n=el(id);if(n&&n.value.trim()===''){n.value=String(value);count++}};
+ if(kind==='population')for(const p of x.population){const i=actors.findIndex(a=>a.id===p.id),n=el('sa-'+i+'-count');if(n&&n.value==='0'){n.value=String(p.value);count++}}
+ if(kind==='cooldown')for(const p of x.cooldowns){const i=actors.findIndex(a=>a.id===p.actor),j=actors[i]?.actions.findIndex(a=>a.id===p.id);fill('sa-'+i+'-'+j+'-cd',p.value)}
+ if(kind==='bonus'&&x.bonus!==null)fill('us-bonus',x.bonus);
+ clearSummonArmy();
+ const n=el('usSuggestionStatus');if(n)n.textContent=count+' assumption fields filled. Review before calculation; no verified values inferred.';
+}
+function encounterSuggestionMarkup(){
+ const x=encounterAssumptionSuggestions(summonArmyOptions,petReportEvidence().gear);
+ return '<details><summary>Fill supported assumptions (optional)</summary><p>Explicit opt-in only. Existing nonblank timing and bonus fields are preserved. Population fill replaces zero only for a single resolved variant with an unambiguous reported limit; zero may be an intentional exclusion, so review the selection. No split across variants is inferred.</p><button type="button" onclick="applyEncounterSuggestions(\'population\')">Assume full single-variant capacity ('+x.population.length+')</button> <button type="button" onclick="applyEncounterSuggestions(\'cooldown\')">Copy raw cooldown candidates ('+x.cooldowns.length+')</button> <button type="button" onclick="applyEncounterSuggestions(\'bonus\')">Copy reported all-pet percentage ('+esc(String(x.bonus??'Unknown'))+')</button><p id="usSuggestionStatus" role="status"></p><p>Action lock, first activation, actual creature counts, survival and target defences still need explicit assumptions. Raw cooldown is not attack cadence.</p></details>';
+}
 function unifiedInputMarkup(){
  const fields=[['Target health','health'],['Target armour','armour'],['Armour absorption %','absorption']];
  const field=(label,id)=>'<label>'+label+'<input id="'+id+'" type="number" step="any" oninput="clearSummonArmy()"></label>';
@@ -1724,7 +1748,7 @@ function unifiedInputMarkup(){
 function summonArmyMarkup(plan){
  const groups=summonArmyGroups(plan.sources);summonArmyOptions=groups;unifiedPreparedPlan=plan;
  const actors=groups.flatMap(g=>g.actors);
- return '<details><summary>Simultaneous summon schedule (experimental)</summary><p>Specify counts for each variant and timing for all selected attacks. Copies of one variant start in sync. Shared reported limits constrain the combined population where unambiguous; unresolved limits do not verify eligibility. Excluded sources, including unlinked item grants, are not simulated.</p>'+(actors.length?groups.map(g=>'<section class="army-card"><strong>'+esc(g.name)+'</strong><p>Shared reported limit: '+esc(String(g.reportedLimit??'Unknown'))+'</p>'+g.actors.map(a=>{const i=actors.indexOf(a);return '<details><summary>'+esc(a.variant)+'</summary><label>Assumed population<input id="sa-'+i+'-count" type="number" min="0" max="1000" value="0" oninput="clearSummonArmy()"></label><details><summary>Survival assumptions (for unified damage only)</summary>'+[['Pet health','health'],['Net incoming damage / s','incoming'],['Replacement delay (s)','respawn']].map(([label,key])=>'<label>'+label+'<input id="us-'+i+'-'+key+'" type="number" step="any" oninput="clearSummonArmy()"></label>').join('')+'</details>'+a.actions.map((x,j)=>'<p>'+esc(x.record)+' · raw cooldown '+esc(String(x.cooldown??'Unknown'))+'</p>'+[['Cooldown','cd'],['Action lock','lock'],['First activation','first']].map(([label,key])=>'<label>'+label+' (s)<input id="sa-'+i+'-'+j+'-'+key+'" type="number" step="any" min="0" max="3600" oninput="clearSummonArmy()"></label>').join('')).join('')+'</details>'}).join('')+'</section>').join('')+'<label>Window (s)<input id="saHorizon" type="number" min="0.01" max="3600" value="30" oninput="clearSummonArmy()"></label><button onclick="runSummonArmy()">Preview simultaneous starts</button><div id="saResult"></div>'+unifiedInputMarkup():'<p>No linked attack variants available.</p>')+'</details>';
+ return '<details><summary>Simultaneous summon schedule (experimental)</summary><p>Specify counts for each variant and timing for all selected attacks. Copies of one variant start in sync. Shared reported limits constrain the combined population where unambiguous; unresolved limits do not verify eligibility. Excluded sources, including unlinked item grants, are not simulated.</p>'+(actors.length?groups.map(g=>'<section class="army-card"><strong>'+esc(g.name)+'</strong><p>Shared reported limit: '+esc(String(g.reportedLimit??'Unknown'))+'</p>'+g.actors.map(a=>{const i=actors.indexOf(a);return '<details><summary>'+esc(a.variant)+'</summary><label>Assumed population<input id="sa-'+i+'-count" type="number" min="0" max="1000" value="0" oninput="clearSummonArmy()"></label><details><summary>Survival assumptions (for unified damage only)</summary>'+[['Pet health','health'],['Net incoming damage / s','incoming'],['Replacement delay (s)','respawn']].map(([label,key])=>'<label>'+label+'<input id="us-'+i+'-'+key+'" type="number" step="any" oninput="clearSummonArmy()"></label>').join('')+'</details>'+a.actions.map((x,j)=>'<p>'+esc(x.record)+' · raw cooldown '+esc(String(x.cooldown??'Unknown'))+'</p>'+[['Cooldown','cd'],['Action lock','lock'],['First activation','first']].map(([label,key])=>'<label>'+label+' (s)<input id="sa-'+i+'-'+j+'-'+key+'" type="number" step="any" min="0" max="3600" oninput="clearSummonArmy()"></label>').join('')).join('')+'</details>'}).join('')+'</section>').join('')+encounterSuggestionMarkup()+'<label>Window (s)<input id="saHorizon" type="number" min="0.01" max="3600" value="30" oninput="clearSummonArmy()"></label><button onclick="runSummonArmy()">Preview simultaneous starts</button><div id="saResult"></div>'+unifiedInputMarkup():'<p>No linked attack variants available.</p>')+'</details>';
 }
 function clearSummonArmy(){for(const id of ['saResult','usResult']){const n=el(id);if(n)n.textContent='Inputs changed; calculate again.'}}
 function readSummonArmyInputs(read,modifiers){
