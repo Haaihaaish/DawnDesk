@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.90"
+VERSION = "0.91"
 
 def configure_workspace(app):
     import os
@@ -873,6 +873,42 @@ def boss_record_evidence(key,fields):
     if fields.get("Class")!="Monster":return None
     return {"record":key,"name":fields.get("description") or fields.get("monsterName") or key,"class":"Monster","fields":{k:v for k,v in fields.items() if isinstance(v,str) and len(v)<=16000 and re.match(r"^(character|defensive|monster|difficulty|skillName|skillLevel|controller|charLevel|offensive|racial|templateName)",k)},"effectiveStatsVerified":False}
 
+def complete_index_search(app,query,enemy_only=False):
+    """Bounded literal search of the effective campaign projection."""
+    import sqlite3
+    from contextlib import closing
+    if not isinstance(query,str) or not re.fullmatch(r"[a-zA-Z0-9_ -]{3,48}",query) or len(query.strip())<3:
+        raise ValueError("Enter a 3–48 character search fragment.")
+    query=query.strip().lower()
+    path=app.ROOT/"complete-index"/"grimdawn-index.sqlite"
+    unavailable={"available":False,"matches":[],"truncated":False,"verified":False,"note":"Optional campaign index unavailable; existing caches retained."}
+    if not path.is_file():return unavailable
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
+            db.execute("PRAGMA query_only=ON")
+            db.execute("PRAGMA trusted_schema=OFF")
+            deadline=time.monotonic()+2
+            db.set_progress_handler(lambda:int(time.monotonic()>deadline),1000)
+            cols={row[1] for row in db.execute("PRAGMA table_info(effective)")}
+            if not {"key","layer"}<=cols:return unavailable
+            sql="""SELECT s.key,s.layer,substr(s.name,1,512),s.class
+                FROM effective e JOIN source s ON s.key=e.key AND s.layer=e.layer
+                WHERE s.layer IN ('base','gdx1','gdx2','gdx3')
+                AND (instr(lower(coalesce(s.name,'')),?)>0 OR instr(s.key,?)>0)"""
+            if enemy_only:sql+=" AND s.class='Monster' AND s.key LIKE 'records/creatures/enemies/%'"
+            sql+=" ORDER BY s.key,s.layer LIMIT 51"
+            rows=db.execute(sql,(query.replace("_"," "),query.replace(" ","_"))).fetchall()
+            matches=[]
+            for row in rows[:50]:
+                if pet_record_key(row[0])!=row[0]:continue
+                identities=db.execute("SELECT layer FROM effective WHERE key=? LIMIT 2",(row[0],)).fetchall()
+                if len(identities)!=1:continue
+                sources=db.execute("SELECT key FROM source WHERE key=? AND layer=? LIMIT 2",(row[0],row[1])).fetchall()
+                if len(sources)!=1:continue
+                matches.append(dict(zip(("key","layer","name","class"),row)))
+            return {"available":True,"matches":matches,"truncated":len(rows)>50,"verified":False,"note":"Literal name/path candidates in effective campaign projection; no drop, entitlement or effective-stat claims."}
+    except (sqlite3.Error,OSError):return unavailable
+
 def complete_index_query(app,key):
     """Optional local campaign projection. Never create or mutate the supplied database."""
     import sqlite3
@@ -885,13 +921,15 @@ def complete_index_query(app,key):
         with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
             db.execute("PRAGMA query_only=ON")
             db.execute("PRAGMA trusted_schema=OFF")
+            deadline=time.monotonic()+2
+            db.set_progress_handler(lambda:int(time.monotonic()>deadline),1000)
             # Discover projection columns rather than assuming a particular effective view layout.
             cols={r[1] for r in db.execute("PRAGMA table_info(effective)")}
             if not {"key","layer"}<=cols:return {"available":False,"record":key,"note":"Unsupported effective projection schema; existing caches retained."}
-            rows=db.execute("SELECT s.key,s.layer,s.name,s.class FROM effective e JOIN source s ON s.key=e.key AND s.layer=e.layer WHERE e.key=? LIMIT 2",(key,)).fetchall()
+            rows=db.execute("SELECT s.key,s.layer,s.name,s.class FROM effective e JOIN source s ON s.key=e.key AND s.layer=e.layer WHERE e.key=? AND s.layer IN ('base','gdx1','gdx2','gdx3') LIMIT 2",(key,)).fetchall()
             if len(rows)!=1:return {"available":True,"record":key,"match":None,"ambiguous":len(rows)>1,"verified":False}
             row=rows[0]
-            links=db.execute("SELECT source,field,ordinal,kind FROM edges WHERE target=? LIMIT 101",(key,)).fetchall()
+            links=db.execute("SELECT source,field,ordinal,kind FROM edges WHERE target=? ORDER BY source,field,ordinal LIMIT 101",(key,)).fetchall()
             return {"available":True,"record":key,"match":dict(zip(("key","layer","name","class"),row)),"references":[dict(zip(("source","field","ordinal","kind"),r)) for r in links[:100]],"truncated":len(links)>100,"verified":False,"note":"Campaign projection and raw reference evidence only, not drop rates or effective combat values."}
     except (sqlite3.Error,OSError):
         return {"available":False,"record":key,"note":"Optional complete index unreadable or incompatible; existing caches retained."}
@@ -911,12 +949,15 @@ def boss_record_query(app,c,query):
     if len(fragment)<3:raise ValueError("Search fragment too short.")
     paths=boss_alias_records(fragment)
     if not paths:
+        indexed=complete_index_search(app,query,enemy_only=True)
+        paths=[row['key'] for row in indexed['matches']]
+    if not paths:
         raw=skill_batch_command(app,c,'q recordname~"'+fragment+'"\n'+"qn\n"*20,360)
         paths=boss_candidate_paths(raw)
     keys=paths[:20]
     parsed=parse_batch_records(skill_batch_command(app,c,"\n".join("db "+key for key in keys),360),keys) if keys else {}
     models=[row for k in keys if (row:=boss_record_evidence(k,parsed.get(k,{}))) is not None]
-    return {"schema":1,"query":fragment,"candidates":len(paths),"checked":len(keys),"models":models,"limited":True,"note":"Exact known campaign aliases or bounded record-name search, not a comprehensive boss catalogue. Monster records are candidates, not verified bosses. Effective level and difficulty statistics are not calculated."}
+    return {"schema":1,"query":fragment,"candidates":len(paths),"checked":len(keys),"models":models,"limited":True,"note":"Exact known campaign aliases, indexed display-name candidates or bounded record-name search, not a comprehensive boss catalogue. Monster records are candidates, not verified bosses. Effective level and difficulty statistics are not calculated."}
 
 def pet_combat_models(data):
     """Exact root -> creature -> attack evidence; never assume array index or frequency."""
@@ -1120,6 +1161,12 @@ def live_update_handler(app, updater=None):
             if path== '/api/database-health':return self.send(database_health(app))
             if path== '/api/auxiliary-item-index':return self.send(read_json_file(app.ROOT/'auxiliary-item-index.json',{}))
             if path== '/api/blueprint-status':return self.send(blueprint_status(app))
+            if path== '/api/complete-index-search':
+                from urllib.parse import parse_qs
+                query=parse_qs(urlparse(self.path).query).get("q",[""])[0]
+                try:result=complete_index_search(app,query)
+                except ValueError:return self.send({"available":False,"matches":[],"note":"Invalid search fragment."})
+                return self.send(result)
             if path== '/api/complete-index-record':
                 from urllib.parse import parse_qs
                 key=parse_qs(urlparse(self.path).query).get("record",[""])[0]
@@ -1309,6 +1356,28 @@ if __name__=="__main__":
             assert result["match"]["name"]=="Current" and result["match"]["layer"]=="gdx3"
             assert len(result["references"])==1 and not result["verified"]
             assert complete_index_query(app_fixture,"records/items/missing.dbr")["match"] is None
+            assert complete_index_search(app_fixture,"Current")["matches"][0]["layer"]=="gdx3"
+            assert not complete_index_search(app_fixture,"Old")["matches"]
+            assert not complete_index_search(app_fixture,"Current",True)["matches"]
+            with sqlite3.connect(target/"grimdawn-index.sqlite") as db:
+                enemy="records/creatures/enemies/boss&quest/cultistdungeon_sectleader.dbr"
+                db.execute("INSERT INTO source VALUES(?,?,?,?)",(enemy,"base","Salazar Blade","Monster"))
+                db.execute("INSERT INTO effective VALUES(?,?)",(enemy,"base"))
+                db.execute("INSERT INTO source VALUES(?,?,?,?)",("records/items/crucible.dbr","crucible1","Salazar","Item"))
+                db.execute("INSERT INTO effective VALUES(?,?)",("records/items/crucible.dbr","crucible1"))
+            before=(target/"grimdawn-index.sqlite").read_bytes()
+            assert [x["key"] for x in complete_index_search(app_fixture,"Salazar",True)["matches"]]==[enemy]
+            assert len(complete_index_search(app_fixture,"Salazar")["matches"])==1
+            assert complete_index_query(app_fixture,"records/items/crucible.dbr")["match"] is None
+            assert before==(target/"grimdawn-index.sqlite").read_bytes()
+            try:complete_index_search(app_fixture,"abc';DROP TABLE source")
+            except ValueError:pass
+            else:raise AssertionError("Unsafe query accepted")
+            with sqlite3.connect(target/"grimdawn-index.sqlite") as db:
+                db.execute("INSERT INTO effective VALUES(?,?)",(enemy,"base"))
+            assert complete_index_search(app_fixture,"Salazar",True)["matches"]==[]
+            assert complete_index_query(app_fixture,enemy)["ambiguous"]
+            assert not complete_index_search(types.SimpleNamespace(ROOT=Path(folder)/"missing"),"Salazar")["available"]
         assert boss_alias_records("salazar")==["records/creatures/enemies/boss&quest/cultistdungeon_sectleader.dbr"]
         assert len(boss_alias_records("warden_krieg"))==2
         assert boss_alias_records("unknown")==[]
