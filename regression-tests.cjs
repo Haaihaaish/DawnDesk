@@ -2021,3 +2021,20 @@ assert.match(js,/farmDatabaseSearchPanel\(\)\+campaignEvidence/);
 assert.match(js,/farm-technical/);
 assert.match(js,/farmTrackedOnly/);
 }
+
+{
+const f=new Function('farmRollTradeoffs','buildRelevant','buildFocus','buildDamage','buildSkill',extract('farmOwnedReview','farmOwnedOptions')+'return farmOwnedReview')((a,b)=>b.trade,r=>r.scope==='pet','Pet & summon','Aether','Raise Skeletons');
+const trade={gains:[{scope:'pet',label:'Pet damage',delta:10},{scope:'player',label:'Health',delta:10}],losses:[{}],unmatched:[{}],mechanics:[{matched:false}],triggers:[{}]};
+const x=f({readable:true},{readable:true,trade},['Physique']);
+assert.equal(x.gains.length,1);assert.equal(x.warnings.length,5);assert.equal(x.verified,false);
+assert.equal(f({readable:false},{readable:true,trade},[]),null);
+assert.equal(f({readable:true},{readable:true,trade:{...trade,gains:[]}},[]),null);
+const g=new Function(extract('craftingRecordKey','craftingStock')+extract('recipeLearning','recipeGraphMarkup')+extract('farmExactRecipes','farmCraftControl')+'return farmExactRecipes')();
+const key=x=>'records/items/'+x+'.dbr',item=key('target'),a=key('a'),b=key('b'),c=key('c'),d=key('d');
+const recipe=(record,output,kind='ItemArtifact')=>({record,name:record,output:[{record:output,resolved:true,kind}],forcedOutput:[],outputQuantity:1});
+const e={available:true,recipes:{[a]:recipe(a,item),[b]:recipe(b,item),[c]:recipe(c,item,'LootTable'),[d]:{...recipe(d,item),forcedOutput:[{}]}},known:{softcore:[b]}};
+assert.deepEqual(g(item,e,'softcore').map(x=>x.key),[b,a]);assert.equal(g(item,e,'hardcore')[0].learning,'Unknown');assert.equal(g(item,{...e,available:false},'softcore').length,0);
+const rows=new Function(extract('farmVisibleRows','farmResetView')+'return farmVisibleRows')();
+assert.equal(rows([{x:{area:'A',slot:'Head'},status:'Review route'},{x:{area:'B',slot:'Head'},status:'Review route'}],{status:'All',slot:'All',area:'B'},[]).length,1);
+assert.match(js,/farmOwnedPanel\(\)\+card/);assert.match(js,/farmCraftControl\(r.base.record\)/);assert.match(js,/farmCraftControl\(r.record\)/);assert.match(js,/farmAreaFilter/);
+}
