@@ -1321,6 +1321,11 @@ function calibrationContextMatch(entry,source,conditions){
  const a=calibrationConditions(entry?.conditions),b=calibrationConditions(conditions);
  return !!a&&!!b&&entry.source===source&&Object.keys(a).every(k=>a[k]===b[k]);
 }
+function calibrationMatchReview(entries,source,conditions){
+ if(!calibrationConditions(conditions)||typeof source!=='string'||!source)return {matches:0,status:'Context incomplete',applied:false};
+ const matches=(entries||[]).filter(e=>calibrationContextMatch(e,source,conditions));
+ return {matches:matches.length,status:matches.length===1?'One self-declared matching set; review only':matches.length>1?'Multiple matching sets; review required':'No matching set',applied:false};
+}
 function calibrationEntry(source,context,samples,assumed,conditions){
  if(typeof source!=='string'||!source.trim()||source.length>800||typeof context!=='string'||!context.trim()||context.length>180||!combatObservationStats(samples,assumed))return null;
  const bound=conditions===undefined||conditions===null?null:calibrationConditions(conditions);
@@ -1416,7 +1421,8 @@ function runCombatCalibration(){
  const x=context?combatObservationStats(samples,assumed):null;
  if(!x){n.textContent='Enter context, at least two strictly increasing timestamps with nonnegative damage, and either both assumptions or neither.';return}
  const fmt=v=>v.toLocaleString(undefined,{maximumFractionDigits:3});
- n.innerHTML='<h3>Observation summary</h3><p>'+esc(context)+' · '+x.count+' hits over '+fmt(x.elapsed)+' seconds</p><div class="boss-compare-grid">'+[['Landed-hit interval (s)',x.timing],['Landed hit damage',x.damage]].map(([label,v])=>'<section class="boss-side"><strong>'+label+'</strong><p>Mean '+fmt(v.mean)+' · median '+fmt(v.median)+'</p><p>Range '+fmt(v.min)+'–'+fmt(v.max)+'</p></section>').join('')+'</div>'+(assumed?'<p>Observed minus assumed mean: interval '+fmt(x.intervalError)+'% · damage '+(x.damageError===null?'undefined for zero baseline':fmt(x.damageError)+'%')+'</p>':'')+'<p class="muted">Self-entered observations only. Landed-hit gaps are not necessarily animation speed or cooldown. No automatic calibration or whole-kit DPS binding.</p>';
+ const state=readCalibrationState(),review=calibrationMatchReview(state.entries,el('calSource')?.value||'',calibrationFormConditions());
+ n.innerHTML='<p>'+esc(state.ok?review.status:'Stored observations unreadable')+' — no automatic application.</p><h3>Observation summary</h3><p>'+esc(context)+' · '+x.count+' hits over '+fmt(x.elapsed)+' seconds</p><div class="boss-compare-grid">'+[['Landed-hit interval (s)',x.timing],['Landed hit damage',x.damage]].map(([label,v])=>'<section class="boss-side"><strong>'+label+'</strong><p>Mean '+fmt(v.mean)+' · median '+fmt(v.median)+'</p><p>Range '+fmt(v.min)+'–'+fmt(v.max)+'</p></section>').join('')+'</div>'+(assumed?'<p>Observed minus assumed mean: interval '+fmt(x.intervalError)+'% · damage '+(x.damageError===null?'undefined for zero baseline':fmt(x.damageError)+'%')+'</p>':'')+'<p class="muted">Self-entered observations only. Landed-hit gaps are not necessarily animation speed or cooldown. No automatic calibration or whole-kit DPS binding.</p>';
 }
 function combatRotationPanel(){
  return '<details class="boss-settings"><summary>Priority rotation preview (assumed)</summary><p>Two abilities on one actor. The first ready ability in priority order starts; cooldown measured from start, animation lock blocks other starts. Values are manually assumed, not measured in Grim Dawn.</p><div class="boss-inputs"><label>Window (seconds)<input id="rotHorizon" type="number" value="30" min="0.1" max="3600" step="0.1"></label>'+[1,2].map(i=>'<label>Ability '+i+' cooldown (s)<input id="rotCD'+i+'" type="number" value="'+(i===1?5:1)+'" min="0" step="0.1"></label><label>Ability '+i+' action lock (s)<input id="rotLock'+i+'" type="number" value="1" min="0.01" step="0.01"></label><label>Ability '+i+' first ready (s)<input id="rotFirst'+i+'" type="number" value="0" min="0" step="0.1"></label>').join('')+'</div><button onclick="runCombatRotationPreview()">Preview rotation</button><div id="rotResult" role="status"></div></details>';
@@ -1571,7 +1577,7 @@ function toggleAutoEncounterCategory(id,enabled){
 function resetAutoEncounterCategories(){
  autoEncounterDisabled=[];preparedProcCandidates=[];refreshAutoCategoryCount();const n=el('autoEncounterResult');if(n){const section=n.closest('section');for(const box of section?.querySelectorAll('input[type=checkbox]')||[])box.checked=true;n.textContent='All categories enabled. Prepare the encounter again.'}
 }
-function invalidateAutoEncounter(){preparedProcCandidates=[];invalidateBossSearchEvidence();const n=el('autoEncounterResult');if(n)n.textContent='Target or difficulty changed. Prepare the encounter again.'}
+function invalidateAutoEncounter(){preparedProcCandidates=[];unifiedPreparedPlan=null;summonArmyOptions=[];invalidateBossSearchEvidence();const n=el('autoEncounterResult');if(n)n.textContent='Target or difficulty changed. Prepare the encounter again.'}
 function assumedCooldown(base,flat,percent){
  if(![base,flat,percent].every(Number.isFinite)||base<=0||base>3600||flat<0||flat>=base||percent<0||percent>=100)return null;
  const remaining=base-flat,result=remaining*(1-percent/100);
@@ -1709,13 +1715,36 @@ function summonArmySchedule(groups,inputs,horizon){
  }
  return {rows,starts,population,groups:groups.map(g=>({name:g.name,selected:totals.get(g.id)||0,reportedLimit:g.reportedLimit})),assumed:true,verified:false,damage:null,scope:'Synchronized copies of each selected variant, no live population or AI inference'};
 }
-let summonArmyOptions=[];
-function summonArmyMarkup(plan){
- const groups=summonArmyGroups(plan.sources);summonArmyOptions=groups;
- const actors=groups.flatMap(g=>g.actors);
- return '<details><summary>Simultaneous summon schedule (experimental)</summary><p>Specify counts for each variant and timing for all selected attacks. Copies of one variant start in sync. Shared reported limits constrain the combined population where unambiguous; unresolved limits do not verify eligibility. Excluded sources, including unlinked item grants, are not simulated.</p>'+(actors.length?groups.map(g=>'<section class="army-card"><strong>'+esc(g.name)+'</strong><p>Shared reported limit: '+esc(String(g.reportedLimit??'Unknown'))+'</p>'+g.actors.map(a=>{const i=actors.indexOf(a);return '<details><summary>'+esc(a.variant)+'</summary><label>Assumed population<input id="sa-'+i+'-count" type="number" min="0" max="1000" value="0" oninput="clearSummonArmy()"></label>'+a.actions.map((x,j)=>'<p>'+esc(x.record)+' · raw cooldown '+esc(String(x.cooldown??'Unknown'))+'</p>'+[['Cooldown','cd'],['Action lock','lock'],['First activation','first']].map(([label,key])=>'<label>'+label+' (s)<input id="sa-'+i+'-'+j+'-'+key+'" type="number" step="any" min="0" max="3600" oninput="clearSummonArmy()"></label>').join('')).join('')+'</details>'}).join('')+'</section>').join('')+'<label>Window (s)<input id="saHorizon" type="number" min="0.01" max="3600" value="30" oninput="clearSummonArmy()"></label><button onclick="runSummonArmy()">Preview simultaneous starts</button><div id="saResult"></div>':'<p>No linked attack variants available.</p>')+'</details>';
+let summonArmyOptions=[],unifiedPreparedPlan=null;
+function unifiedInputMarkup(){
+ const fields=[['Target health','health'],['Target armour','armour'],['Armour absorption %','absorption']];
+ const field=(label,id)=>'<label>'+label+'<input id="'+id+'" type="number" step="any" oninput="clearSummonArmy()"></label>';
+ return '<details><summary>Optional unified damage scenario</summary><p>Uses the selected populations and timings above. Enter explicit survival and target assumptions. Raw direct pet attack ranges only; the percentage below is a hypothetical all-pet equipment bonus, not an automatic gear total. No player attacks, buffs, procs or healing.</p>'+fields.map(([l,k])=>field(l,'us-'+k)).join('')+field('Assumed all-pet damage bonus %','us-bonus')+['Physical','Pierce','Fire','Cold','Lightning','Poison','Life','Aether','Chaos'].map(type=>'<div class="boss-inputs">'+field(type+' resistance %','us-r-'+type)+field(type+' resistance reduction (points)','us-rr-'+type)+'</div>').join('')+'<p>Only damage types used by selected attacks require resistance inputs.</p><button type="button" onclick="runUnifiedPreparedScenario()">Calculate partial hypothetical damage</button><div id="usResult" role="status"></div></details>';
 }
-function clearSummonArmy(){const n=el('saResult');if(n)n.textContent='Inputs changed; preview again.'}
+function summonArmyMarkup(plan){
+ const groups=summonArmyGroups(plan.sources);summonArmyOptions=groups;unifiedPreparedPlan=plan;
+ const actors=groups.flatMap(g=>g.actors);
+ return '<details><summary>Simultaneous summon schedule (experimental)</summary><p>Specify counts for each variant and timing for all selected attacks. Copies of one variant start in sync. Shared reported limits constrain the combined population where unambiguous; unresolved limits do not verify eligibility. Excluded sources, including unlinked item grants, are not simulated.</p>'+(actors.length?groups.map(g=>'<section class="army-card"><strong>'+esc(g.name)+'</strong><p>Shared reported limit: '+esc(String(g.reportedLimit??'Unknown'))+'</p>'+g.actors.map(a=>{const i=actors.indexOf(a);return '<details><summary>'+esc(a.variant)+'</summary><label>Assumed population<input id="sa-'+i+'-count" type="number" min="0" max="1000" value="0" oninput="clearSummonArmy()"></label><details><summary>Survival assumptions (for unified damage only)</summary>'+[['Pet health','health'],['Net incoming damage / s','incoming'],['Replacement delay (s)','respawn']].map(([label,key])=>'<label>'+label+'<input id="us-'+i+'-'+key+'" type="number" step="any" oninput="clearSummonArmy()"></label>').join('')+'</details>'+a.actions.map((x,j)=>'<p>'+esc(x.record)+' · raw cooldown '+esc(String(x.cooldown??'Unknown'))+'</p>'+[['Cooldown','cd'],['Action lock','lock'],['First activation','first']].map(([label,key])=>'<label>'+label+' (s)<input id="sa-'+i+'-'+j+'-'+key+'" type="number" step="any" min="0" max="3600" oninput="clearSummonArmy()"></label>').join('')).join('')+'</details>'}).join('')+'</section>').join('')+'<label>Window (s)<input id="saHorizon" type="number" min="0.01" max="3600" value="30" oninput="clearSummonArmy()"></label><button onclick="runSummonArmy()">Preview simultaneous starts</button><div id="saResult"></div>'+unifiedInputMarkup():'<p>No linked attack variants available.</p>')+'</details>';
+}
+function clearSummonArmy(){for(const id of ['saResult','usResult']){const n=el(id);if(n)n.textContent='Inputs changed; calculate again.'}}
+function readSummonArmyInputs(read,modifiers){
+ return summonArmyOptions.flatMap(g=>g.actors).map((a,i)=>({id:a.id,count:read('sa-'+i+'-count'),actions:a.actions.map((x,j)=>({id:x.id,cooldown:read('sa-'+i+'-'+j+'-cd'),lock:read('sa-'+i+'-'+j+'-lock'),first:read('sa-'+i+'-'+j+'-first'),modifiers}))})).filter(x=>x.count!==0);
+}
+function runUnifiedPreparedScenario(){
+ const n=el('usResult');if(!n||!unifiedPreparedPlan)return;
+ const read=id=>{const v=el(id)?.value;return v==null||v.trim()===''?NaN:Number(v)};
+ const bonus=read('us-bonus');
+ if(!Number.isFinite(bonus)||bonus<0||bonus>10000){n.textContent='Enter an explicit equipment bonus (zero is allowed).';return}
+ const inputs=readSummonArmyInputs(read,bonus===0?[]:[{id:'assumed-all-pet',scope:'global pet',kind:'percent',type:'All',value:bonus}]);
+ const actors=summonArmyOptions.flatMap(g=>g.actors);
+ const lifecycle=inputs.map(v=>{const i=actors.findIndex(a=>a.id===v.id);return {id:v.id,health:read('us-'+i+'-health'),incoming:read('us-'+i+'-incoming'),respawn:read('us-'+i+'-respawn')}});
+ const types=['Physical','Pierce','Fire','Cold','Lightning','Poison','Life','Aether','Chaos'];
+ const defence={resists:Object.fromEntries(types.map(t=>[t,read('us-r-'+t)])),reduction:Object.fromEntries(types.map(t=>[t,read('us-rr-'+t)])),armour:read('us-armour'),absorption:read('us-absorption')};
+ const x=unifiedSummonScenario(unifiedPreparedPlan,inputs,lifecycle,{horizon:read('saHorizon'),health:read('us-health'),defence});
+ if(!x){n.textContent='Calculation blocked: check all selected attack ranges, timing, population, survival and required target inputs.';return}
+ const y=x.result;
+ n.innerHTML='<strong>Partial hypothetical result — not actual DPS</strong><p>Damage dealt: '+y.total.toFixed(1)+' · remaining health: '+y.remaining.toFixed(1)+' · kill time: '+(y.killTime===null?'Not reached':y.killTime.toFixed(2)+' s')+'</p><p>Scheduled starts while alive: '+x.scheduledStarts+' / '+x.baselineStarts+' (full window)</p>'+x.survival.map(v=>'<p>'+esc(v.name+' · '+v.variant)+': '+(v.uptime*100).toFixed(1)+'% assumed uptime</p>').join('')+'<p>'+esc(x.scope)+'</p>';
+}
 function runSummonArmy(){
  const n=el('saResult');if(!n)return;
  const read=id=>{const v=el(id)?.value;return v==null||v.trim()===''?NaN:Number(v)};
