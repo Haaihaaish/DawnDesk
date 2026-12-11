@@ -1839,3 +1839,19 @@ assert.match(js,/if\(group\)group.open=true/);
 assert.match(js,/if\(!mobileMode\(\)&&query&&/);
 assert.match(js,/3\. Inspect synced combat kit/);
 }
+
+{
+const api=new Function(extract('combatObservationStats','combatCalibrationPanel')+'return {calibrationEntry,calibrationContextMatch,calibrationStorageState}')();
+const c={character:'Haai',loadout:'A',target:'boss.dbr',difficulty:'Veteran',gameVersion:'1.3.1.2',attackRank:'3'};
+const samples=[{time:0,damage:10},{time:1,damage:20}];
+const x=api.calibrationEntry('attack','isolated',samples,null,c);
+assert.deepEqual(x.conditions,c);
+assert.equal(api.calibrationContextMatch(x,'attack',c),true);
+for(const key of Object.keys(c))assert.equal(api.calibrationContextMatch(x,'attack',{...c,[key]:'other'}),false);
+assert.equal(api.calibrationContextMatch(x,'other',c),false);
+assert.equal(api.calibrationContextMatch(api.calibrationEntry('attack','legacy',samples,null),'attack',c),false);
+assert.equal(api.calibrationEntry('attack','partial',samples,null,{...c,loadout:''}),null);
+assert.deepEqual(api.calibrationStorageState(JSON.stringify({schema:1,entries:[x]})).entries[0],x);
+assert.equal(api.calibrationStorageState(JSON.stringify({schema:1,entries:[{...x,conditions:{}}]})).ok,false);
+assert.match(js,/calibrationConditionsMarkup\(\)/);
+}
