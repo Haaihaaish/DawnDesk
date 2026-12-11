@@ -169,7 +169,7 @@ function farmRouteGroups(rows){
 }
 function farmRouteSummary(rows){
  const groups=farmRouteGroups(rows);
- return '<details class="farm-card"><summary>Accessible farming shortlist · '+groups.length+' areas</summary><p>Grouped by manually confirmed area access and eligible indexed tier. These are route leads, not confirmed enemy drops. Order follows build relevance hints, not travel time or expected drop rate.</p>'+(groups.length?groups.map(g=>'<div class="army-card"><strong>'+esc(g.area)+'</strong>'+g.targets.map(t=>'<div class="farm-route-target"><span>'+esc(t.name)+'<small>'+esc(t.enemy)+' · equip level '+esc(t.level)+'</small></span>'+(Number.isInteger(t.n)?'<button onclick="farmJumpToTarget('+t.n+')">Review target</button>':'')+'</div>').join('')+'</div>').join(''):'<p>No eligible accessible route leads. Check access and item tiers first.</p>')+'</details>';
+ return '<details class="farm-card" '+(farmWorkspaceView==='Farming plan'?'open':'')+'><summary>Accessible farming shortlist · '+groups.length+' areas</summary><p>Grouped by manually confirmed area access and eligible indexed tier. These are route leads, not confirmed enemy drops. Order follows build relevance hints, not travel time or expected drop rate.</p>'+(groups.length?groups.map(g=>'<div class="army-card"><strong>'+esc(g.area)+'</strong>'+g.targets.map(t=>'<div class="farm-route-target"><span>'+esc(t.name)+'<small>'+esc(t.enemy)+' · equip level '+esc(t.level)+'</small></span>'+(Number.isInteger(t.n)?'<button onclick="farmJumpToTarget('+t.n+')">Review target</button>':'')+'</div>').join('')+'</div>').join(''):'<p>No eligible accessible route leads. Check access and item tiers first.</p>')+'</details>';
 }
 function farmTargetStatus({exactTier,routeNote,open,base,future,unresolved}){
  if(exactTier)return 'Already owned';
@@ -383,9 +383,62 @@ function farmQuickTitle(n,name,record){
 }
 function focusFarmItem(e,n){const rect=e.currentTarget.getBoundingClientRect();hoverItem({clientX:rect.left,clientY:rect.bottom},n,'farm',true)}
 function farmInspect(n){const x=farmVariants[n];if(!x)return;++lookupGeneration;hideHover();const d=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x)+farmCraftControl(x.record)+farmGraphControl(x.record);if(!d.open)d.showModal();d.scrollTop=0;hydrateArt()}
+let farmWorkspaceView='Equipment',farmWorkspaceIdentity=null,farmPlanTracked=false;
+function farmViewName(value){return ['Equipment','Blueprints','Materials','Farming plan'].includes(value)?value:'Equipment'}
+function farmSelectView(value){
+ farmWorkspaceView=farmViewName(value);render();el('farmWorkspaceNav')?.scrollIntoView({block:'start'});
+}
+function farmPlanRows(rows,tracked,only){
+ const keys=new Set(tracked||[]);
+ return rows.filter(r=>!only||!!r.base&&keys.has(r.base.record));
+}
+function farmPlanPanel(d,curated){
+ const rows=curated?farmRows(d):[],keys=wishes(),selected=farmPlanRows(rows,keys,farmPlanTracked);
+ const waiting=selected.filter(r=>r.status!=='Review route');
+ const difficulty=farmAccess().difficulty||'Normal';
+ return card('<h2>Farming plan · '+esc(difficulty)+'</h2><p>Group accessible leads by destination; use the checklist for exact tracked records. This is not an optimized travel route or a verified drop schedule.</p><div class="filters"><label>Difficulty<select onchange="farmDifficulty(this.value)">'+opts(['Normal','Veteran','Elite','Ultimate'],difficulty)+'</select></label><label><input type="checkbox" '+(farmPlanTracked?'checked':'')+' onchange="farmPlanTracked=this.checked;render()"> Tracked curated targets only</label></div>'+(!curated?'<p>Curated destination groups currently cover Cabalist only. The exact-record checklist remains available.</p>':'')+farmRouteSummary(selected)+'<details><summary>Targets needing review · '+waiting.length+'</summary>'+waiting.map(r=>'<div class="farm-route-target"><span>'+esc(r.x.name)+'<small>'+esc(farmPriorityLabel(r))+' · '+esc(r.x.area)+'</small></span><button onclick="farmJumpToTarget('+r.n+')">Review target</button></div>').join('')+(!waiting.length?'<p>No additional curated targets in this selection.</p>':'')+'</details>')+farmingJournal()+farmMaterialPanel(true);
+}
+function farmMaterialSnapshot(raw){
+ if(raw===null)return {ok:true,value:null};
+ try{
+  const v=JSON.parse(raw);
+  if(v?.schema!==1||!craftingRecordKey(v.recipe)||!['softcore','hardcore'].includes(v.pool)||!Number.isSafeInteger(v.batches)||v.batches<1||v.batches>100||typeof v.stockUsed!=='boolean'||typeof v.expanded!=='boolean'||!Array.isArray(v.items)||v.items.length>250||!v.items.length||!Number.isSafeInteger(v.created)||v.created<0)return {ok:false,value:null};
+  const seen=new Set();
+  for(const x of v.items){if(!craftingRecordKey(x?.record)||seen.has(x.record)||!Number.isSafeInteger(x.quantity)||x.quantity<1||x.quantity>100000000)return {ok:false,value:null};seen.add(x.record)}
+  return {ok:true,value:v};
+ }catch(e){return {ok:false,value:null}}
+}
+function farmMaterialKey(){return wishKey()+':material-plan-v1'}
+function farmReadMaterials(){try{return farmMaterialSnapshot(localStorage.getItem(farmMaterialKey()))}catch(e){return {ok:false,value:null}}}
+function farmSaveMaterials(plan,context){
+ if(!plan?.complete||!Array.isArray(plan.needed)||!plan.needed.length||context.identity!==farmMaterialKey())return 'Recalculate a resolved plan for the current character first.';
+ const state=farmReadMaterials();
+ if(!state.ok)return 'Existing material plan is unreadable; not overwritten.';
+ if(state.value&&!confirm('Replace the saved material checklist with this calculation?'))return 'Existing checklist retained.';
+ const value={schema:1,recipe:context.recipe,pool:context.pool,batches:context.batches,stockUsed:context.stockUsed,expanded:context.expanded,created:Date.now(),items:plan.needed.map(x=>({record:x.record,quantity:x.quantity}))};
+ const raw=JSON.stringify(value);if(!farmMaterialSnapshot(raw).ok)return 'Material plan exceeds supported bounds.';
+ try{localStorage.setItem(farmMaterialKey(),raw);return 'Saved to Smart Farming → Materials. Quantities are a calculation snapshot.'}catch(e){return 'Unable to save checklist.'}
+}
+function farmClearMaterials(){
+ const state=farmReadMaterials();if(!state.ok||!state.value||!confirm('Clear this saved material checklist?'))return;
+ try{localStorage.removeItem(farmMaterialKey());render()}catch(e){alert('Unable to clear checklist.')}
+}
+function farmMaterialPanel(compact=false){
+ const state=farmReadMaterials(),v=state.value;
+ if(!state.ok)return card('<h2>Material checklist</h2><p class="warn">Saved material plan is unreadable. Existing data has been preserved.</p>');
+ if(!v)return card('<h2>Material checklist</h2><p>Calculate a resolved recipe plan in Blueprints, then save its missing-material list here.</p>'+(!mobileMode()?'<button onclick="farmSelectView(\'Blueprints\')">Open Blueprints</button>':'') );
+ return card('<h2>Material checklist · '+v.items.length+' records</h2><p>'+esc(craftLabel(v.recipe))+' · '+v.batches+' recipe batch(es) · '+esc(v.pool)+' · '+esc(new Date(v.created).toLocaleString())+'</p><p class="muted">'+(v.stockUsed?'After reported stock at calculation time.':'Without inventory subtraction.')+' '+(v.expanded?'Unique intermediate recipes expanded.':'Direct ingredients only.')+' Snapshot only; quantities do not update when inventory changes. Recalculate before crafting.</p>'+v.items.map(x=>'<div class="farm-material-row"><div class="ledger-line"><span>'+esc(craftLabel(x.record))+'<small>'+esc(x.record)+'</small></span><strong>×'+x.quantity+'</strong></div>'+farmGraphControl(x.record)+'</div>').join('')+'<div class="filters">'+(!mobileMode()?'<button onclick="farmSelectView(\'Blueprints\')">Recalculate in Blueprints</button>':'')+'<button onclick="farmClearMaterials()">Clear checklist</button></div>');
+}
 function farmingWorkspace(d){
  const classes=(d.character.masteries||[]).map(m=>String(m.name).toLowerCase()).sort().join('/');
- return card('<div class="workspace-title"><small>ACQUISITION PLANNER</small><h2>Smart Farming</h2><p>Choose a target, check its route and compare the indexed tier against your gear.</p><div class="workspace-actions"><button onclick="switchTab(\'Equipment\')">Current equipment</button><button onclick="switchTab(\'Build advice\')">Build settings</button></div></div>')+(classes==='necromancer/occultist'?farmPanel(d)+farmDiscoveryPanel(d)+farmDatabaseSearchPanel()+campaignEvidence(d):card('<h3>Build coverage</h3><p>Curated routes currently target Cabalist summoners. No other mastery-specific farming ranking is claimed.</p>'))+farmingJournal();
+ const identity=wishKey();if(farmWorkspaceIdentity!==identity){farmWorkspaceIdentity=identity;farmWorkspaceView='Equipment';farmPlanTracked=false;farmResetView()}
+ const curated=classes==='necromancer/occultist',views=mobileMode()?['Equipment','Materials','Farming plan']:['Equipment','Blueprints','Materials','Farming plan'];
+ if(!views.includes(farmWorkspaceView))farmWorkspaceView='Equipment';
+ const heading=card('<div class="workspace-title"><small>ACQUISITION PLANNER</small><h2>Smart Farming</h2><p>Find gear, plan crafting and organise your next farming session.</p><div class="workspace-actions"><button onclick="switchTab(\'Equipment\')">Current equipment</button><button onclick="switchTab(\'Build advice\')">Build settings</button></div></div><nav id="farmWorkspaceNav" class="farm-workspace-nav" aria-label="Smart Farming views">'+views.map(v=>'<button type="button" aria-pressed="'+(farmWorkspaceView===v)+'" data-view="'+esc(v)+'" onclick="farmSelectView(this.dataset.view)">'+esc(v)+'</button>').join('')+'</nav>');
+ if(farmWorkspaceView==='Blueprints')return heading+recipePanel()+farmDatabaseSearchPanel();
+ if(farmWorkspaceView==='Materials')return heading+farmMaterialPanel()+farmDatabaseSearchPanel();
+ if(farmWorkspaceView==='Farming plan')return heading+farmPlanPanel(d,curated)+campaignEvidence(d);
+ return heading+(classes==='necromancer/occultist'?farmPanel(d)+farmDiscoveryPanel(d)+farmDatabaseSearchPanel()+campaignEvidence(d):card('<h3>Build coverage</h3><p>Curated routes currently target Cabalist summoners. Other builds can use the local database search and checklist without mastery-specific ranking.</p>')+farmDatabaseSearchPanel())+farmingJournal();
 }
 let encounterAutoLoadKey=null;
 function autoLoadEncounterModels(){
@@ -408,7 +461,7 @@ function farmVisibleRows(rows,filters,tracked){
 function farmReviewNow(rows){return rows.filter(r=>r.status==='Review route'&&r.open===true&&!!r.base&&!r.x.routeNote).slice(0,3)}
 function farmResetView(){farmFilter='All';farmQuery='';farmAreaFilter='All';farmSlotFilter='All';farmTrackedOnly=false;farmAccessibleOnly=false}
 function farmApplySearch(){farmQuery=String(el('farmTargetSearch')?.value||'').trim().slice(0,100);render()}
-function farmJumpToTarget(n){farmResetView();render();const target=el('farm-target-'+n);if(target){target.scrollIntoView({block:'start'});target.querySelector('button')?.focus({preventScroll:true})}}
+function farmJumpToTarget(n){farmWorkspaceView='Equipment';farmResetView();render();const target=el('farm-target-'+n);if(target){target.scrollIntoView({block:'start'});target.querySelector('button')?.focus({preventScroll:true})}}
 function farmStartPanel(rows){
  const now=farmReviewNow(rows),waiting=rows.filter(r=>r.status==='Access unconfirmed').length,owned=rows.filter(r=>r.status==='Already owned').length;
  return '<section class="farm-start"><h3>What should I review first?</h3><p class="muted">Based on your level, build and confirmed area access. These are leads, not guaranteed upgrades or fastest routes.</p>'+
