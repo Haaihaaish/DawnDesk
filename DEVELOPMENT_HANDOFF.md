@@ -398,3 +398,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.15-QA — independent QA corrections
 2144 adapter assertions; 583419 bytes. Dev.14 remains HOLD. DD14-001 tolerant half-open summon lifecycle predicate in both integrated paths; exact reported decimal fixture yields 200 damage / 2 starts. DD14-002 rejects identical saves and deduplicates repeatability (old duplicates retained for review). DD14-003 paired attack ranks displayed separately. DD-SF-001 indexed base title hover and keyboard/tap inspection reuse base panel; owned roll identity remains separate. Native browser retest required, including artwork, touch, exact tier and stash regression. RC17 physical gateway pass scoped; RC17 unchanged and tooltip fix must be backported on separate candidate before stable approval. Actual Cabalist automatic attack linkage and effective enemy lookup remain unresolved. No production changes or verified DPS.
+
+
+## v1.1.0-dev.16-QA — conditional rank linkage
+2159 adapter assertions; 584378 bytes. Automatic coverage accepts the existing narrowly scoped paired-export conditional rank estimate when strict rank agreement is absent and an exact unique preview exists. Reject duplicate previews/variant identities. Preserve separate creature attack rank, conditional provenance and unverified status. Actual level-48 save linkage, Revenant root identity and boss searches require independent retest; no verified scheduling or damage promotion. Dev.14 HOLD, RC17/main untouched.
