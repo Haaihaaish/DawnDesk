@@ -422,3 +422,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.22-QA — Smart Farming interaction polish
 2211 adapter assertions. Per-panel acquisition request isolation, keyboard focus preview, touch title inspection retained, tooltip clears on render and hydrates only its artwork. Indexed farming/base inspector art uses exact bitmap or exact record cache key instead of name-based/native owned-roll fallback. Unresolved art deliberately shows placeholder. Priority labels reflect existing evidence status, not DPS or route efficiency. Browser/physical iPhone and actual image mapping QA pending. RC17/main untouched; no stable backport yet.
+
+
+## v1.1.0-dev.22.1-QA — Smart Farming decision-first UX
+2225 adapter assertions. Review-now shortlist based on existing evidence status (not guaranteed upgrades or route efficiency), search/slot/access/tracked filters, clear action, explicit mechanics warning, collapsed source details and optional local database name/path search with exact-record acquisition controls. Existing curated/discovery/ownership logic preserved. No automatic campaign inference or exact drop-rate claims. Search is desktop-only, bounded to existing API; full index and browser tests pending. RC17/main untouched.
