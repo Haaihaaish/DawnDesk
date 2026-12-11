@@ -1107,9 +1107,42 @@ function creatureEquipmentMarkup(rows,evidence){
  const mods=creatureEquipmentEvidence(evidence.gear);
  return '<details><summary>Equipment-only damage illustration</summary><p>Applies reported aggregate global pet percentages to candidate raw direct ranges, assuming pet scaling. Item-level identities, local modifiers, conversion and support effects are not reconciled with these aggregates; they are deliberately excluded. Not effective damage or DPS.</p>'+(mods.length?'<p>'+esc(mods.map(m=>m.type+' +'+m.value+'%').join(' · '))+'</p>':'<p>No usable reported global pet percentage evidence.</p>')+rows.map(r=>'<section class="army-card"><strong>'+esc(r.name)+'</strong>'+r.attacks.map(a=>{const v=creatureEquipmentScenario(a.components,mods);return '<p>'+esc(String(a.record||'Unknown'))+' · '+(v?esc(v.components.map(x=>x.type+' '+x.min.toFixed(1)+'–'+x.max.toFixed(1)).join(', ')||'Zero direct range'):'Range withheld')+'</p>'}).join('')+'</section>').join('')+'</details>';
 }
+function supportingBuffEvidence(skills){
+ const norm=x=>String(x||'').trim().toLowerCase(),counts=new Map(),out=[];
+ for(const s of skills||[]){const key=norm(s?.name);if(key)counts.set(key,(counts.get(key)||0)+1)}
+ const shared=sharedPetSkillEvidence((skills||[]).filter(s=>counts.get(norm(s?.name))===1));
+ for(const e of shared)out.push({...e,id:JSON.stringify([norm(e.owner),e.kind,e.label||e.from,e.to||'',e.unit]),application:null});
+ const ids=new Map();for(const e of out)ids.set(e.id,(ids.get(e.id)||0)+1);
+ return out.map(e=>({...e,conflict:ids.get(e.id)>1,verified:false,activation:'unresolved'}));
+}
+function equipmentSourceReconciliation(gear,local){
+ const global=creatureEquipmentEvidence(gear),accepted=[],blocked=[];
+ const counts=new Map(),norm=x=>String(x||'').trim().toLowerCase();
+ for(const x of local||[]){
+ if(!x||!x.slot||!x.item||!x.target||!x.line)continue;
+ const effect=combatModifierLine(x.line);
+ if(!effect)continue;
+ const id=JSON.stringify([norm(x.slot),norm(x.item),norm(x.target),effect.kind,norm(effect.label||effect.from),norm(effect.to),effect.unit]);
+ const row={id,item:x.item,target:x.target,effect,verified:false};
+ accepted.push(row);counts.set(id,(counts.get(id)||0)+1);
+ }
+ for(const row of accepted)blocked.push({...row,reason:counts.get(row.id)>1?'Duplicate or conflicting source': 'Local applicability and aggregate overlap unresolved'});
+ return {global,local:blocked,appliedLocal:0,verified:false};
+}
+function devotionActivationEvidence(devotions){
+ return [...pairedDevotionEvidence(devotions).values()].map(d=>{
+ const f=d.fields,missing=['chance','recharge','duration','binding','procRank'].filter(k=>f[k]===null);
+ return {...d,missing,eligibleEventRate:null,triggerIdentity:null,uptime:null,verified:false,status:missing.length?'Incomplete or conflicting proc fields':'Reported fields present; actual trigger eligibility and cadence unresolved'};
+ });
+}
+function integratedModifierEvidenceMarkup(evidence){
+ const buffs=supportingBuffEvidence(evidence.kitSkills),gear=equipmentSourceReconciliation(evidence.gear,evidence.summonGear),dev=devotionActivationEvidence(evidence.devotions);
+ const show=v=>esc(String(v??'Unknown'));
+ return '<details><summary>Supporting buffs, equipment sources and devotion activation</summary><p>Reported effects only. No automatic activation, source overlap reconciliation or proc uptime assumed.</p><h4>Explicit all-pet skill effects</h4>'+(buffs.map(x=>'<p>'+show(x.owner)+' · '+show(x.raw)+(x.conflict?' · duplicate/conflicting effect':' · activation unresolved')+'</p>').join('')||'<p>No explicit scoped effects resolved.</p>')+'<h4>Equipment source reconciliation</h4><p>'+gear.global.length+' aggregate categories · '+gear.local.length+' local candidates withheld</p>'+gear.local.map(x=>'<p>'+show(x.item)+' · '+show(x.target)+' · '+show(x.effect.raw)+' · '+show(x.reason)+'</p>').join('')+'<h4>Devotion activation evidence</h4>'+(dev.map(x=>'<p>'+show(x.name)+' · rank '+show(x.fields.procRank)+' · binding '+show(x.fields.binding)+' · chance '+show(x.fields.chance)+' · recharge '+show(x.fields.recharge)+' · duration '+show(x.fields.duration)+' · '+show(x.status)+'</p>').join('')||'<p>No unambiguous allocated devotion report.</p>')+'</details>';
+}
 function calibratedCreatureMarkup(models,evidence){
  const rows=calibratedCreatureCoverage(models,evidence.ranks);
- return '<details><summary>Calibrated creature rank and attack evidence</summary><p>Diagnostic only. Saved and equipment ranks are reconciled once; creature attack expressions are evaluated separately. No equipment damage, supporting effects or timing are applied here.</p>'+rows.map(r=>'<section class="army-card"><strong>'+esc(r.name)+'</strong><p>Saved: '+esc(String(r.saved??'Unknown'))+' · Gear: '+esc(String(r.gear??'Unknown'))+' · Candidate summon rank: '+esc(String(r.entry??'Unknown'))+'</p><p>'+esc(r.basis+' · '+r.status)+'</p>'+r.attacks.map(a=>'<p>'+esc(String(a.record||'Unknown'))+' · attack rank '+esc(String(a.attackRank??'Unknown'))+' · '+esc(a.components.map(x=>x.type+' '+x.min+'–'+(x.max??'Unknown')).join(', ')||'Raw damage unavailable')+'</p>').join('')+'</section>').join('')+'</details>'+creatureEquipmentMarkup(rows,evidence);
+ return '<details><summary>Calibrated creature rank and attack evidence</summary><p>Diagnostic only. Saved and equipment ranks are reconciled once; creature attack expressions are evaluated separately. No equipment damage, supporting effects or timing are applied here.</p>'+rows.map(r=>'<section class="army-card"><strong>'+esc(r.name)+'</strong><p>Saved: '+esc(String(r.saved??'Unknown'))+' · Gear: '+esc(String(r.gear??'Unknown'))+' · Candidate summon rank: '+esc(String(r.entry??'Unknown'))+'</p><p>'+esc(r.basis+' · '+r.status)+'</p>'+r.attacks.map(a=>'<p>'+esc(String(a.record||'Unknown'))+' · attack rank '+esc(String(a.attackRank??'Unknown'))+' · '+esc(a.components.map(x=>x.type+' '+x.min+'–'+(x.max??'Unknown')).join(', ')||'Raw damage unavailable')+'</p>').join('')+'</section>').join('')+'</details>'+creatureEquipmentMarkup(rows,evidence)+integratedModifierEvidenceMarkup(evidence);
 }
 function petAutomaticMarkup(models,evidence){
  const rows=petAutomaticCoverage(models,evidence.ranks);
