@@ -35,7 +35,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .farm-tradeoff{margin:8px 0;padding:10px;border:1px solid #514632;background:#202219}.farm-tradeoff h5{margin:9px 0 4px}.farm-tradeoff p{margin:4px 0;overflow-wrap:anywhere}
 
 .encounter-presets{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.encounter-presets button{min-height:44px;flex:1;white-space:normal}.boss-workspace summary{cursor:pointer;overflow-wrap:anywhere}.boss-workspace .boss-settings>.boss-settings{margin:8px 0}@media(max-width:650px){.encounter-presets button{min-width:90px}.boss-workspace .boss-primary{min-height:44px;width:100%}}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.1.0-dev.9</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.1.0-dev.10</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Smart Farming','Boss Encounter','Guide','Settings'];
@@ -2633,16 +2633,33 @@ function parseCombatObservations(text){
  for(const line of lines){const match=line.trim().match(/^(\d+(?:\.\d+)?)[,\t ]+(\d+(?:\.\d+)?)$/);if(!match)return null;out.push({time:Number(match[1]),damage:Number(match[2])})}
  return out;
 }
-function calibrationEntry(source,context,samples,assumed){
+function calibrationConditions(raw){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const keys=['character','loadout','target','difficulty','gameVersion','attackRank'];
+ const out={};
+ for(const key of keys){
+ const v=raw[key];if(typeof v!=='string'||!v.trim()||v.length>180)return null;
+ out[key]=v.trim();
+ }
+ if(!['Normal','Veteran','Elite','Ultimate'].includes(out.difficulty)||!/^\d+$/.test(out.attackRank)||Number(out.attackRank)<1||Number(out.attackRank)>1000)return null;
+ return out;
+}
+function calibrationContextMatch(entry,source,conditions){
+ const a=calibrationConditions(entry?.conditions),b=calibrationConditions(conditions);
+ return !!a&&!!b&&entry.source===source&&Object.keys(a).every(k=>a[k]===b[k]);
+}
+function calibrationEntry(source,context,samples,assumed,conditions){
  if(typeof source!=='string'||!source.trim()||source.length>800||typeof context!=='string'||!context.trim()||context.length>180||!combatObservationStats(samples,assumed))return null;
- return {source,context:context.trim(),samples:samples.map(x=>({time:x.time,damage:x.damage})),assumed:assumed===null?null:{interval:assumed.interval,damage:assumed.damage}};
+ const bound=conditions===undefined||conditions===null?null:calibrationConditions(conditions);
+ if(conditions!=null&&!bound)return null;
+ return {source,context:context.trim(),samples:samples.map(x=>({time:x.time,damage:x.damage})),assumed:assumed===null?null:{interval:assumed.interval,damage:assumed.damage},...(bound?{conditions:bound}:{})};
 }
 function calibrationStorageState(raw){
  if(raw===null||raw==='')return {ok:true,entries:[]};
  if(typeof raw!=='string'||raw.length>500000)return {ok:false,entries:[]};
  try{const data=JSON.parse(raw);
  if(data?.schema!==1||!Array.isArray(data.entries)||data.entries.length>30)return {ok:false,entries:[]};
- const entries=data.entries.map(x=>x&&calibrationEntry(x.source,x.context,x.samples,x.assumed));
+ const entries=data.entries.map(x=>x&&calibrationEntry(x.source,x.context,x.samples,x.assumed,x.conditions));
  return entries.every(Boolean)?{ok:true,entries}:{ok:false,entries:[]};
  }catch(e){return {ok:false,entries:[]}}
 }
@@ -2679,14 +2696,22 @@ function calibrationCoverageMarkup(plan){
 function calibrationSavedMarkup(){
  const state=readCalibrationState();if(!state.ok)return '<p>Stored observations are unreadable. Existing data will not be overwritten.</p>';
  const entries=state.entries;
- return entries.length?entries.map((x,i)=>'<div class="army-card"><strong>'+esc(calibrationOptions.find(v=>v.id===x.source)?.label||'Source not in current plan')+'</strong><p>'+esc(x.context)+' · '+x.samples.length+' observations</p><small>Self-entered; not verified or applied to simulation.</small><p><button onclick="loadCalibrationEntry('+i+')">Load observations</button> <button onclick="deleteCalibrationEntry('+i+')">Delete</button></p></div>').join(''):'<p>No saved observation sets.</p>';
+ return entries.length?entries.map((x,i)=>'<div class="army-card"><strong>'+esc(calibrationOptions.find(v=>v.id===x.source)?.label||'Source not in current plan')+'</strong><p>'+esc(x.context)+' · '+x.samples.length+' observations</p><small>'+esc(x.conditions?'Context-bound (self-declared): '+Object.values(x.conditions).join(' · '):'Unbound legacy observation')+' · not verified or applied to simulation.</small><p><button onclick="loadCalibrationEntry('+i+')">Load observations</button> <button onclick="deleteCalibrationEntry('+i+')">Delete</button></p></div>').join(''):'<p>No saved observation sets.</p>';
+}
+function calibrationFormConditions(){
+ const keys=['character','loadout','target','difficulty','gameVersion','attackRank'];
+ const raw=Object.fromEntries(keys.map(k=>[k,el('cal-'+k)?.value||'']));
+ return Object.values(raw).every(v=>!v.trim())?undefined:raw;
+}
+function calibrationConditionsMarkup(){
+ return '<details><summary>Bind observation to exact conditions (recommended)</summary><p>Enter all six fields, or leave all empty for legacy unbound evidence. These are self-declared labels, not automatically verified identities.</p>'+[['Character','character'],['Loadout identifier','loadout'],['Exact target identifier','target'],['Game version','gameVersion'],['Creature attack rank','attackRank']].map(([label,key])=>'<label>'+label+'<input id="cal-'+key+'" maxlength="180"></label>').join('')+'<label>Difficulty<select id="cal-difficulty"><option value="">Unknown</option>'+['Normal','Veteran','Elite','Ultimate'].map(v=>'<option>'+v+'</option>').join('')+'</select></label></details>';
 }
 function saveCalibrationEntry(){
  const n=el('calLibraryStatus');if(!n)return;
  const source=el('calSource')?.value||'',context=(el('calContext')?.value||'').trim(),samples=parseCombatObservations(el('calSamples')?.value||'');
  const i=el('calInterval')?.value||'',d=el('calDamage')?.value||'',assumed=i===''&&d===''?null:{interval:i===''?NaN:Number(i),damage:d===''?NaN:Number(d)};
- const entry=calibrationOptions.some(x=>x.id===source)?calibrationEntry(source,context,samples,assumed):null;
- if(!entry){n.textContent='Select a unique current source and enter valid observations before saving.';return}
+ const entry=calibrationOptions.some(x=>x.id===source)?calibrationEntry(source,context,samples,assumed,calibrationFormConditions()):null;
+ if(!entry){n.textContent='Select a unique current source, enter valid observations and complete all condition fields or leave them all blank.';return}
  const state=readCalibrationState();if(!state.ok){n.textContent='Stored observations are unreadable; save blocked to preserve existing data.';return}
  const entries=state.entries;
  if(!writeCalibrationLibrary([...entries,entry])){n.textContent='Save failed: storage unavailable or limit reached (30 sets / 500 KB). Existing entries retained.';return}
@@ -2695,6 +2720,7 @@ function saveCalibrationEntry(){
 function loadCalibrationEntry(i){
  const x=readCalibrationLibrary()[i],n=el('calLibraryStatus');if(!x||!n)return;
  el('calSource').value=calibrationOptions.some(v=>v.id===x.source)?x.source:'';
+ for(const k of ['character','loadout','target','difficulty','gameVersion','attackRank']){const field=el('cal-'+k);if(field)field.value=x.conditions?.[k]??''}
  el('calContext').value=x.context;el('calSamples').value=x.samples.map(v=>v.time+', '+v.damage).join('\n');
  el('calInterval').value=x.assumed?.interval??'';el('calDamage').value=x.assumed?.damage??'';
  n.textContent='Loaded for review only. Reconfirm source and encounter context before saving again.';runCombatCalibration();
@@ -2707,7 +2733,7 @@ function deleteCalibrationEntry(i){
 }
 function combatCalibrationPanel(plan){
  calibrationOptions=calibrationSourceOptions(plan);
- return '<details class="boss-settings"><summary>Observed combat calibration</summary><p>Record one isolated actor and attack, against one unchanged target, in seconds and landed hit damage. Exclude mixed attacks, missed hits, criticals or damage-over-time unless the sample intentionally represents those conditions. This is manual evidence, not a game telemetry feed.</p><label>Detected combat source<select id="calSource"><option value="">Select source for saving</option>'+calibrationOptions.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.label)+'</option>').join('')+'</select></label><label>Source / target / difficulty notes<input id="calContext" maxlength="180" placeholder="e.g. single Hellhound basic attack, target and difficulty"></label><label>Timestamp, damage — one landed hit per line<textarea id="calSamples" rows="5" maxlength="64000" placeholder="0.5, 100&#10;1.8, 110&#10;3.1, 105"></textarea></label><div class="boss-inputs"><label>Assumed interval (s, optional)<input id="calInterval" type="number" min="0.01" step="0.01"></label><label>Assumed hit damage (optional)<input id="calDamage" type="number" min="0" step="0.01"></label></div><button onclick="runCombatCalibration()">Analyse observations</button> <button onclick="saveCalibrationEntry()">Save evidence locally</button><div id="calResult" role="status"></div><p id="calLibraryStatus" role="status"></p><details><summary>Saved observation sets (this browser only)</summary><div id="calSaved">'+calibrationSavedMarkup()+'</div></details></details>';
+ return '<details class="boss-settings"><summary>Observed combat calibration</summary><p>Record one isolated actor and attack, against one unchanged target, in seconds and landed hit damage. Exclude mixed attacks, missed hits, criticals or damage-over-time unless the sample intentionally represents those conditions. This is manual evidence, not a game telemetry feed.</p><label>Detected combat source<select id="calSource"><option value="">Select source for saving</option>'+calibrationOptions.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.label)+'</option>').join('')+'</select></label><label>Source / target / difficulty notes<input id="calContext" maxlength="180" placeholder="e.g. single Hellhound basic attack, target and difficulty"></label>'+calibrationConditionsMarkup()+'<label>Timestamp, damage — one landed hit per line<textarea id="calSamples" rows="5" maxlength="64000" placeholder="0.5, 100&#10;1.8, 110&#10;3.1, 105"></textarea></label><div class="boss-inputs"><label>Assumed interval (s, optional)<input id="calInterval" type="number" min="0.01" step="0.01"></label><label>Assumed hit damage (optional)<input id="calDamage" type="number" min="0" step="0.01"></label></div><button onclick="runCombatCalibration()">Analyse observations</button> <button onclick="saveCalibrationEntry()">Save evidence locally</button><div id="calResult" role="status"></div><p id="calLibraryStatus" role="status"></p><details><summary>Saved observation sets (this browser only)</summary><div id="calSaved">'+calibrationSavedMarkup()+'</div></details></details>';
 }
 function runCombatCalibration(){
  const n=el('calResult');if(!n)return;
