@@ -2086,3 +2086,22 @@ assert.equal(api.farmStateChanged(b,{...b,updated:2}),true);assert.equal(api.far
 assert.equal(api.farmStateChanged(null,b),true);
 assert.match(js,/farmRestoreUi\(farmUiState\)/);assert.match(js,/tab==='Smart Farming'&&!farmDataChanged/);assert.match(js,/Character synchronised. Search again/);assert.match(js,/farmSameEvidence\(context,farmRenderContext\(\)\)/);
 }
+
+{
+const api=new Function(extract('itemRecordKey','equipLevel')+extract('equipLevel','acquisitionIndex')+extract('farmObjectiveRows','farmCurrentObjectives')+extract('farmSessionParse','farmSessionKey')+'return {farmObjectiveRows,farmSessionParse}')();
+const key=n=>'records/items/'+n+'.dbr',old={record:key('old'),name:'Old',level:20},higher={record:key('higher'),name:'Higher',level:40},future={record:key('future'),name:'Future',level:60},items={[old.record]:old,[higher.record]:higher,[future.record]:future};
+const family={n:0,x:{area:'A'},variants:[old,higher,future],base:higher,open:true,status:'Review route',conflicts:0,tierUnresolved:false};
+let rows=api.farmObjectiveRows([old.record,old.record,higher.record,future.record,key('missing'),'bad'],[family],items,new Set([higher.record]),45);
+assert.equal(rows.length,4);assert.equal(rows[0].status,'Higher eligible tier to review');assert.equal(rows[0].higher.record,higher.record);assert.equal(rows[1].status,'Exact record reported owned');assert.equal(rows[2].status,'Future level');assert.equal(rows[3].status,'Level evidence unresolved');
+assert.equal(api.farmObjectiveRows([old.record],[{...family,tierUnresolved:true}],items,new Set(),45)[0].higher,null);
+assert.equal(api.farmObjectiveRows([old.record],[family,family],items,new Set(),45)[0].higher,null);
+assert.equal(api.farmObjectiveRows([old.record],[family],items,new Set(),25)[0].higher,null);
+assert.equal(api.farmObjectiveRows([old.record],[family],items,new Set([old.record]),45)[0].present,true);
+const v={schema:1,started:100,level:45,keys:[old.record,higher.record],reviewed:[old.record]};
+assert.deepEqual(api.farmSessionParse(null),{ok:true,value:null});assert.deepEqual(api.farmSessionParse(JSON.stringify(v)),{ok:true,value:v});
+assert.equal(api.farmSessionParse(JSON.stringify({...v,reviewed:[future.record]})).ok,false);
+assert.equal(api.farmSessionParse(JSON.stringify({...v,keys:[old.record,old.record]})).ok,false);
+assert.equal(api.farmSessionParse(JSON.stringify({...v,keys:['bad']})).ok,false);
+assert.equal(api.farmSessionParse('bad').ok,false);
+assert.match(js,/farmObjectivesPanel\(d,rows\)/);assert.match(js,/Existing session objectives will remain unchanged/);
+}

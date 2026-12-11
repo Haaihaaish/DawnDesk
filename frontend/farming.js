@@ -469,7 +469,76 @@ function farmPlanPanel(d,curated){
  const rows=curated?farmRows(d):[],keys=wishes(),selected=farmPlanRows(rows,keys,farmPlanTracked);
  const waiting=selected.filter(r=>r.status!=='Review route');
  const difficulty=farmAccess().difficulty||'Normal';
- return card('<h2>Farming plan · '+esc(difficulty)+'</h2><p>Group accessible leads by destination; use the checklist for exact tracked records. This is not an optimized travel route or a verified drop schedule.</p><div class="filters"><label>Difficulty<select onchange="farmDifficulty(this.value)">'+opts(['Normal','Veteran','Elite','Ultimate'],difficulty)+'</select></label><label><input type="checkbox" '+(farmPlanTracked?'checked':'')+' onchange="farmPlanTracked=this.checked;render()"> Tracked curated targets only</label></div>'+(!curated?'<p>Curated destination groups currently cover Cabalist only. The exact-record checklist remains available.</p>':'')+farmRouteSummary(selected)+'<details data-farm-state="plan-waiting"><summary>Targets needing review · '+waiting.length+'</summary>'+waiting.map(r=>'<div class="farm-route-target"><span>'+esc(r.x.name)+'<small>'+esc(farmPriorityLabel(r))+' · '+esc(r.x.area)+'</small></span><button onclick="farmJumpToTarget('+r.n+')">Review target</button></div>').join('')+(!waiting.length?'<p>No additional curated targets in this selection.</p>':'')+'</details>')+farmingJournal()+farmMaterialPanel(true);
+ return card('<h2>Farming plan · '+esc(difficulty)+'</h2><p>Group accessible leads by destination; use the checklist for exact tracked records. This is not an optimized travel route or a verified drop schedule.</p><div class="filters"><label>Difficulty<select onchange="farmDifficulty(this.value)">'+opts(['Normal','Veteran','Elite','Ultimate'],difficulty)+'</select></label><label><input type="checkbox" '+(farmPlanTracked?'checked':'')+' onchange="farmPlanTracked=this.checked;render()"> Tracked curated targets only</label></div>'+(!curated?'<p>Curated destination groups currently cover Cabalist only. The exact-record checklist remains available.</p>':'')+farmRouteSummary(selected)+'<details data-farm-state="plan-waiting"><summary>Targets needing review · '+waiting.length+'</summary>'+waiting.map(r=>'<div class="farm-route-target"><span>'+esc(r.x.name)+'<small>'+esc(farmPriorityLabel(r))+' · '+esc(r.x.area)+'</small></span><button onclick="farmJumpToTarget('+r.n+')">Review target</button></div>').join('')+(!waiting.length?'<p>No additional curated targets in this selection.</p>':'')+'</details>')+farmObjectivesPanel(d,rows)+farmingJournal()+farmMaterialPanel(true);
+}
+function farmObjectiveRows(keys,rows,items,owned,level){
+ const result=[],seen=new Set();
+ for(const key of keys||[]){
+  if(typeof key!=='string'||itemRecordKey(key)!==key||seen.has(key))continue;
+  seen.add(key);
+  const item=items[key]?.record===key?items[key]:null,req=equipLevel(item?.level),matches=rows.filter(r=>Array.isArray(r.variants)&&r.variants.some(v=>v.record===key)),family=matches.length===1?matches[0]:null;
+  const base=family?.base,baseLevel=equipLevel(base?.level);
+  const higher=family&&!family.tierUnresolved&&!family.conflicts&&base&&base.record!==key&&itemRecordKey(base.record)===base.record&&req!==null&&baseLevel!==null&&level!==null&&baseLevel<=level&&baseLevel>req?{record:base.record,level:baseLevel,name:base.name}:null;
+  const present=owned.has(key);
+  const status=present?'Exact record reported owned':req===null||level===null?'Level evidence unresolved':req>level?'Future level':higher?'Higher eligible tier to review':family?.status==='Check item tier'?'Tier needs review':family?.status==='Check route'?'Source needs review':family&&!family.open?'Confirm area access':'Not seen in current report';
+  result.push({key,name:item?.name||key,req,status,present,higher,family:family?.n??null,area:family?.x?.area??null});
+ }
+ return result;
+}
+function farmCurrentObjectives(d,rows,keys){
+ const owned=new Set([...(S.inventory||[]),...(d.equipment||[])].map(i=>itemRecordKey(i.fields?.basename||i.basename)).filter(Boolean));
+ return farmObjectiveRows(keys,rows,learnedItems,owned,equipLevel(d.character?.level));
+}
+function farmSessionParse(raw){
+ if(raw===null)return {ok:true,value:null};
+ try{
+  const v=JSON.parse(raw);
+  if(v?.schema!==1||!Number.isSafeInteger(v.started)||v.started<0||!Number.isSafeInteger(v.level)||v.level<0||!Array.isArray(v.keys)||!v.keys.length||v.keys.length>200||!Array.isArray(v.reviewed))return {ok:false,value:null};
+  const keys=new Set(v.keys),reviewed=new Set(v.reviewed);
+  if(keys.size!==v.keys.length||reviewed.size!==v.reviewed.length||v.keys.some(k=>typeof k!=='string'||itemRecordKey(k)!==k)||v.reviewed.some(k=>!keys.has(k)))return {ok:false,value:null};
+  return {ok:true,value:v};
+ }catch(e){return {ok:false,value:null}}
+}
+function farmSessionKey(){return wishKey()+':session-v1:'+String(farmAccess().difficulty||'Normal')}
+function farmSessionRead(){try{return farmSessionParse(localStorage.getItem(farmSessionKey()))}catch(e){return {ok:false,value:null}}}
+function farmSessionWrite(value){
+ const raw=JSON.stringify(value);if(!farmSessionParse(raw).ok)return false;
+ try{localStorage.setItem(farmSessionKey(),raw);return true}catch(e){return false}
+}
+function farmBeginSession(){
+ const state=farmSessionRead();if(!state.ok){alert('Existing session is unreadable; preserved.');return}
+ const keys=[...new Set(wishes().filter(k=>typeof k==='string'&&itemRecordKey(k)===k))].slice(0,200),level=equipLevel(S?.data?.character?.level);
+ if(!keys.length||level===null){alert('Track at least one exact equipment record and sync your character first.');return}
+ if(state.value&&!confirm('Replace the current difficulty’s session with the current tracked objectives?'))return;
+ if(!farmSessionWrite({schema:1,started:Date.now(),level,keys,reviewed:[]})){alert('Unable to save session.');return}render();
+}
+function farmToggleSession(key,on){
+ const state=farmSessionRead();if(!state.ok||!state.value||!state.value.keys.includes(key))return;
+ const reviewed=new Set(state.value.reviewed);if(on)reviewed.add(key);else reviewed.delete(key);
+ if(!farmSessionWrite({...state.value,reviewed:[...reviewed]})){alert('Unable to save session.')}render();
+}
+function farmEndSession(){
+ const state=farmSessionRead();if(!state.ok||!state.value||!confirm('Clear this difficulty’s session checklist? Tracked targets remain unchanged.'))return;
+ try{localStorage.removeItem(farmSessionKey());render()}catch(e){alert('Unable to clear session.')}
+}
+function farmReplaceTracked(oldKey,newKey){
+ const d=S?.data;if(!d||!wishes().includes(oldKey))return;
+ const rows=(d.character.masteries||[]).map(m=>String(m.name).toLowerCase()).sort().join('/')==='necromancer/occultist'?farmRows(d):[];
+ const objective=farmCurrentObjectives(d,rows,[oldKey])[0];
+ if(objective?.higher?.record!==newKey)return;
+ if(!confirm('Track the higher eligible tier instead? This is not a confirmed upgrade. Existing session objectives will remain unchanged.'))return;
+ const keys=wishes();if(!keys.includes(oldKey)||keys.some(k=>typeof k!=='string'||itemRecordKey(k)!==k)){alert('Tracked records are invalid; not overwritten.');return}
+ try{localStorage.setItem(wishKey(),JSON.stringify([...new Set(keys.map(k=>k===oldKey?newKey:k))]));render()}catch(e){alert('Unable to update tracked target.')}
+}
+function farmObjectiveMarkup(row,session=null){
+ const checked=session?.reviewed.includes(row.key),action=session?'<label class="farm-session-check"><input type="checkbox" data-record="'+esc(row.key)+'" '+(checked?'checked':'')+' onchange="farmToggleSession(this.dataset.record,this.checked)"> Reviewed this objective</label>':'';
+ return '<article class="farm-objective"><strong>'+esc(row.name)+'</strong><small>'+esc(row.status)+(row.req!==null?' · Level '+row.req:'')+(row.area?' · '+esc(row.area):'')+'</small><small>'+esc(row.key)+'</small>'+ (row.higher?'<p>Higher eligible indexed tier: '+esc(row.higher.name||row.higher.record)+' · Level '+row.higher.level+'. Compare before replacing.</p>'+(!session?'<button data-old="'+esc(row.key)+'" data-new="'+esc(row.higher.record)+'" onclick="farmReplaceTracked(this.dataset.old,this.dataset.new)">Track higher tier instead</button>':''):'')+(Number.isInteger(row.family)?'<button onclick="farmJumpToTarget('+row.family+')">Review item family</button>':'')+action+farmGraphControl(row.key)+'</article>';
+}
+function farmObjectivesPanel(d,rows){
+ const tracked=farmCurrentObjectives(d,rows,wishes()),state=farmSessionRead(),session=state.value;
+ const owned=tracked.filter(x=>x.present).length,higher=tracked.filter(x=>x.higher).length;
+ const sessionRows=session?farmCurrentObjectives(d,rows,session.keys):[];
+ return card('<h2>Tracked objective review</h2><p>Exact identities only. Ownership means the record appears in the current report, not that the roll is better or was acquired this session. A higher tier is a comparison lead, not an automatic upgrade.</p><p>'+tracked.length+' tracked · '+owned+' reported owned · '+higher+' higher-tier reviews</p><details data-farm-state="tracked-objectives" open><summary>Review current tracked targets</summary>'+tracked.map(x=>farmObjectiveMarkup(x)).join('')+(!tracked.length?'<p>Track equipment from the Equipment view first.</p>':'')+'</details><div class="farm-session"><h3>Farming session · '+esc(farmAccess().difficulty||'Normal')+'</h3>'+(!state.ok?'<p class="warn">Stored session is unreadable. It has been preserved.</p>':(session?'<p>Started '+esc(new Date(session.started).toLocaleString())+' · Level '+session.level+' → '+esc(d.character.level)+'</p><p>'+session.reviewed.length+' / '+session.keys.length+' objectives reviewed · '+sessionRows.filter(x=>x.present).length+' currently reported owned</p><progress max="'+session.keys.length+'" value="'+session.reviewed.length+'"></progress><details data-farm-state="session-objectives" open><summary>Session checklist</summary>'+sessionRows.map(x=>farmObjectiveMarkup(x,session)).join('')+'</details><button onclick="farmEndSession()">Clear session</button>':'<p>Start with the current exact tracked list. Review marks are manual and independent of ownership.</p>')+'<button onclick="farmBeginSession()" '+(!tracked.length?'disabled':'')+'>'+ (session?'Replace with current tracked list':'Start session')+'</button>')+'</div><p class="muted">Local browser only; difficulty-specific session. No drop count, kill count, or acquisition time inferred.</p>');
 }
 function farmMaterialSnapshot(raw){
  if(raw===null)return {ok:true,value:null};

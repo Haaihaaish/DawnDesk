@@ -442,3 +442,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.22.5-QA — Smart Farming mobile and render-state refinement
 2289 adapter assertions; 633818 bytes; backend unchanged v0.94. Smart Farming avoids status-only polling redraws; same-save/view draft, stable expanded-section keys, focus/caret and scroll preservation on full redraw. Database search results reconstructed from raw memo only for matching character/sync/view; real sync prompts refresh rather than showing stale evidence. Blueprint progress/button state repainted in its farming view. Small-screen controls and narrow-screen wrapping. No gateway expansion, no live mobile database operations, no restoration of in-flight result HTML or previous inventory action indices. Native browser/phone tests and performance benchmarks still required. RC17/main untouched.
+
+
+## v1.1.0-dev.22.6-QA — progression-aware tracked objectives and manual sessions
+2311 adapter assertions; 642288 bytes; backend v0.94 unchanged. Exact tracked-record current ownership, future-level/unknown indicators and higher eligible curated-tier review with explicit replacement confirmation; no auto upgrade or deletion. Save/difficulty-scoped manual session snapshot of tracked records, level at start and review marks, independent of reported ownership; corrupt data preserved. No inferred acquisition time, kills, drop counts or route efficiency. Non-curated higher-tier inference withheld. Local browser storage only. Native Windows/phone/real-index QA still pending; RC17/main unchanged.
