@@ -1945,3 +1945,14 @@ const models=[{record:root,variants:[]},{record:other,variants:[]}],g={name:"Sum
 const run=(m,rows)=>api(m,new Map([['grant|revenant',rows]]))[0];
 assert.equal(run(models,[g]).exactRoot,root);assert.equal(run(models,[g]).candidates.length,1);assert.equal(run([models[1]],[g]).candidates.length,0);assert.equal(run(models,[g,g]).exactRoot,null);assert.equal(run(models,[{...g,itemRecord:null}]).candidates.length,2);
 }
+
+{
+const f=new Function(extract('recipeLearning','recipeGraphMarkup')+'return recipeLearning')();
+const e={known:{softcore:['a'],hardcore:['b']}};
+assert.equal(f('a',e,'softcore'),'Known in copied softcore formulas');
+assert.equal(f('a',e,'hardcore'),'Unknown');
+assert.equal(f('b',e,'hardcore'),'Known in copied hardcore formulas');
+assert.equal(f('missing',e,'softcore'),'Unknown');
+assert.equal(f('a',null,'softcore'),'Unknown');
+assert.match(js,/\/api\/blueprint-evidence/);
+}
