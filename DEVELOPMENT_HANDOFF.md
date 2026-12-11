@@ -438,3 +438,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.22.4-QA — acquisition source review and convergent paths
 2273 adapter assertions; 629109 bytes; backend v0.94. Preserve alternate reverse paths with per-query adjacency and identity memoization and bounded expansion. Added synthetic convergent/cyclic graph fixture (native Python pending). Distinct source grouping, source-first shortlist scan (not upgrade or expected-value ranking), short-lived character/sync-scoped graph cache with in-flight deduplication and explicit refresh during shortlist scan. All references remain raw, edge layer provenance unresolved. Browser, actual database and physical-device QA pending. RC17/main untouched.
+
+
+## v1.1.0-dev.22.5-QA — Smart Farming mobile and render-state refinement
+2289 adapter assertions; 633818 bytes; backend unchanged v0.94. Smart Farming avoids status-only polling redraws; same-save/view draft, stable expanded-section keys, focus/caret and scroll preservation on full redraw. Database search results reconstructed from raw memo only for matching character/sync/view; real sync prompts refresh rather than showing stale evidence. Blueprint progress/button state repainted in its farming view. Small-screen controls and narrow-screen wrapping. No gateway expansion, no live mobile database operations, no restoration of in-flight result HTML or previous inventory action indices. Native browser/phone tests and performance benchmarks still required. RC17/main untouched.

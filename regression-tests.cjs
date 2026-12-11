@@ -2074,3 +2074,15 @@ const order=new Function(extract('farmEvidenceOrder','farmScanShortlist').replac
 const x={order:0,summary:{enemy:0,vendor:1,recipe:0,loot:0}},y={order:1,summary:{enemy:1,vendor:0,recipe:0,loot:0}};
 assert.deepEqual(order([x,y]),[y,x]);assert.match(js,/farmGraphPending.has\(key\)/);assert.match(js,/farmScanShortlist\(\)/);
 }
+
+{
+const api=new Function(extract('farmSameView','farmCaptureUi')+extract('farmStateChanged','farmViewName')+'return {farmSameView,farmSameEvidence,farmStateChanged}')();
+const a={identity:'saveA',view:'Equipment',scope:'sync1',mobile:false};
+assert.equal(api.farmSameView(a,{...a,scope:'sync2'}),true);assert.equal(api.farmSameEvidence(a,{...a,scope:'sync2'}),false);
+assert.equal(api.farmSameView(a,{...a,identity:'saveB'}),false);assert.equal(api.farmSameView(a,{...a,view:'Materials'}),false);assert.equal(api.farmSameView(a,{...a,mobile:true}),false);
+const b={updated:1,config:{save:'A'},data:{character:{name:'Test'}},mobileReadOnly:false,status:'ready'};
+assert.equal(api.farmStateChanged(b,{...b,status:'reading',error:'x'}),false);
+assert.equal(api.farmStateChanged(b,{...b,updated:2}),true);assert.equal(api.farmStateChanged(b,{...b,config:{save:'B'}}),true);assert.equal(api.farmStateChanged(b,{...b,mobileReadOnly:true}),true);
+assert.equal(api.farmStateChanged(null,b),true);
+assert.match(js,/farmRestoreUi\(farmUiState\)/);assert.match(js,/tab==='Smart Farming'&&!farmDataChanged/);assert.match(js,/Character synchronised. Search again/);assert.match(js,/farmSameEvidence\(context,farmRenderContext\(\)\)/);
+}
