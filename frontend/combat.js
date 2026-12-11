@@ -882,9 +882,10 @@ function petGrantCoverage(models,rows){
  const norm=String(grant.name||'').trim().toLowerCase().replace(/[’']/g,"'");
  const isRevenant=/^(?:summon )?revenant of og'napesh$/.test(norm);
  // Known record family only. Multiple versions are never chosen from a name alone.
- const candidates=isRevenant?models.filter(m=>/\/summonrevenantognapesh\.dbr$|\/item_summonrevenantognapesh\.dbr$/i.test(m.record)):models.filter(m=>typeof m.name==='string'&&m.name.trim().toLowerCase()===norm);
- const status=entries.length!==1?'duplicate grant evidence':candidates.length===1?'candidate root (unconfirmed)':candidates.length>1?'multiple candidate roots':'root unresolved';
- grants.push({name:grant.name,source:grant.source,scaling:grant.scaling,status,population:petPopulationEvidence(grant),candidates:candidates.map(m=>({record:m.record,variants:(m.variants||[]).length,resolved:(m.variants||[]).filter(v=>v.resolved).length}))});
+ const exactRoot=isRevenant&&grant.itemRecord==='records/items/gearweapons/focus/c008_focus.dbr'?'records/skills/itemskills/granted/item_summonrevenantognapesh.dbr':null;
+ const candidates=exactRoot?models.filter(m=>m.record===exactRoot):isRevenant?models.filter(m=>/\/summonrevenantognapesh\.dbr$|\/item_summonrevenantognapesh\.dbr$/i.test(m.record)):models.filter(m=>typeof m.name==='string'&&m.name.trim().toLowerCase()===norm);
+ const status=entries.length!==1?'duplicate grant evidence':candidates.length===1?(exactRoot?'Exact item-to-root candidate':'candidate root (unconfirmed)'):candidates.length>1?'multiple candidate roots':'root unresolved';
+ grants.push({name:grant.name,source:grant.source,itemRecord:grant.itemRecord??null,exactRoot:entries.length===1&&candidates.length===1?exactRoot:null,scaling:grant.scaling,status,population:petPopulationEvidence(grant),candidates:candidates.map(m=>({record:m.record,variants:(m.variants||[]).length,resolved:(m.variants||[]).filter(v=>v.resolved).length}))});
  }
  }
  return grants;
