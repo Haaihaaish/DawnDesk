@@ -35,7 +35,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .farm-tradeoff{margin:8px 0;padding:10px;border:1px solid #514632;background:#202219}.farm-tradeoff h5{margin:9px 0 4px}.farm-tradeoff p{margin:4px 0;overflow-wrap:anywhere}
 
 .encounter-presets{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.encounter-presets button{min-height:44px;flex:1;white-space:normal}.boss-workspace summary{cursor:pointer;overflow-wrap:anywhere}.boss-workspace .boss-settings>.boss-settings{margin:8px 0}@media(max-width:650px){.encounter-presets button{min-width:90px}.boss-workspace .boss-primary{min-height:44px;width:100%}}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.1.0-dev.10</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.1.0-dev.11</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Smart Farming','Boss Encounter','Guide','Settings'];
@@ -3094,6 +3094,35 @@ function runLifecyclePreview(){
  const read=k=>{const v=el('sl-'+k)?.value;return v==null||v.trim()===''?NaN:Number(v)};
  const x=assumedSummonLifecycle(read('horizon'),read('health'),read('incoming'),read('respawn'));
  n.textContent=x?'Hypothetical deaths: '+x.deaths+' · replacements: '+x.replacements+' · active time: '+(x.uptime*100).toFixed(1)+'% (not observed)':'Enter valid explicit assumptions.';
+}
+function unifiedSummonScenario(plan,inputs,lifecycle,assumptions){
+ if(!Array.isArray(plan?.sources)||!assumptions||!Array.isArray(inputs)||!Array.isArray(lifecycle))return null;
+ const {horizon,health,defence}=assumptions;
+ if(!defence||!defence.resists||!defence.reduction||!Number.isFinite(health)||health<=0||health>1e15)return null;
+ const groups=summonArmyGroups(plan.sources),baseline=integratedSummonStarts(groups,inputs,horizon,lifecycle);
+ if(!baseline)return null;
+ const sources=[],sourceMap=new Map(),duplicates=new Set();
+ for(const x of plan.sources){if(sourceMap.has(x.id))duplicates.add(x.id);else sourceMap.set(x.id,x)}
+ const actors=new Map(groups.flatMap(g=>g.actors).map(a=>[a.id,a]));
+ for(const v of inputs){
+ const a=actors.get(v.id),l=lifecycle.find(x=>x.id===v.id);
+ if(!a||!l)return null;
+ const rotation=summonRotationScenario(a,v.actions,horizon),survival=assumedSummonLifecycle(horizon,l.health,l.incoming,l.respawn);
+ if(!rotation||!survival)return null;
+ const cycle=survival.lifetime===null?null:survival.lifetime+l.respawn;
+ for(const action of a.actions){
+ const raw=sourceMap.get(action.id),specified=v.actions.find(x=>x.id===action.id);
+ if(!raw||duplicates.has(action.id)||!specified||!Array.isArray(raw.components)||!raw.components.length||!Array.isArray(specified.modifiers))return null;
+ const damage=specified.modifiers.length?creatureEquipmentScenario(raw.components,specified.modifiers):combatComponentScenario(raw.components,[],[],{},0);
+ if(!damage||!damage.components.length)return null;
+ const schedule=rotation.events.filter(e=>e.id===action.id&&(cycle===null||e.at%cycle<survival.lifetime)).map(e=>e.at);
+ sources.push({id:action.id,count:v.count,schedule,components:damage.components});
+ if(sources.length>100)return null;
+ }
+ }
+ const result=combatArmyScenario(sources,defence,horizon,health);
+ if(!result||result.status!=='complete hypothetical scenario')return null;
+ return {status:'partial hypothetical summon scenario',result,survival:baseline.rows,scheduledStarts:baseline.starts,baselineStarts:baseline.baselineStarts,verified:false,automaticWinner:null,scope:'Selected direct pet attacks only; explicit timing, equipment modifiers, target defences and constant incoming damage. No verified AI, player attacks, procs, healing or automatic buff application.'};
 }
 function encounterScheduleMarkup(plan){
  const rows=encounterScheduleEvidence(plan.sources),show=v=>v==null?'Unknown':esc(String(v));
