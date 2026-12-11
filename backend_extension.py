@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.93"
+VERSION = "0.94"
 
 def configure_workspace(app):
     import os
@@ -993,21 +993,30 @@ def complete_acquisition(app,key):
                    JOIN source s ON s.key=e.key AND s.layer=e.layer WHERE e.key=? LIMIT 2""",(k,)).fetchall()
                 return rows[0] if len(rows)==1 and rows[0][1] in ("base","gdx1","gdx2","gdx3") else None
             if not exact(key):return {**unavailable,"available":True,"missingOrAmbiguous":True}
-            chains=[];queue=[(key,[])];limited=False;expanded=set()
-            while queue and len(chains)<120 and len(expanded)<40:
+            chains=[];queue=[(key,[])];limited=False;adjacency={};identities={};expanded_paths=0;seen_chains=set()
+            while queue and len(chains)<120 and expanded_paths<80:
                 target,chain=queue.pop(0)
-                if target in expanded:continue
-                expanded.add(target)
-                rows=db.execute("SELECT source,field,ordinal,kind FROM edges WHERE target=? ORDER BY source,field,ordinal LIMIT 41",(target,)).fetchall()
-                if len(rows)>40:limited=True
+                expanded_paths+=1
+                if target not in adjacency:
+                    if len(adjacency)>=40:
+                        limited=True
+                        continue
+                    rows=db.execute("SELECT DISTINCT source,field,ordinal,kind FROM edges WHERE target=? ORDER BY source,field,ordinal LIMIT 41",(target,)).fetchall()
+                    if len(rows)>40:limited=True
+                    adjacency[target]=rows[:40]
+                rows=adjacency[target]
                 for source,field,ordinal,kind in rows[:40]:
                     if len(chains)>=120:limited=True;break
                     if not isinstance(source,str) or pet_record_key(source)!=source or source==key or source in [x["source"] for x in chain]:continue
-                    identity=exact(source)
+                    if source not in identities:identities[source]=exact(source)
+                    identity=identities[source]
                     if not identity or not isinstance(field,str) or not isinstance(identity[3],str):continue
                     role=acquisition_edge_role(source,identity[3],field)
                     edge={"source":source,"target":target,"layer":identity[1],"name":identity[2],"class":identity[3],"field":field,"ordinal":ordinal,"kind":kind,"role":role}
                     next_chain=chain+[edge]
+                    signature=tuple((e['source'],e['target'],e['field'],e['ordinal'],e['kind']) for e in next_chain)
+                    if signature in seen_chains:continue
+                    seen_chains.add(signature)
                     chains.append(next_chain)
                     if role=="loot-entry":
                         if len(next_chain)<4:queue.append((source,next_chain))
@@ -1478,6 +1487,18 @@ if __name__=="__main__":
             assert any(len(c)==2 and c[-1]["role"]=="enemy-loot-reference" for c in acq["chains"])
             assert before==(target/"grimdawn-index.sqlite").read_bytes()
             assert not complete_acquisition(types.SimpleNamespace(ROOT=Path(folder)/"missing"),key)["available"]
+            with sqlite3.connect(target/"grimdawn-index.sqlite") as db:
+                left="records/items/loot/left.dbr"
+                right="records/items/loot/right.dbr"
+                for p in (left,right):
+                    db.execute("INSERT INTO source VALUES(?,?,?,?)",(p,"base",p,"LootItemTable"))
+                    db.execute("INSERT INTO effective VALUES(?,?)",(p,"base"))
+                    db.executemany("INSERT INTO edges VALUES(?,?,?,?,?)",[(p,"lootName1",0,key,"dbr"),(table,"lootName1",0,p,"dbr")])
+                db.execute("INSERT INTO edges VALUES(?,?,?,?,?)",(left,"lootName2",0,table,"dbr"))
+            acq=complete_acquisition(app_fixture,key)
+            paths=[tuple(e["source"] for e in chain) for chain in acq["chains"]]
+            assert (left,table,enemy) in paths and (right,table,enemy) in paths
+            assert all(len(p)==len(set(p)) for p in paths)
         assert boss_alias_records("salazar")==["records/creatures/enemies/boss&quest/cultistdungeon_sectleader.dbr"]
         assert len(boss_alias_records("warden_krieg"))==2
         assert boss_alias_records("unknown")==[]

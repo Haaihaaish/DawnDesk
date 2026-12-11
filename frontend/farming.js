@@ -358,7 +358,48 @@ function farmGraphRows(data,record){
  }
  return rows;
 }
-const farmGraphRequests=new WeakMap();
+function farmGraphGroups(rows){
+ const groups=new Map();
+ for(const row of rows){
+  const last=row.chain.at(-1),id=JSON.stringify([last.source,row.label]);
+  if(!groups.has(id))groups.set(id,{label:row.label,source:last.source,name:last.name||last.source,chains:[]});
+  groups.get(id).chains.push(row.chain);
+ }
+ const priority={'Enemy-linked loot reference':0,'Vendor reference':1,'Recipe reference (role unresolved)':2,'Loot-table reference':3,'Other database reference':4};
+ return [...groups.values()].sort((a,b)=>(priority[a.label]??9)-(priority[b.label]??9)||String(a.name).localeCompare(String(b.name))||a.source.localeCompare(b.source));
+}
+function farmSourceSummary(data,record){
+ if(!data?.available||data.record!==record)return {state:'Unavailable',enemy:0,vendor:0,recipe:0,loot:0,limited:true};
+ if(data.missingOrAmbiguous)return {state:'Missing or ambiguous',enemy:0,vendor:0,recipe:0,loot:0,limited:true};
+ const groups=farmGraphGroups(farmGraphRows(data,record));
+ const count=label=>groups.filter(x=>x.label===label).length;
+ return {state:groups.length?'Raw references found':'No references returned',enemy:count('Enemy-linked loot reference'),vendor:count('Vendor reference'),recipe:count('Recipe reference (role unresolved)'),loot:count('Loot-table reference'),limited:data.limited===true};
+}
+const farmGraphRequests=new WeakMap(),farmGraphCache=new Map(),farmGraphPending=new Map();
+function farmGraphScope(){return JSON.stringify([wishKey(),S?.updated??null])}
+async function farmGetGraph(record,refresh=false){
+ const key=JSON.stringify([farmGraphScope(),record]),entry=farmGraphCache.get(key);
+ if(!refresh&&entry&&Date.now()-entry.at<60000)return entry.data;
+ if(farmGraphPending.has(key))return farmGraphPending.get(key);
+ const task=(async()=>{
+  const res=await fetch('/api/complete-acquisition?record='+encodeURIComponent(record),{cache:'no-store'});
+  if(!res.ok)throw Error('Local graph unavailable');
+  const data=await res.json();
+  if(data.available===true&&data.record===record&&!data.missingOrAmbiguous&&Array.isArray(data.chains)){
+   if(farmGraphCache.size>=60)farmGraphCache.delete(farmGraphCache.keys().next().value);
+   farmGraphCache.set(key,{at:Date.now(),data});
+  }
+  return data;
+ })();
+ farmGraphPending.set(key,task);
+ try{return await task}finally{if(farmGraphPending.get(key)===task)farmGraphPending.delete(key)}
+}
+function farmGraphMarkup(data,record){
+ if(!data?.available||data.record!==record)return '<p>Full local index unavailable; existing route evidence retained.</p>';
+ if(data.missingOrAmbiguous)return '<p>Exact record missing or ambiguous.</p>';
+ const groups=farmGraphGroups(farmGraphRows(data,record)),summary=farmSourceSummary(data,record);
+ return '<p>'+groups.length+' distinct source groups'+(data.limited?' · bounded result':'')+'</p><p class="muted">'+summary.enemy+' enemy · '+summary.vendor+' vendor · '+summary.recipe+' recipe · '+summary.loot+' loot-table groups. References, not confirmed drops.</p>'+groups.map(g=>'<details><summary>'+esc(g.label+' · '+g.name)+' · '+g.chains.length+' path(s)</summary>'+g.chains.map((chain,i)=>'<div class="farm-chain"><small>Path '+(i+1)+'</small>'+chain.map(e=>'<p>'+esc(e.source)+'<small> · '+esc(e.field)+' → '+esc(e.target)+' · '+esc(e.layer)+'</small></p>').join('')+'</div>').join('')+'</details>').join('')+'<p class="muted">Raw references only; expansion edge provenance, drop odds, level eligibility and campaign access are not verified.</p>';
+}
 function farmGraphControl(record){
  if(mobileMode()||!craftingRecordKey(record))return '';
  return '<details class="farm-graph"><summary>Full database acquisition evidence</summary><p>Trace this exact record through indexed loot tables, enemies, vendors and recipes. Not a verified farming route.</p><button type="button" data-record="'+esc(record)+'" onclick="farmLoadGraph(this)">Trace exact record</button><div role="status"></div></details>';
@@ -368,12 +409,10 @@ async function farmLoadGraph(button){
  if(!node||!craftingRecordKey(record))return;
  const generation=(farmGraphRequests.get(node)||0)+1;farmGraphRequests.set(node,generation);button.disabled=true;node.textContent='Reading local reference graph…';
  try{
-  const res=await fetch('/api/complete-acquisition?record='+encodeURIComponent(record));
-  if(!res.ok)throw Error('Local graph unavailable');
-  const data=await res.json();
+  const scope=farmGraphScope(),data=await farmGetGraph(record);
+  if(scope!==farmGraphScope()){if(node.isConnected)node.textContent='Character changed; trace again.';return}
   if(!node.isConnected||generation!==farmGraphRequests.get(node))return;
-  const rows=farmGraphRows(data,record);
-  node.innerHTML='<p>'+esc(!data.available?'Full local index unavailable; existing route evidence retained.':data.missingOrAmbiguous?'Exact record missing or ambiguous.':rows.length+' indexed reference chains'+(data.limited?' · bounded result':''))+'</p>'+rows.map(r=>'<details><summary>'+esc(r.label+' · '+(r.chain.at(-1).name||r.chain.at(-1).source))+'</summary>'+r.chain.map(e=>'<p>'+esc(e.source)+'<small> · '+esc(e.field)+' → '+esc(e.target)+' · '+esc(e.layer)+'</small></p>').join('')+'</details>').join('')+'<p class="muted">Raw references only; expansion edge provenance, drop odds, level eligibility and campaign access are not verified.</p>';
+  node.innerHTML=farmGraphMarkup(data,record);
  }catch(e){if(node.isConnected&&generation===farmGraphRequests.get(node))node.textContent='Local graph unavailable; existing route evidence retained.'}
  finally{if(generation===farmGraphRequests.get(node))button.disabled=false}
 }
@@ -462,11 +501,29 @@ function farmReviewNow(rows){return rows.filter(r=>r.status==='Review route'&&r.
 function farmResetView(){farmFilter='All';farmQuery='';farmAreaFilter='All';farmSlotFilter='All';farmTrackedOnly=false;farmAccessibleOnly=false}
 function farmApplySearch(){farmQuery=String(el('farmTargetSearch')?.value||'').trim().slice(0,100);render()}
 function farmJumpToTarget(n){farmWorkspaceView='Equipment';farmResetView();render();const target=el('farm-target-'+n);if(target){target.scrollIntoView({block:'start'});target.querySelector('button')?.focus({preventScroll:true})}}
+function farmEvidenceOrder(rows){
+ return [...rows].sort((a,b)=>Number(b.summary.enemy>0)-Number(a.summary.enemy>0)||Number(b.summary.vendor>0)-Number(a.summary.vendor>0)||Number(b.summary.recipe>0)-Number(a.summary.recipe>0)||Number(b.summary.loot>0)-Number(a.summary.loot>0)||a.order-b.order);
+}
+async function farmScanShortlist(){
+ const node=el('farmShortlistEvidence'),button=el('farmScanButton');if(!node||!button||button.disabled||mobileMode()||!S)return;
+ const candidates=farmReviewNow(farmRows(S.data)),scope=farmGraphScope();button.disabled=true;
+ const results=[];
+ try{
+  for(const [order,r] of candidates.entries()){
+   if(!node.isConnected||scope!==farmGraphScope())return;
+   node.textContent='Checking source '+(order+1)+' of '+candidates.length+'…';
+   let data;try{data=await farmGetGraph(r.base.record,true)}catch(e){data=null}
+   if(!node.isConnected||scope!==farmGraphScope())return;
+   results.push({r,order,summary:farmSourceSummary(data,r.base.record),data});
+  }
+  node.innerHTML='<p>Source evidence review · enemy, vendor, recipe and loot references first. This does not establish a better upgrade or faster drop.</p>'+farmEvidenceOrder(results).map(x=>'<article class="farm-db-result"><strong>'+esc(x.r.x.name)+'</strong><p>'+esc(x.summary.state)+' · '+x.summary.enemy+' enemy / '+x.summary.vendor+' vendor / '+x.summary.recipe+' recipe / '+x.summary.loot+' loot-table groups'+(x.summary.limited?' · limited':'')+'</p><button onclick="farmJumpToTarget('+x.r.n+')">Review target</button><details><summary>Exact source chains</summary>'+farmGraphMarkup(x.data,x.r.base.record)+'</details></article>').join('')+(!results.length?'<p>No eligible shortlist targets; confirm access and tiers first.</p>':'');
+ }finally{button.disabled=false}
+}
 function farmStartPanel(rows){
  const now=farmReviewNow(rows),waiting=rows.filter(r=>r.status==='Access unconfirmed').length,owned=rows.filter(r=>r.status==='Already owned').length;
  return '<section class="farm-start"><h3>What should I review first?</h3><p class="muted">Based on your level, build and confirmed area access. These are leads, not guaranteed upgrades or fastest routes.</p>'+
  (now.length?'<div class="farm-shortlist">'+now.map((r,i)=>'<button type="button" onclick="farmJumpToTarget('+r.n+')"><small>Review '+(i+1)+' · '+esc(r.x.slot)+'</small><strong>'+esc(r.x.name)+'</strong><span>'+esc(r.x.area)+' · Level '+esc(r.base.level)+'</span></button>').join('')+'</div>':'<p>No accessible, resolved, unowned leads yet. Check area access and item tiers below.</p>')+
- '<div class="farm-start-actions"><button onclick="farmResetView();farmFilter=\'Access unconfirmed\';render()">Confirm access ('+waiting+')</button><button onclick="farmResetView();farmFilter=\'Already owned\';render()">Compare owned ('+owned+')</button><button onclick="farmResetView();farmTrackedOnly=true;render()">Tracked targets</button></div></section>';
+ '<div class="farm-start-actions"><button onclick="farmResetView();farmFilter=\'Access unconfirmed\';render()">Confirm access ('+waiting+')</button><button onclick="farmResetView();farmFilter=\'Already owned\';render()">Compare owned ('+owned+')</button><button onclick="farmResetView();farmTrackedOnly=true;render()">Tracked targets</button></div>'+(!mobileMode()&&now.length?'<div class="farm-scan"><button id="farmScanButton" onclick="farmScanShortlist()">Check acquisition sources for shortlist</button><div id="farmShortlistEvidence" role="status"></div></div>':'')+'</section>';
 }
 function farmSearchResults(data){
  if(!data?.available||!Array.isArray(data.matches))return [];

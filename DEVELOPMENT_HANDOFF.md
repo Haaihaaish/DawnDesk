@@ -434,3 +434,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.22.3-QA — unified Smart Farming workspace and session plan
 2262 adapter assertions; 624128 bytes. Dedicated Equipment, Blueprints, Materials and Farming plan views, reusable recipe panel, grouped curated destination leads and tracked-only scope, jump to equipment, exact-record checklist with acquisition/craft inspection. Explicit save of resolved missing-material calculation snapshot, character-scoped local storage, validated quantities/identity and replacement confirmation; no live stock depletion or inferred completion. Desktop-only full database/blueprint operations; mobile has Equipment, Materials and Farming plan. Existing raw evidence and comparison safeguards retained. No verified route efficiency, actual full index replay, native or physical-device validation. RC17/main untouched.
+
+
+## v1.1.0-dev.22.4-QA — acquisition source review and convergent paths
+2273 adapter assertions; 629109 bytes; backend v0.94. Preserve alternate reverse paths with per-query adjacency and identity memoization and bounded expansion. Added synthetic convergent/cyclic graph fixture (native Python pending). Distinct source grouping, source-first shortlist scan (not upgrade or expected-value ranking), short-lived character/sync-scoped graph cache with in-flight deduplication and explicit refresh during shortlist scan. All references remain raw, edge layer provenance unresolved. Browser, actual database and physical-device QA pending. RC17/main untouched.

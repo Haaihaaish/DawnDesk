@@ -2059,3 +2059,18 @@ assert.match(js,/Save missing materials to Smart Farming/);
 assert.match(js,/farmMaterialPanel\(true\)/);
 assert.match(js,/farmWorkspaceView==='Blueprints'\)return heading\+recipePanel/);
 }
+
+{
+const f=new Function(extract('craftingRecordKey','craftingStock')+extract('farmGraphRows','farmGraphControl').split('const farmGraphRequests')[0]+'return {farmGraphGroups,farmSourceSummary}')();
+const key='records/items/test.dbr',a='records/items/loot/a.dbr',b='records/items/loot/b.dbr',enemy='records/creatures/enemies/boss&quest/test.dbr';
+const edge=(source,target,role)=>({source,target,role,layer:'base',name:source,field:'lootName1',ordinal:0});
+const p=edge(a,key,'loot-entry'),q=edge(b,key,'loot-entry'),u=edge(enemy,a,'enemy-loot-reference'),v=edge(enemy,b,'enemy-loot-reference');
+const data={available:true,record:key,chains:[[p],[q],[p,u],[q,v],[p,u]],limited:true};
+const summary=f.farmSourceSummary(data,key);
+assert.equal(summary.enemy,1);assert.equal(summary.loot,2);assert.equal(summary.limited,true);
+assert.equal(f.farmSourceSummary(data,a).state,'Unavailable');
+assert.equal(f.farmSourceSummary({...data,missingOrAmbiguous:true},key).state,'Missing or ambiguous');
+const order=new Function(extract('farmEvidenceOrder','farmScanShortlist').replace(/async\s*$/,'')+'return farmEvidenceOrder')();
+const x={order:0,summary:{enemy:0,vendor:1,recipe:0,loot:0}},y={order:1,summary:{enemy:1,vendor:0,recipe:0,loot:0}};
+assert.deepEqual(order([x,y]),[y,x]);assert.match(js,/farmGraphPending.has\(key\)/);assert.match(js,/farmScanShortlist\(\)/);
+}
