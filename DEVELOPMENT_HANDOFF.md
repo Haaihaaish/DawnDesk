@@ -406,3 +406,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.17-QA — exact item-to-summon identity
 2166 adapter assertions; 584956 bytes. Exact active Grimoire record carried into grant evidence; known itemSkillName root chosen only for exact evidenced base record and unique grant/model. Missing or duplicate identity remains unresolved. No automatic granted attack scheduling. Boss alias parser patch already committed; Windows backend and UI retest pending. RC17/main untouched.
+
+
+## v1.1.0-dev.19-QA — local blueprint evidence library
+2173 adapter assertions. Backend v0.92. Optional local complete-index/blueprint-index.json, recipe-dependency-graph.json and learned-blueprint-evidence.json (Friday's evidence copies, not committed game data). Existing legacy index fallback. Pool-selectable archived positive learning evidence and unknown filter, output references and raw structured recipe inspection. No live formula detection, material solver, craftability or guaranteed random output. Batch 18 v0.91 search fixtures and new backend remain native QA pending. Do not run extraction to load existing evidence. RC17/main untouched.
