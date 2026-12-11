@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.89"
+VERSION = "0.90"
 
 def configure_workspace(app):
     import os
@@ -873,6 +873,29 @@ def boss_record_evidence(key,fields):
     if fields.get("Class")!="Monster":return None
     return {"record":key,"name":fields.get("description") or fields.get("monsterName") or key,"class":"Monster","fields":{k:v for k,v in fields.items() if isinstance(v,str) and len(v)<=16000 and re.match(r"^(character|defensive|monster|difficulty|skillName|skillLevel|controller|charLevel|offensive|racial|templateName)",k)},"effectiveStatsVerified":False}
 
+def complete_index_query(app,key):
+    """Optional local campaign projection. Never create or mutate the supplied database."""
+    import sqlite3
+    if not isinstance(key,str) or not pet_record_key(key):raise ValueError("Invalid exact record path.")
+    key=pet_record_key(key)
+    path=app.ROOT/"complete-index"/"grimdawn-index.sqlite"
+    if not path.is_file():return {"available":False,"record":key,"note":"Optional complete index not installed; existing JSON caches remain available."}
+    from contextlib import closing
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
+            db.execute("PRAGMA query_only=ON")
+            db.execute("PRAGMA trusted_schema=OFF")
+            # Discover projection columns rather than assuming a particular effective view layout.
+            cols={r[1] for r in db.execute("PRAGMA table_info(effective)")}
+            if not {"key","layer"}<=cols:return {"available":False,"record":key,"note":"Unsupported effective projection schema; existing caches retained."}
+            rows=db.execute("SELECT s.key,s.layer,s.name,s.class FROM effective e JOIN source s ON s.key=e.key AND s.layer=e.layer WHERE e.key=? LIMIT 2",(key,)).fetchall()
+            if len(rows)!=1:return {"available":True,"record":key,"match":None,"ambiguous":len(rows)>1,"verified":False}
+            row=rows[0]
+            links=db.execute("SELECT source,field,ordinal,kind FROM edges WHERE target=? LIMIT 101",(key,)).fetchall()
+            return {"available":True,"record":key,"match":dict(zip(("key","layer","name","class"),row)),"references":[dict(zip(("source","field","ordinal","kind"),r)) for r in links[:100]],"truncated":len(links)>100,"verified":False,"note":"Campaign projection and raw reference evidence only, not drop rates or effective combat values."}
+    except (sqlite3.Error,OSError):
+        return {"available":False,"record":key,"note":"Optional complete index unreadable or incompatible; existing caches retained."}
+
 def boss_alias_records(fragment):
     # Exact campaign identities established by local index evidence; no inferred expansion aliases.
     root="records/creatures/enemies/boss&quest/"
@@ -1097,6 +1120,11 @@ def live_update_handler(app, updater=None):
             if path== '/api/database-health':return self.send(database_health(app))
             if path== '/api/auxiliary-item-index':return self.send(read_json_file(app.ROOT/'auxiliary-item-index.json',{}))
             if path== '/api/blueprint-status':return self.send(blueprint_status(app))
+            if path== '/api/complete-index-record':
+                from urllib.parse import parse_qs
+                key=parse_qs(urlparse(self.path).query).get("record",[""])[0]
+                if len(key)>512 or not pet_record_key(key):return self.send({"available":False,"note":"Invalid exact record path."})
+                return self.send(complete_index_query(app,key))
             if path== '/api/blueprint-index':return self.send(read_json_file(app.ROOT/'blueprint-index.json',{}))
             if path== '/api/storage-status':return self.send(storage_status(app))
             if path== '/api/skill-art-index':return self.send(skill_art_index(app))
@@ -1265,6 +1293,22 @@ if __name__=="__main__":
         assert effect["rankExpression"]=="0" and effect["payloadFields"]["offensiveFireModifier"]=="[10 20]"
         assert effect["payloadResolved"]
         assert boss_candidate_paths("records/creatures/enemies/boss/test.dbr\n  description: records/creatures/enemies/other.dbr\nrecords/creatures/enemies/anm/test.dbr\n")==["records/creatures/enemies/boss/test.dbr"]
+        import sqlite3,types
+        with tempfile.TemporaryDirectory() as folder:
+            app_fixture=types.SimpleNamespace(ROOT=Path(folder))
+            key="records/items/test.dbr"
+            assert not complete_index_query(app_fixture,key)["available"]
+            target=app_fixture.ROOT/"complete-index"
+            target.mkdir()
+            with sqlite3.connect(target/"grimdawn-index.sqlite") as db:
+                db.executescript("CREATE TABLE source(key,layer,name,class); CREATE TABLE effective(key,layer); CREATE TABLE edges(source,field,ordinal,target,kind);")
+                db.executemany("INSERT INTO source VALUES(?,?,?,?)",[(key,"base","Old","Item"),(key,"gdx3","Current","Item")])
+                db.execute("INSERT INTO effective VALUES(?,?)",(key,"gdx3"))
+                db.execute("INSERT INTO edges VALUES(?,?,?,?,?)",("records/test.dbr","item",0,key,"dbr"))
+            result=complete_index_query(app_fixture,key)
+            assert result["match"]["name"]=="Current" and result["match"]["layer"]=="gdx3"
+            assert len(result["references"])==1 and not result["verified"]
+            assert complete_index_query(app_fixture,"records/items/missing.dbr")["match"] is None
         assert boss_alias_records("salazar")==["records/creatures/enemies/boss&quest/cultistdungeon_sectleader.dbr"]
         assert len(boss_alias_records("warden_krieg"))==2
         assert boss_alias_records("unknown")==[]
