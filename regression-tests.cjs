@@ -1828,3 +1828,14 @@ assert.equal(f([a],[{...b,attacks:[{...b.attacks[0],components:[{type:'Fire',min
 assert.equal(f([a],[{...b,attacks:[{...b.attacks[0],components:[{type:'Physical',min:90,max:null}]}]}])[0].components.length,0);
 assert.match(js,/pairedAttackRangeMarkup\(a,b,petModelData\?\.models\)/);
 }
+
+{
+const f=new Function(extract('encounterTargetPresets','chooseEncounterPreset')+'return encounterTargetPresets')();
+assert.deepEqual(f().map(x=>x.query),['salazar','warden','']);
+assert.equal(new Set(f().map(x=>x.query)).size,3);
+assert.match(js,/Experimental scheduling and survival tools/);
+assert.match(js,/id="bossRawLabGroup"/);
+assert.match(js,/if\(group\)group.open=true/);
+assert.match(js,/if\(!mobileMode\(\)&&query&&/);
+assert.match(js,/3\. Inspect synced combat kit/);
+}
