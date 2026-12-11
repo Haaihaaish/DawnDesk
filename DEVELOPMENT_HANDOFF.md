@@ -367,3 +367,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.9 — encounter workflow organisation
 2048 adapter assertions; 568396 bytes. Boss presets are record search fragments only, not exact identities. Target-first preparation, grouped collapsed diagnostic tools, mobile POST search guard and raw-lab navigation. Browser interaction and responsive layout not yet independently tested. No automatic prediction promotion. RC17 and main untouched.
+
+
+## v1.1.0-dev.10 — context-bound calibration evidence
+2063 adapter assertions; 570704 bytes. Optional structured self-declared character, loadout, target, difficulty, game version and attack rank fields; exact context-match helper, legacy storage compatibility and invalid partial-entry guard. No automatic application or telemetry verification. Native browser validation pending. RC17 and main untouched.
