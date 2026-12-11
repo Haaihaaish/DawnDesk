@@ -414,3 +414,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.20-QA — conditional recursive material planner
 2189 adapter assertions; backend remains v0.92. Actual graph schema inspected: ingredients quantity/alternatives/missing, direct versus forced output, outputQuantity and raw cost. Optional explicit alternative selection, unique direct-output recursion, shared stock allocation and surplus, cycle/depth/visit/quantity guards. Counts only explicit stack-count on bag/stash coordinates; missing counts excluded, pool selection self-declared. Multiple producers and random output withheld. No live learning, crafting eligibility or optimization claim. Native browser/Python and full real graph replay pending. RC17/main untouched.
+
+
+## v1.1.0-dev.21-QA — Smart Farming exact record graph
+2199 adapter assertions; backend v0.93. Read-only reverse graph endpoint and on-demand exact-record chain inspector in curated/discovered farming, item inspection, blueprint inspection and missing material rows. Bounded 4 edges/40 expanded targets/120 chains and 2s deadline. Conservative role labels, no promotion to verified route or ranking. Source effective identity checked; edge layer provenance unavailable in current reader, shared parent expansion may omit alternate paths; not exhaustive. Existing route, owned-roll and tooltip behavior retained. Added Python synthetic fixtures (not executed here); native full graph replay, actual tooltip/browser and Windows QA pending. RC17/main untouched.
