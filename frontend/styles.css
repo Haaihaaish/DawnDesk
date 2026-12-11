@@ -57,3 +57,5 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .farm-campaign-grid details section{border-top:1px solid #7774;margin-top:8px;padding-top:8px}.farm-campaign-grid p{overflow-wrap:anywhere}
 
 .farm-audited-source p{overflow-wrap:anywhere}.farm-future-owned{border-left:2px solid #b99b63;padding-left:10px}
+
+.farm-quick-title[aria-haspopup='dialog']{cursor:pointer}.farm-quick-title:focus-visible{outline:2px solid #dfbd81;outline-offset:3px}#quickItem{width:min(350px,calc(100vw - 16px));max-width:calc(100vw - 16px)}@media(pointer:coarse){.farm-quick-title{min-height:48px}.farm-db-result button{min-height:44px}.farm-db-result small{overflow-wrap:anywhere}}

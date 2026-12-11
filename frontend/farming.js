@@ -527,10 +527,10 @@ async function farmLoadGraph(button){
 }
 function farmQuickTitle(n,name,record){
  if(n<0)return '<h3>'+esc(name)+'</h3>';
- return '<h3><button type="button" class="farm-quick-title" onmouseenter="hoverItem(event,'+n+',\'farm\')" onmousemove="moveHover(event)" onmouseleave="hideHover()" onfocus="focusFarmItem(event,'+n+')" onblur="hideHover()" onclick="farmInspect('+n+')" aria-label="'+esc('Inspect indexed base '+name)+'">'+esc(name)+'</button></h3>';
+ return '<h3><button type="button" class="farm-quick-title" data-record="'+esc(record||'')+'" aria-haspopup="dialog" onkeydown="farmPreviewKey(event)" onmouseenter="hoverItem(event,'+n+',\'farm\')" onmousemove="moveHover(event)" onmouseleave="farmHoverLeave()" onfocus="focusFarmItem(event,'+n+')" onblur="hideHover()" onclick="farmInspect('+n+',this.dataset.record)" aria-label="'+esc('Inspect indexed base '+name)+'">'+esc(name)+'</button></h3>';
 }
-function focusFarmItem(e,n){const rect=e.currentTarget.getBoundingClientRect();hoverItem({clientX:rect.left,clientY:rect.bottom},n,'farm',true)}
-function farmInspect(n){const x=farmVariants[n];if(!x)return;++lookupGeneration;hideHover();const d=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x)+farmCraftControl(x.record)+farmGraphControl(x.record);if(!d.open)d.showModal();d.scrollTop=0;hydrateArt()}
+function focusFarmItem(e,n){const rect=e.currentTarget.getBoundingClientRect();hoverItem({clientX:rect.left,clientY:rect.bottom,currentTarget:e.currentTarget},n,'farm',true)}
+function farmInspect(n,expected=null){const x=farmVariants[n];if(!x||expected!==null&&x.record!==expected)return;++lookupGeneration;hideHover();const d=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x)+farmCraftControl(x.record)+farmGraphControl(x.record);if(!d.open)d.showModal();d.scrollTop=0;hydrateArt()}
 let farmWorkspaceView='Equipment',farmWorkspaceIdentity=null,farmPlanTracked=false;
 let farmRenderedContext=null,farmSearchMemo=null;
 function farmRenderContext(){return {identity:wishKey(),view:farmWorkspaceView,scope:farmGraphScope(),mobile:mobileMode()}}
@@ -748,9 +748,13 @@ function farmDatabaseSearchPanel(){
  if(mobileMode())return '';
  return card('<details class="farm-db-search" data-farm-state="database-search"><summary>Find any item, blueprint, material or enemy</summary><p>Search the full local campaign index, including records outside the curated list. These are raw database identities, not ranked upgrades.</p><form class="farm-search-form" onsubmit="event.preventDefault();farmSearchDatabase()"><input id="farmDbQuery" aria-label="Search complete game index" minlength="3" maxlength="48" required placeholder="e.g. Warden, Scrap, Hellhound"><button id="farmDbSearch" type="submit">Search database</button></form><div id="farmDbResults" role="status"></div></details>');
 }
+function farmSearchMessage(data,rows){
+ if(data?.available)return rows.length+' record matches'+(data.truncated?' · refine search for more':'');
+ return ({timeout:'Search exceeded the SQL time budget. Retry or refine; absence not established.',busy:'Local database busy. Retry after indexing.',missing:'Full local index not installed.',schema:'Local index schema or SQLite version unsupported.',unreadable:'Local index unreadable or incompatible.',invalid:'Invalid search fragment.'})[data?.status]||'Full local index unavailable. Existing farming guides remain available.';
+}
 function farmSearchMarkup(data,query){
  const rows=farmSearchResults(data);
- return '<p>'+esc('Search: '+query+' · '+(!data?.available?'Full local index unavailable. Existing farming guides remain available.':rows.length+' record matches'+(data.truncated?' · refine search for more':'')))+'</p>'+rows.map(x=>'<article class="farm-db-result"><strong>'+esc(x.name||x.key)+'</strong><small>'+esc(String(x.class||'Unknown class')+' · '+x.layer)+'</small><small>'+esc(x.key)+'</small>'+(learnedItems[x.key]?.record===x.key?'<button type="button" data-record="'+esc(x.key)+'" onclick="farmInspectSearch(this.dataset.record)">Inspect indexed item</button>':'')+farmGraphControl(x.key)+'</article>').join('');
+ return '<p>'+esc('Search: '+query+' · '+farmSearchMessage(data,rows))+'</p>'+rows.map(x=>'<article class="farm-db-result"><strong>'+esc(x.name||x.key)+'</strong><small>'+esc(String(x.class||'Unknown class')+' · '+x.layer)+'</small><small>'+esc(x.key)+'</small>'+(learnedItems[x.key]?.record===x.key?'<button type="button" data-record="'+esc(x.key)+'" onclick="farmInspectSearch(this.dataset.record)">Inspect indexed item</button>':'')+farmGraphControl(x.key)+'</article>').join('');
 }
 async function farmSearchDatabase(){
  const input=el('farmDbQuery'),node=el('farmDbResults'),button=el('farmDbSearch');if(!input||!node||!button||button.disabled)return;
@@ -760,7 +764,7 @@ async function farmSearchDatabase(){
   const context=farmRenderContext();
   const response=await fetch('/api/complete-index-search?q='+encodeURIComponent(q),{cache:'no-store'});if(!response.ok)throw Error('Unavailable');
   const data=await response.json();if(!node.isConnected||!farmSameEvidence(context,farmRenderContext()))return;
-  farmSearchMemo={context,query:q,data};node.innerHTML=farmSearchMarkup(data,q);
+  if(data?.available)farmSearchMemo={context,query:q,data};node.innerHTML=farmSearchMarkup(data,q);
  }catch(e){if(node.isConnected)node.textContent='Database search unavailable; existing farming guides remain available.'}
  finally{button.disabled=false}
 }

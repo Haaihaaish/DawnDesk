@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.96"
+VERSION = "0.97"
 
 def configure_workspace(app):
     import os
@@ -486,14 +486,22 @@ def extract_artwork(app):
     return {"archives":results,"folder":str(cache),"texconvAvailable":bool(texconv)}
 
 def artwork_index(app):
-    cache=app.ROOT/"artwork-cache"; index={}
-    for p in cache.glob("*" + "/**/*.png"):
+    from urllib.parse import quote
+    cache=app.ROOT/"artwork-cache"; entries={}
+    for p in cache.glob("*/**/*.png"):
         parts=p.relative_to(cache).parts
-        if len(parts)<2 or not re.fullmatch(r"base|gdx\d+",parts[0]):continue
+        if len(parts)<2 or not re.fullmatch(r"base|gdx[123]",parts[0]):continue
         key="/".join(parts[1:]).lower()
         if not key.startswith("items/"):key="items/"+key
-        index[key[:-4]+".tex"]="/api/artwork/"+"/".join(parts)
-    return index
+        priority=0 if parts[0]=="base" else int(parts[0][3:])
+        key=key[:-4]+".tex"
+        url="/api/artwork/"+"/".join(quote(part,safe="") for part in parts)
+        current=entries.get(key)
+        if current is None or priority>current[0]:entries[key]=(priority,{url})
+        elif priority==current[0]:current[1].add(url)
+    # Deterministic expansion override; conflicting same-layer exact paths
+    # stay unresolved instead of using filesystem enumeration order.
+    return {key:next(iter(urls)) for key,(_,urls) in entries.items() if len(urls)==1}
 
 
 def query_record_fields(app,c,key):
@@ -1065,16 +1073,40 @@ def boss_record_evidence(key,fields):
     if fields.get("Class")!="Monster":return None
     return {"record":key,"name":fields.get("description") or fields.get("monsterName") or key,"class":"Monster","fields":{k:v for k,v in fields.items() if isinstance(v,str) and len(v)<=16000 and re.match(r"^(character|defensive|monster|difficulty|skillName|skillLevel|controller|charLevel|offensive|racial|templateName)",k)},"effectiveStatsVerified":False}
 
+def complete_search_sql(enemy_only=False):
+    # Materialize the small literal candidate set before joining the effective
+    # projection; avoid one identity query per returned candidate. Counts cover
+    # all layers for effective identity and all source rows for the exact layer.
+    sql="""WITH candidates AS MATERIALIZED (
+        SELECT key,layer,substr(name,1,512) AS name,class FROM source
+        WHERE layer IN ('base','gdx1','gdx2','gdx3')
+        AND (instr(lower(coalesce(name,'')),?)>0 OR instr(key,?)>0)"""
+    if enemy_only:sql+=" AND class='Monster' AND key LIKE 'records/creatures/enemies/%'"
+    return sql+"""), candidate_keys AS MATERIALIZED (SELECT DISTINCT key FROM candidates),
+        effective_unique AS (
+          SELECT e.key,min(e.layer) AS layer FROM effective e JOIN candidate_keys k ON k.key=e.key
+          GROUP BY e.key HAVING count(*)=1
+        ), source_unique AS (
+          SELECT s.key,s.layer FROM source s JOIN candidate_keys k ON k.key=s.key
+          GROUP BY s.key,s.layer HAVING count(*)=1
+        )
+        SELECT c.key,c.layer,c.name,c.class FROM candidates c
+        JOIN effective_unique e ON e.key=c.key AND e.layer=c.layer
+        JOIN source_unique s ON s.key=c.key AND s.layer=c.layer
+        ORDER BY c.key,c.layer LIMIT 51"""
+
+def complete_search_failure(status,note):
+    return {"available":False,"matches":[],"truncated":False,"verified":False,"status":status,"note":note}
+
 def complete_index_search(app,query,enemy_only=False):
-    """Bounded literal search of the effective campaign projection."""
+    """Bounded literal search of the effective campaign projection; never write the index."""
     import sqlite3
     from contextlib import closing
     if not isinstance(query,str) or not re.fullmatch(r"[a-zA-Z0-9_ -]{3,48}",query) or len(query.strip())<3:
         raise ValueError("Enter a 3–48 character search fragment.")
     query=query.strip().lower()
     path=app.ROOT/"complete-index"/"grimdawn-index.sqlite"
-    unavailable={"available":False,"matches":[],"truncated":False,"verified":False,"note":"Optional campaign index unavailable; existing caches retained."}
-    if not path.is_file():return unavailable
+    if not path.is_file():return complete_search_failure("missing","Optional campaign index is not installed.")
     try:
         with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
             db.execute("PRAGMA query_only=ON")
@@ -1082,24 +1114,22 @@ def complete_index_search(app,query,enemy_only=False):
             deadline=time.monotonic()+2
             db.set_progress_handler(lambda:int(time.monotonic()>deadline),1000)
             cols={row[1] for row in db.execute("PRAGMA table_info(effective)")}
-            if not {"key","layer"}<=cols:return unavailable
-            sql="""SELECT s.key,s.layer,substr(s.name,1,512),s.class
-                FROM effective e JOIN source s ON s.key=e.key AND s.layer=e.layer
-                WHERE s.layer IN ('base','gdx1','gdx2','gdx3')
-                AND (instr(lower(coalesce(s.name,'')),?)>0 OR instr(s.key,?)>0)"""
-            if enemy_only:sql+=" AND s.class='Monster' AND s.key LIKE 'records/creatures/enemies/%'"
-            sql+=" ORDER BY s.key,s.layer LIMIT 51"
-            rows=db.execute(sql,(query.replace("_"," "),query.replace(" ","_"))).fetchall()
-            matches=[]
-            for row in rows[:50]:
-                if pet_record_key(row[0])!=row[0]:continue
-                identities=db.execute("SELECT layer FROM effective WHERE key=? LIMIT 2",(row[0],)).fetchall()
-                if len(identities)!=1:continue
-                sources=db.execute("SELECT key FROM source WHERE key=? AND layer=? LIMIT 2",(row[0],row[1])).fetchall()
-                if len(sources)!=1:continue
-                matches.append(dict(zip(("key","layer","name","class"),row)))
-            return {"available":True,"matches":matches,"truncated":len(rows)>50,"verified":False,"note":"Literal name/path candidates in effective campaign projection; no drop, entitlement or effective-stat claims."}
-    except (sqlite3.Error,OSError):return unavailable
+            source_cols={row[1] for row in db.execute("PRAGMA table_info(source)")}
+            if not {"key","layer"}<=cols or not {"key","layer","name","class"}<=source_cols:
+                return complete_search_failure("schema","Unsupported campaign projection schema.")
+            if sqlite3.sqlite_version_info<(3,35,0):
+                return complete_search_failure("schema","Search requires SQLite 3.35 or newer.")
+            rows=db.execute(complete_search_sql(enemy_only),(query.replace("_"," "),query.replace(" ","_"))).fetchall()
+            matches=[dict(zip(("key","layer","name","class"),row)) for row in rows[:50] if pet_record_key(row[0])==row[0]]
+            return {"available":True,"matches":matches,"truncated":len(rows)>50,"verified":False,"status":"ok","note":"Literal name/path candidates in effective campaign projection; no drop, entitlement or effective-stat claims."}
+    except sqlite3.Error as exc:
+        code=getattr(exc,"sqlite_errorcode",None)
+        if code==sqlite3.SQLITE_INTERRUPT or str(exc).lower()=="interrupted":
+            return complete_search_failure("timeout","Search exceeded its two-second SQL budget. Retry or narrow the search; no absence conclusion.")
+        if code is not None and code&255 in (sqlite3.SQLITE_BUSY,sqlite3.SQLITE_LOCKED):
+            return complete_search_failure("busy","Local database is busy. Retry after indexing completes.")
+        return complete_search_failure("unreadable","Local campaign index unreadable or incompatible.")
+    except OSError:return complete_search_failure("unreadable","Local campaign index unreadable.")
 
 def complete_index_query(app,key):
     """Optional local campaign projection. Never create or mutate the supplied database."""
@@ -1420,7 +1450,7 @@ def live_update_handler(app, updater=None):
                 from urllib.parse import parse_qs
                 query=parse_qs(urlparse(self.path).query).get("q",[""])[0]
                 try:result=complete_index_search(app,query)
-                except ValueError:return self.send({"available":False,"matches":[],"note":"Invalid search fragment."})
+                except ValueError:return self.send(complete_search_failure("invalid","Invalid search fragment."))
                 return self.send(result)
             if path== '/api/complete-index-record':
                 from urllib.parse import parse_qs
@@ -1634,7 +1664,15 @@ if __name__=="__main__":
                 db.execute("INSERT INTO effective VALUES(?,?)",(enemy,"base"))
             assert complete_index_search(app_fixture,"Salazar",True)["matches"]==[]
             assert complete_index_query(app_fixture,enemy)["ambiguous"]
-            assert not complete_index_search(types.SimpleNamespace(ROOT=Path(folder)/"missing"),"Salazar")["available"]
+            assert complete_index_search(types.SimpleNamespace(ROOT=Path(folder)/"missing"),"Salazar")["status"]=="missing"
+            assert complete_index_search(app_fixture,"nonexistent")["status"]=="ok"
+            with closing(sqlite3.connect(target/"grimdawn-index.sqlite")) as db, db:
+                db.execute("INSERT INTO source VALUES(?,?,?,?)",(key,"gdx3","Current duplicate","Item"))
+            assert not complete_index_search(app_fixture,"Current")["matches"]
+            with closing(sqlite3.connect(target/"grimdawn-index.sqlite")) as db, db:
+                db.execute("DELETE FROM source WHERE name='Current duplicate'")
+            assert complete_index_search(app_fixture,"Current")["matches"][0]["key"]==key
+            assert complete_search_failure("timeout","fixture")["status"]=="timeout"
             with closing(sqlite3.connect(target/"grimdawn-index.sqlite")) as db, db:
                 table="records/items/loot/test.dbr"
                 db.execute("DELETE FROM effective WHERE key=?",(enemy,))
@@ -1690,6 +1728,12 @@ if __name__=="__main__":
         assert not campaign_saved_list("teleporter-points/0\n0: Hidden Laboratory\nteleporter-points/0\n0: Other","teleporter-points/0","gate")["available"]
         assert not campaign_saved_list("show teleporter-points/0\nNo matches found","teleporter-points/0","gate")["available"]
         assert not campaign["questCompletionVerified"]
+        with tempfile.TemporaryDirectory() as art_root:
+            root=Path(art_root)/"artwork-cache"
+            for layer in ("base","gdx2"):
+                p=root/layer/"items"/"gear weapons"/"test.png";p.parent.mkdir(parents=True);p.write_bytes(b"fixture")
+            index=artwork_index(types.SimpleNamespace(ROOT=Path(art_root)))
+            assert index["items/gear weapons/test.tex"]=="/api/artwork/gdx2/items/gear%20weapons/test.png"
         wire="DDG1\tNormal\tBEGIN\t1\t1\nDDG1\tNormal\tTOKEN\tV0FSREVOX1NMQUlO\nDDG1\tNormal\tQ\t-701378048\t1\nDDG1\tNormal\tT\t-1982819840\t3\t1\t1\nDDG1\tNormal\tEND"
         quest=parse_quest_wire(wire,"Normal")
         assert quest["status"]=="Read" and quest["questCount"]==1 and quest["tokenCount"]==1

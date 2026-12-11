@@ -218,7 +218,7 @@ function itemArtKeys(i){
 const verifiedArt=new Map();
 function artwork(i){
  const native=i.exactIndexedArtwork?null:nativeImage(i), local=gameArtworkUrl(i);
- let keys=i.exactIndexedArtwork?[artKey(String(i.fields?.basename||'').replace(/\.dbr$/i,''))].filter(Boolean):itemArtKeys(i);
+ let keys=i.exactIndexedArtwork?[]:itemArtKeys(i);
  let type=i.slot||slot(i), glyph={Weapon:'⚔','Off-hand':'◈',Head:'♜',Chest:'⬡',Shoulders:'◒',Hands:'✦',Legs:'Ⅱ',Feet:'⌑',Ring:'○',Amulet:'◇',Belt:'═',Medal:'✧',Relic:'✹',Component:'◆',Blueprint:'▤',Augment:'✴'}[type]||'•';
  return '<span class="item-art" data-native="'+esc(native||'')+'" data-local="'+esc(local||'')+'" data-art="'+esc(keys.join(','))+'" aria-label="Item artwork or category placeholder"><span>'+glyph+'</span></span>';
 }
@@ -231,7 +231,7 @@ function checkImage(u){
  resolve(visible>=8&&hi-lo>=12);}catch(e){resolve(false)}
  };img.src=u;
  });
- verifiedArt.set(u,p);return p;
+ verifiedArt.set(u,p);p.then(ok=>{if(!ok&&verifiedArt.get(u)===p)verifiedArt.delete(u)});return p;
 }
 async function hydrateOne(e){
  const set=async(u,alt)=>{if(!u||!await checkImage(u)||!e.isConnected)return false;let img=document.createElement('img');img.alt=alt;img.src=u;e.replaceChildren(img);return true};
@@ -487,13 +487,17 @@ async function inspectLibrary(n){
 function hoverItem(e,n,kind,keyboard=false){
  if(!keyboard&&!window.matchMedia('(any-hover: hover)').matches)return;
  const x=kind==='farm'?farmVariants[n]:kind==='library'?shownLibrary[n]:S.inventory[n];if(!x)return;
+ if(kind==='farm'&&e.currentTarget?.dataset?.record&&x.record!==e.currentTarget.dataset.record)return;
+ if(el('lootDialog')?.open)return;
  const tip=el('quickItem');if(!tip)return;
  if(kind==='library'||kind==='farm')tip.innerHTML=basePanel(x,true);
  else{let lines=normalizedBonusLines(x.rolledTooltip).slice(0,7);tip.innerHTML='<div class="inspector-head">'+artwork(x)+'<div><h3>'+esc(x.name)+'</h3><small>'+esc(x.location)+'</small></div></div><p class="data-note">'+(x.rolledTooltip?'Calculated tooltip preview':'Partial base record')+'</p>'+lines.map(l=>'<div class="native-line">'+esc(l.value+l.unit+' '+l.label)+(l.scope==='pet'?' · Pet':'')+'</div>').join('')+'<small>Inspect for complete available details.</small>'}
- tip.hidden=false;moveHover(e);for(const node of tip.querySelectorAll('.item-art[data-art]'))hydrateOne(node).catch(()=>{});
+ tip.hidden=false;tip.dataset.kind=kind;tip.dataset.keyboard=String(keyboard);tip.dataset.record=x.record||'';moveHover(e,true);for(const node of tip.querySelectorAll('.item-art[data-art]'))hydrateOne(node).catch(()=>{});
 }
-function moveHover(e){const t=el('quickItem');if(!t||t.hidden)return;let x=e.clientX+18,y=e.clientY+16;t.style.left=Math.max(8,Math.min(x,innerWidth-t.offsetWidth-8))+'px';t.style.top=Math.max(8,Math.min(y,innerHeight-t.offsetHeight-8))+'px'}
-function hideHover(){const t=el('quickItem');if(t)t.hidden=true}
+function moveHover(e,force=false){const t=el('quickItem');if(!t||t.hidden||!force&&t.dataset.keyboard==='true')return;let x=e.clientX+18,y=e.clientY+16;t.style.left=Math.max(8,Math.min(x,innerWidth-t.offsetWidth-8))+'px';t.style.top=Math.max(8,Math.min(y,innerHeight-t.offsetHeight-8))+'px'}
+function hideHover(){const t=el('quickItem');if(t){t.hidden=true;t.dataset.keyboard='false';t.dataset.record='';t.innerHTML=''}}
+function farmHoverLeave(){const t=el('quickItem');if(t?.dataset.keyboard!=='true')hideHover()}
+function farmPreviewKey(e){if(e.key==='Escape'&&!el('quickItem')?.hidden){e.preventDefault();e.stopPropagation();hideHover()}}
 
 
 let libraryPage=0,libraryOrder='Name',libraryFocus='All',libraryOwned=false;
@@ -628,9 +632,32 @@ function gridItems(list){return '<div class="loot-grid">'+list.map(({i,n,a})=>{
 
 
 let gameArtwork={};
-async function loadGameArtwork(){try{const r=await fetch('/api/artwork-index');if(r.ok)gameArtwork=await r.json()}catch(e){}if(S&&tab!=='Settings')render()}
+async function loadGameArtwork(){try{const r=await fetch('/api/artwork-index');if(r.ok){gameArtwork=await r.json();verifiedArt.clear()}}catch(e){}if(S&&tab!=='Settings')render()}
+function exactArtworkPath(value){
+ if(typeof value!=='string')return '';
+ let key=value.trim().replace(/\\/g,'/').toLowerCase().replace(/^\/+/,'');
+ if(!key||!key.endsWith('.tex')||key.includes(':')||key.split('/').some(p=>!p||p==='.'||p==='..'))return '';
+ if(!key.startsWith('items/'))key='items/'+key;
+ return key;
+}
+function exactArtworkCandidates(i,inventory){
+ const keys=new Set(),add=v=>{const k=exactArtworkPath(v);if(k)keys.add(k)};
+ add(i.indexedBitmap);
+ const record=itemRecordKey(i.fields?.basename);
+ if(record)for(const item of inventory||[]){
+  if(itemRecordKey(item.fields?.basename||item.basename)!==record)continue;
+  for(const row of rawRecords(item.tooltip))if(itemRecordKey(row.path)===record){
+   for(const field of ['bitmap','relicBitmap','shardBitmap'])add(row.fields[field]);
+  }
+ }
+ return [...keys];
+}
 function gameArtworkUrl(i){
- if(i.exactIndexedArtwork){const bitmap=String(i.indexedBitmap||'').replace(/\\/g,'/').toLowerCase(),u=gameArtwork[bitmap];return typeof u==='string'&&u.startsWith('/api/artwork/')?u:null}
+ if(i.exactIndexedArtwork){
+  const paths=exactArtworkCandidates(i,S?.inventory);
+  if(paths.length!==1)return null;
+  const u=gameArtwork[paths[0]];return typeof u==='string'&&u.startsWith('/api/artwork/')?u:null;
+ }
  const bitmap=String(weaponMatch(i)?.bitmap||candidateInfo(i).base?.fields?.bitmap||candidateInfo(i).base?.fields?.relicBitmap||candidateInfo(i).base?.fields?.shardBitmap||learnedRecord(i)?.bitmap||'').replace(/\\/g,'/').toLowerCase();
  const u=gameArtwork[bitmap];
  return typeof u==='string'&&u.startsWith('/api/artwork/')?u:null;

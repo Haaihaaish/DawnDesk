@@ -2174,3 +2174,27 @@ assert.match(js,/Compare both equipped ring slots separately/);
 assert.match(js,/Archon Barthollem has a different direct weapon table/);
 assert.match(js,/Owned for later/);
 }
+
+{
+const fn=new Function('itemRecordKey','rawRecords',extract('exactArtworkPath','gameArtworkUrl')+'return {exactArtworkPath,exactArtworkCandidates}')(x=>typeof x==='string'?x.toLowerCase():null,x=>x||[]);
+assert.equal(fn.exactArtworkPath('GearWeapons\\swords\\test.TEX'),'items/gearweapons/swords/test.tex');
+assert.equal(fn.exactArtworkPath('items/gear/test.tex'),'items/gear/test.tex');
+assert.equal(fn.exactArtworkPath('items/../test.tex'),'');
+assert.equal(fn.exactArtworkPath('C:/test.tex'),'');
+const i={fields:{basename:'records/items/a.dbr'},indexedBitmap:'items/test.tex'};
+const o={fields:{basename:'records/items/a.dbr'},tooltip:[{path:'records/items/a.dbr',fields:{bitmap:'test.tex'}}]};
+assert.deepEqual(fn.exactArtworkCandidates(i,[o]),['items/test.tex']);
+assert.deepEqual(fn.exactArtworkCandidates({...i,indexedBitmap:null},[o]),['items/test.tex']);
+assert.deepEqual(fn.exactArtworkCandidates({...i,indexedBitmap:null},[{...o,fields:{basename:'records/items/b.dbr'}}]),[]);
+assert.deepEqual(fn.exactArtworkCandidates(i,[{...o,tooltip:[{path:'records/items/a.dbr',fields:{bitmap:'other.tex'}}]}]),['items/test.tex','items/other.tex']);
+const message=new Function(extract('farmSearchMessage','farmSearchMarkup')+'return farmSearchMessage')();
+assert.match(message({status:'timeout'},[]),/time budget/);
+assert.match(message({status:'missing'},[]),/not installed/);
+assert.match(message({status:'schema'},[]),/schema/);
+assert.equal(message({available:true},[]),'0 record matches');
+assert.match(js,/data-record="\x27\+esc\(record/);
+assert.match(js,/onkeydown="farmPreviewKey/);
+assert.match(js,/farmInspect\('\+n\+',this.dataset.record\)/);
+assert.match(js,/if\(data\?\.available\)farmSearchMemo/);
+assert.match(js,/i\.exactIndexedArtwork\?\[\]:itemArtKeys/);
+}
