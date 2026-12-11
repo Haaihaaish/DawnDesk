@@ -31,3 +31,5 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .farm-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.farm-compare-grid section{min-width:0;padding:8px;background:#1b1d16;border:1px solid #514632;overflow-wrap:anywhere}.farm-compare-grid p{font-size:12px;margin:4px 0}.farm-compare summary{cursor:pointer}.farm-compare h4{margin:4px 0 8px}@media(max-width:430px){.farm-compare-grid{grid-template-columns:1fr}}
 
 .farm-tradeoff{margin:8px 0;padding:10px;border:1px solid #514632;background:#202219}.farm-tradeoff h5{margin:9px 0 4px}.farm-tradeoff p{margin:4px 0;overflow-wrap:anywhere}
+
+.encounter-presets{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.encounter-presets button{min-height:44px;flex:1;white-space:normal}.boss-workspace summary{cursor:pointer;overflow-wrap:anywhere}.boss-workspace .boss-settings>.boss-settings{margin:8px 0}@media(max-width:650px){.encounter-presets button{min-width:90px}.boss-workspace .boss-primary{min-height:44px;width:100%}}
