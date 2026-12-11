@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.92"
+VERSION = "0.93"
 
 def configure_workspace(app):
     import os
@@ -966,6 +966,55 @@ def complete_index_query(app,key):
     except (sqlite3.Error,OSError):
         return {"available":False,"record":key,"note":"Optional complete index unreadable or incompatible; existing caches retained."}
 
+def acquisition_edge_role(source,cls,field):
+    """Conservative classification of raw reference edges, not drop eligibility."""
+    if re.fullmatch(r"lootName\d+",field,re.I) and re.search(r"loot",cls,re.I):return "loot-entry"
+    if cls=="Monster" and re.search(r"loot",field,re.I):return "enemy-loot-reference"
+    if re.search(r"vendor|merchant",cls,re.I):return "vendor-reference"
+    if re.search(r"recipe|formula|blueprint",cls,re.I):return "recipe-reference"
+    return "other-reference"
+
+def complete_acquisition(app,key):
+    import sqlite3
+    from contextlib import closing
+    if not isinstance(key,str) or len(key)>512 or not pet_record_key(key):raise ValueError("Invalid record")
+    key=pet_record_key(key)
+    unavailable={"available":False,"record":key,"chains":[],"limited":True,"verified":False}
+    path=app.ROOT/"complete-index"/"grimdawn-index.sqlite"
+    if not path.is_file():return unavailable
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
+            db.execute("PRAGMA query_only=ON")
+            db.execute("PRAGMA trusted_schema=OFF")
+            deadline=time.monotonic()+2
+            db.set_progress_handler(lambda:int(time.monotonic()>deadline),1000)
+            def exact(k):
+                rows=db.execute("""SELECT s.key,s.layer,substr(s.name,1,512),s.class FROM effective e
+                   JOIN source s ON s.key=e.key AND s.layer=e.layer WHERE e.key=? LIMIT 2""",(k,)).fetchall()
+                return rows[0] if len(rows)==1 and rows[0][1] in ("base","gdx1","gdx2","gdx3") else None
+            if not exact(key):return {**unavailable,"available":True,"missingOrAmbiguous":True}
+            chains=[];queue=[(key,[])];limited=False;expanded=set()
+            while queue and len(chains)<120 and len(expanded)<40:
+                target,chain=queue.pop(0)
+                if target in expanded:continue
+                expanded.add(target)
+                rows=db.execute("SELECT source,field,ordinal,kind FROM edges WHERE target=? ORDER BY source,field,ordinal LIMIT 41",(target,)).fetchall()
+                if len(rows)>40:limited=True
+                for source,field,ordinal,kind in rows[:40]:
+                    if len(chains)>=120:limited=True;break
+                    if not isinstance(source,str) or pet_record_key(source)!=source or source==key or source in [x["source"] for x in chain]:continue
+                    identity=exact(source)
+                    if not identity or not isinstance(field,str) or not isinstance(identity[3],str):continue
+                    role=acquisition_edge_role(source,identity[3],field)
+                    edge={"source":source,"target":target,"layer":identity[1],"name":identity[2],"class":identity[3],"field":field,"ordinal":ordinal,"kind":kind,"role":role}
+                    next_chain=chain+[edge]
+                    chains.append(next_chain)
+                    if role=="loot-entry":
+                        if len(next_chain)<4:queue.append((source,next_chain))
+                        else:limited=True
+            return {"available":True,"record":key,"chains":chains,"limited":limited or bool(queue),"verified":False,"note":"Raw reverse references only. Edge layer provenance is not established by this projection; enemy access, active tier, difficulty and drop probability are unverified."}
+    except (sqlite3.Error,OSError,TypeError):return unavailable
+
 def boss_alias_records(fragment):
     # Exact campaign identities established by local index evidence; no inferred expansion aliases.
     root="records/creatures/enemies/boss&quest/"
@@ -1193,6 +1242,11 @@ def live_update_handler(app, updater=None):
             if path== '/api/database-health':return self.send(database_health(app))
             if path== '/api/auxiliary-item-index':return self.send(read_json_file(app.ROOT/'auxiliary-item-index.json',{}))
             if path== '/api/blueprint-status':return self.send(blueprint_status(app))
+            if path== '/api/complete-acquisition':
+                from urllib.parse import parse_qs
+                key=parse_qs(urlparse(self.path).query).get("record",[""])[0]
+                try:return self.send(complete_acquisition(app,key))
+                except ValueError:return self.send({"available":False,"chains":[],"note":"Invalid exact record."})
             if path== '/api/complete-index-search':
                 from urllib.parse import parse_qs
                 query=parse_qs(urlparse(self.path).query).get("q",[""])[0]
@@ -1411,6 +1465,19 @@ if __name__=="__main__":
             assert complete_index_search(app_fixture,"Salazar",True)["matches"]==[]
             assert complete_index_query(app_fixture,enemy)["ambiguous"]
             assert not complete_index_search(types.SimpleNamespace(ROOT=Path(folder)/"missing"),"Salazar")["available"]
+            with sqlite3.connect(target/"grimdawn-index.sqlite") as db:
+                table="records/items/loot/test.dbr"
+                db.execute("DELETE FROM effective WHERE key=?",(enemy,))
+                db.execute("INSERT INTO effective VALUES(?,?)",(enemy,"base"))
+                db.execute("INSERT INTO source VALUES(?,?,?,?)",(table,"base","Test table","LootItemTable"))
+                db.execute("INSERT INTO effective VALUES(?,?)",(table,"base"))
+                db.executemany("INSERT INTO edges VALUES(?,?,?,?,?)",[(table,"lootName1",0,key,"dbr"),(enemy,"lootTable1",0,table,"dbr")])
+            before=(target/"grimdawn-index.sqlite").read_bytes()
+            acq=complete_acquisition(app_fixture,key)
+            assert acq["available"] and not acq["verified"]
+            assert any(len(c)==2 and c[-1]["role"]=="enemy-loot-reference" for c in acq["chains"])
+            assert before==(target/"grimdawn-index.sqlite").read_bytes()
+            assert not complete_acquisition(types.SimpleNamespace(ROOT=Path(folder)/"missing"),key)["available"]
         assert boss_alias_records("salazar")==["records/creatures/enemies/boss&quest/cultistdungeon_sectleader.dbr"]
         assert len(boss_alias_records("warden_krieg"))==2
         assert boss_alias_records("unknown")==[]
