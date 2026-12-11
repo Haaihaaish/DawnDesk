@@ -1263,6 +1263,11 @@ function runCraftPlan(){
  if(!p){n.textContent='Enter valid recipe batches.';return}
  const rows=(items,trace=false)=>items.map(x=>'<div class="ledger-line"><span>'+esc(craftLabel(x.record))+'<small>'+esc(x.record)+'</small></span><span>×'+x.quantity+'</span></div>'+(trace?farmGraphControl(x.record):'')).join('')||'<p>None in this calculation.</p>';
  n.innerHTML='<p><strong>'+esc(p.complete?'Resolved material scenario':'Partial material scenario')+'</strong> · not verified craftability</p><h3>Materials to obtain (after reported stock)</h3>'+rows(p.needed,true)+'<h3>Reported stock allocated</h3>'+rows(p.used)+'<p>Raw recipe cost subtotal: '+esc(String(p.cost??'Unknown'))+'</p><h3>Recipe steps</h3>'+p.steps.map(x=>'<p>'+esc(recipeEvidence.recipes[x.record]?.name||x.record)+' ×'+x.batches+' · '+esc(recipeLearning(x.record,recipeEvidence,recipePool))+'</p>').join('')+p.alternatives.map((x,i)=>'<label>Alternative for '+esc(x.id)+'<select data-choice="'+i+'"><option value="">Choose one</option>'+x.options.map(v=>'<option value="'+esc(v)+'" '+(x.selected===v?'selected':'')+'>'+esc(craftLabel(v))+'</option>').join('')+'</select></label>').join('')+p.issues.map(x=>'<p class="muted">'+esc(x)+'</p>').join('')+(stock.unknown.length?'<p>Some reported stack counts are missing or ambiguous; excluded from usable stock.</p>':'')+'<p>Unreported materials are not proven absent. Costs and shortages are conditional on this plan.</p>';
+ if(p.complete&&p.needed.length&&!mobileMode()){
+ const context={identity:farmMaterialKey(),recipe:craftRecipe,pool:recipePool,batches:Number(el('craftBatches').value),stockUsed:el('craftStock').checked,expanded:el('craftExpand').checked};
+ const button=document.createElement('button'),msg=document.createElement('p');button.type='button';button.textContent='Save missing materials to Smart Farming';msg.setAttribute('role','status');
+ button.addEventListener('click',()=>{msg.textContent=farmSaveMaterials(p,context)});n.append(button,msg);
+ }
  n.querySelectorAll('[data-choice]').forEach(node=>node.addEventListener('change',()=>{craftChoices[p.alternatives[Number(node.dataset.choice)].id]=node.value;runCraftPlan()}));
 }
 function recipeGraphMarkup(record,evidence){
@@ -1713,7 +1718,7 @@ function wishButton(record){
  return '<button data-wish="'+esc(k)+'" aria-pressed="'+on+'" onclick="toggleWish(this.dataset.wish)">'+(on?'Remove target':'Track target')+'</button>';
 }
 let wishRecords=[];
-function inspectWish(n){const x=wishRecords[n];if(!x)return;++lookupGeneration;hideHover();const d=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x);if(!d.open)d.showModal();d.scrollTop=0;hydrateArt()}
+function inspectWish(n){const x=wishRecords[n];if(!x)return;++lookupGeneration;hideHover();const d=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x)+farmCraftControl(x.record)+farmGraphControl(x.record);if(!d.open)d.showModal();d.scrollTop=0;hydrateArt()}
 function wishListHtml(){
  const owned=new Set([...(S.inventory||[]).map(i=>i.fields?.basename),...(S.data.equipment||[]).map(i=>i.basename||i.fields?.basename)].filter(Boolean).map(x=>String(x).toLowerCase()));
  wishRecords=[];const a=wishes();
