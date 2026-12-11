@@ -1784,3 +1784,17 @@ assert.equal(f.creatureEquipmentEvidence({sums:{All:50,Physical:20,Unknown:99}})
 assert.equal(f.creatureEquipmentEvidence(null).length,0);
 assert.match(js,/creatureEquipmentMarkup\(rows,evidence\)/);
 }
+
+{
+const f=new Function(extract('combatModifierLine','sharedPetSkillEvidence')+extract('sharedPetSkillEvidence','combatModifierAudit')+extract('creatureEquipmentEvidence','creatureEquipmentMarkup')+extract('pairedDevotionEvidence','pairedDevotionMarkup')+extract('supportingBuffEvidence','integratedModifierEvidenceMarkup')+'return {supportingBuffEvidence,equipmentSourceReconciliation,devotionActivationEvidence}')();
+const skill={name:'Storm Spirit',rank:4,lines:['Bonus to All Pets','  +38% Elemental Damage','  9 Fire Damage','Other Heading','  +99% All Damage']};
+const b=f.supportingBuffEvidence([skill]);assert.equal(b.length,2);assert.equal(b[0].application,null);assert.equal(b[0].verified,false);assert.equal(f.supportingBuffEvidence([skill,skill]).length,0);
+assert.equal(f.supportingBuffEvidence([{...skill,lines:['Bonus to All Pets','  +20% All Damage','  +30% All Damage']}])[0].conflict,true);
+const local={slot:'Weapon',item:'Warden',target:'Raise Skeletons',line:'50% Physical Damage Converted to Aether Damage'};
+const g=f.equipmentSourceReconciliation({sums:{All:50}},[local,local]);assert.equal(g.global.length,1);assert.equal(g.local.length,2);assert.equal(g.appliedLocal,0);assert.equal(g.local[0].reason,'Duplicate or conflicting source');
+const dev={name:"Shepherd's Crook",stars:5,lines:['25% Chance on Attack','5 Second Skill Recharge','4 Second Duration','Bound to Fireblast','Proc Rank: 12/25']};
+const p=f.devotionActivationEvidence([dev])[0];assert.equal(p.missing.length,0);assert.equal(p.uptime,null);assert.equal(p.eligibleEventRate,null);assert.equal(p.verified,false);
+assert.equal(f.devotionActivationEvidence([{...dev,lines:[...dev.lines,'6 Second Skill Recharge']}])[0].fields.recharge,null);
+assert.equal(f.devotionActivationEvidence([dev,dev]).length,0);
+assert.match(js,/integratedModifierEvidenceMarkup\(evidence\)/);
+}
