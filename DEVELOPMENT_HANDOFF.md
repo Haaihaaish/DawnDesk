@@ -402,3 +402,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.16-QA — conditional rank linkage
 2159 adapter assertions; 584378 bytes. Automatic coverage accepts the existing narrowly scoped paired-export conditional rank estimate when strict rank agreement is absent and an exact unique preview exists. Reject duplicate previews/variant identities. Preserve separate creature attack rank, conditional provenance and unverified status. Actual level-48 save linkage, Revenant root identity and boss searches require independent retest; no verified scheduling or damage promotion. Dev.14 HOLD, RC17/main untouched.
+
+
+## v1.1.0-dev.17-QA — exact item-to-summon identity
+2166 adapter assertions; 584956 bytes. Exact active Grimoire record carried into grant evidence; known itemSkillName root chosen only for exact evidenced base record and unique grant/model. Missing or duplicate identity remains unresolved. No automatic granted attack scheduling. Boss alias parser patch already committed; Windows backend and UI retest pending. RC17/main untouched.
