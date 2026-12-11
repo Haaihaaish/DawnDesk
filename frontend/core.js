@@ -2149,6 +2149,31 @@ function reportedPetBonusSensitivity(rows){
  }
  return result;
 }
+function pairedAttackRangeEvidence(left,right){
+ const map=rows=>{
+ const out=new Map();
+ for(const s of rows||[])for(const a of s.attacks||[]){
+ if(!s.name||!a.variant||!a.record)continue;
+ const id=JSON.stringify([s.name.trim().toLowerCase(),a.variant,a.record]);
+ const row={name:s.name,variant:a.variant,record:a.record,summonRank:s.entry,attackRank:a.attackRank,components:a.components};
+ out.set(id,out.has(id)?null:row);
+ }
+ return out;
+ };
+ const a=map(left),b=map(right);
+ return [...new Set([...a.keys(),...b.keys()])].map(id=>{
+ const x=a.get(id),y=b.get(id);
+ const valid=r=>r&&Number.isSafeInteger(r.summonRank)&&r.summonRank>0&&Number.isSafeInteger(r.attackRank)&&r.attackRank>0&&Array.isArray(r.components)&&r.components.length&&r.components.every(c=>c&&typeof c.type==='string'&&Number.isFinite(c.min)&&Number.isFinite(c.max)&&c.min>=0&&c.max>=c.min)&&new Set(r.components.map(c=>c.type)).size===r.components.length;
+ const comparable=valid(x)&&valid(y)&&x.components.length===y.components.length&&x.components.every(c=>y.components.some(v=>v.type===c.type));
+ const components=comparable?x.components.map(c=>{const v=y.components.find(v=>v.type===c.type);return {type:c.type,current:[c.min,c.max],alternative:[v.min,v.max],delta:[v.min-c.min,v.max-c.max]}}):[];
+ return {id,name:(x||y)?.name??'Ambiguous source',record:(x||y)?.record??null,variant:(x||y)?.variant??null,currentRank:x?.summonRank??null,alternativeRank:y?.summonRank??null,components,status:comparable?'Matched raw direct ranges':'Missing, ambiguous or incompatible attack evidence',verified:false};
+ });
+}
+function pairedAttackRangeMarkup(a,b,models){
+ if(!Array.isArray(models)||!models.length)return '<p>Creature model cache unavailable for paired attack inspection. Open the combat model workspace to load cached records.</p>';
+ const rows=pairedAttackRangeEvidence(calibratedCreatureCoverage(models,a.rankRows),calibratedCreatureCoverage(models,b.rankRows));
+ return '<details><summary>Paired rank-specific attack ranges</summary><p>Matches exact summon, creature variant and attack record across both reports. Raw direct ranges only, without equipment scaling, mitigation, attack timing or population. Unmatched records are not assumed absent. No winner.</p>'+(rows.map(r=>'<section class="army-card"><strong>'+esc(r.name)+' · '+esc(r.record??'Unknown')+'</strong><p>'+esc(r.variant??'Unknown')+' · summon rank '+esc(String(r.currentRank??'Unknown'))+' / '+esc(String(r.alternativeRank??'Unknown'))+'</p><p>'+esc(r.status)+'</p>'+r.components.map(c=>'<p>'+esc(c.type)+': '+c.current.join('–')+' → '+c.alternative.join('–')+' (raw)</p>').join('')+'</section>').join('')||'<p>No exact paired attack records resolved.</p>')+'</details>';
+}
 function loadoutSensitivityMarkup(x){
  const rows=reportedPetBonusSensitivity(x.gear);
  return '<details><summary>Isolated reported damage multiplier comparison</summary><p>For a fixed hypothetical raw hit, only explicitly reported all-damage and typed pet percentages present on both sides are compared. Assumes additive percentages, identical base damage and unchanged skill mechanics. Not a gear recommendation or effective DPS.</p>'+(rows.length?rows.map(r=>'<p>'+esc(r.type)+' · '+r.current.toFixed(3)+'× → '+r.alternative.toFixed(3)+'× · '+(r.relative>0?'+':'')+r.relative.toFixed(2)+'% hypothetical relative change</p>').join(''):'<p>No damage type has both required explicit totals on both reports.</p>')+'</details>';
@@ -2236,7 +2261,7 @@ function loadoutSimulationMarkup(a,b){
  const x=loadoutSimulationReadiness(a,b);
  if(!x)return '<p>Automatic loadout comparison requires matching character, class, level and known difficulty.</p>';
  const fmt=v=>v===null?'Not reported':String(v)+'%';
- return '<section class="army-card"><h3>Automatic loadout evidence comparison</h3><p><strong>Simulation blocked — no automatic winner</strong></p><p>Compare reported equipment bonuses and combat-source coverage from the two selected reports. Session difficulty is not verified. Raw last-difficulty: '+esc(a.scenario.difficultyEvidence?.rawLastDifficulty??'Unknown')+' / '+esc(b.scenario.difficultyEvidence?.rawLastDifficulty??'Unknown')+' (unmapped). These are evidence differences, not effective damage differences.</p>'+pairedLoadoutRankMarkup(a,b)+pairedSupportMarkup(a,b)+pairedDevotionMarkup(a,b)+'<details open><summary>Reported additive pet damage bonuses</summary>'+(x.gear.length?'<div class="boss-compare-grid">'+x.gear.map(g=>'<div class="army-card"><strong>'+esc(g.type)+'</strong><p>Current: '+fmt(g.current)+' · Alternative: '+fmt(g.alternative)+'</p><small>'+(g.delta===null?'Delta unavailable':(g.delta>0?'+':'')+g.delta+' percentage points')+'</small></div>').join('')+'</div>':'<p>No supported explicit bonus values reported.</p>')+'<p class="muted">Excluded or unsupported bonus entries: '+x.excluded[0]+' current / '+x.excluded[1]+' alternative. Unreported is not zero. Totals include only supported explicit equipment tooltip lines.</p></details>'+loadoutSensitivityMarkup(x)+'<details><summary>Source-level blockers ('+x.sources.length+')</summary>'+x.sources.map(k=>'<p><strong>'+esc(k.name)+'</strong> · '+esc(k.kind)+'<br><small>'+esc(k.issues.join('; '))+'</small></p>').join('')+'</details><p class="muted">'+esc(x.blockers.join('; '))+'</p></section>';
+ return '<section class="army-card"><h3>Automatic loadout evidence comparison</h3><p><strong>Simulation blocked — no automatic winner</strong></p><p>Compare reported equipment bonuses and combat-source coverage from the two selected reports. Session difficulty is not verified. Raw last-difficulty: '+esc(a.scenario.difficultyEvidence?.rawLastDifficulty??'Unknown')+' / '+esc(b.scenario.difficultyEvidence?.rawLastDifficulty??'Unknown')+' (unmapped). These are evidence differences, not effective damage differences.</p>'+pairedLoadoutRankMarkup(a,b)+pairedSupportMarkup(a,b)+pairedDevotionMarkup(a,b)+pairedAttackRangeMarkup(a,b,petModelData?.models)+'<details open><summary>Reported additive pet damage bonuses</summary>'+(x.gear.length?'<div class="boss-compare-grid">'+x.gear.map(g=>'<div class="army-card"><strong>'+esc(g.type)+'</strong><p>Current: '+fmt(g.current)+' · Alternative: '+fmt(g.alternative)+'</p><small>'+(g.delta===null?'Delta unavailable':(g.delta>0?'+':'')+g.delta+' percentage points')+'</small></div>').join('')+'</div>':'<p>No supported explicit bonus values reported.</p>')+'<p class="muted">Excluded or unsupported bonus entries: '+x.excluded[0]+' current / '+x.excluded[1]+' alternative. Unreported is not zero. Totals include only supported explicit equipment tooltip lines.</p></details>'+loadoutSensitivityMarkup(x)+'<details><summary>Source-level blockers ('+x.sources.length+')</summary>'+x.sources.map(k=>'<p><strong>'+esc(k.name)+'</strong> · '+esc(k.kind)+'<br><small>'+esc(k.issues.join('; '))+'</small></p>').join('')+'</details><p class="muted">'+esc(x.blockers.join('; '))+'</p></section>';
 }
 function fullKitPanel(a,b){
  const kit=fullKitCoverage(a,b),sources=kit.filter(x=>x.kind==='Summon'||x.kind==='Player attack'),effects=kit.filter(x=>!sources.includes(x));
