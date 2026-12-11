@@ -351,3 +351,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.5 — equipment-only creature damage illustration
 1983 adapter assertions; 556390 bytes. Candidate direct ranges can display hypothetical scaling from reported global pet percentage aggregates only. Explicit scenario helper accepts separately identified local/global percentage and conversion assumptions, rejects duplicate IDs, unsupported scopes and overconversion. Conversion-before-scaling is an assumption. Automatic local/conversion integration withheld because aggregate/source overlap and applicability are unresolved. No DPS or effective damage claim. Native browser validation pending. RC17 and main untouched.
+
+
+## v1.1.0-dev.6 — batches 6–8 evidence groundwork
+2004 adapter assertions; 559692 bytes. Scoped supporting buff report, local equipment identity/conflict diagnostics and devotion reported-field completeness integrated into creature preview. No activation, local modifier application, aggregate overlap resolution, actual trigger identity, event rate or proc uptime inferred. These are evidence layers, not completed automatic buff/devotion engines. Native browser validation pending. RC17 and main untouched.
