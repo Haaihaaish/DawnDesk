@@ -2145,3 +2145,30 @@ assert.equal(api.farmAreaEvidence({...d,campaignEvidence:null},'Hidden Laborator
 assert.equal(api.farmAreaEvidence(d,'Bone Pit (Blood Grove)','Veteran').open,false);
 assert.match(js,/campaign preview/);assert.match(js,/No blanket completion interpretation/);
 }
+
+{
+const fn=new Function('equipLevel','itemRecordKey','cleanRolledText','actualRequirement',extract('farmOwnedFuture','farmActionRank')+'return farmOwnedFuture')(x=>Number.isSafeInteger(x)&&x>=0?x:null,x=>typeof x==='string'?x:'',x=>x||'',i=>i.requirement);
+const base={record:'records/items/low.dbr',level:32};
+const o={exact:true,key:'records/items/high.dbr',level:52,equipped:false,i:{name:'Higher',rolledTooltip:'Calculated',location:'Inventory bag 1',requirement:52}};
+assert.equal(fn(base,[o],48).level,52);
+assert.equal(fn(base,[{...o,exact:false}],48),null);
+assert.equal(fn(base,[{...o,equipped:true}],48),null);
+assert.equal(fn(base,[{...o,i:{...o.i,rolledTooltip:''}}],48),null);
+assert.equal(fn(base,[{...o,i:{...o.i,requirement:40}}],48),null);
+assert.equal(fn(base,[{...o,i:{...o.i,location:'Unknown'}}],48),null);
+assert.equal(fn(base,[o],52),null);
+const status=new Function(extract('farmTargetStatus','farmRows')+'return farmTargetStatus')();
+assert.equal(status({base,ownedFuture:o,open:false}),'Owned future tier');
+assert.equal(status({base,ownedFuture:o,exactTier:true}),'Already owned');
+assert.equal(status({base,ownedFuture:o,routeNote:'conflict'}),'Check route');
+assert.equal(status({base,ownedFuture:o,open:true,unresolved:true}),'Check item tier');
+const start=js.indexOf('const farmAuditedSources='),end=js.indexOf('function farmSourceAuditMarkup(',start);
+const source=new Function(js.slice(start,end)+'return farmAuditedSource')();
+assert.equal(source(5,'records/items/gearaccessories/rings/b005a_ring.dbr').enemy,'records/creatures/enemies/boss&quest/cultist_chthonianmonstrosity.dbr');
+assert.equal(source(0,'records/items/gearweapons/blunt1h/b001b_bluntb.dbr').itemField,'lootName2');
+assert.equal(source(6,'records/items/gearaccessories/necklaces/b002a_necklace.dbr').enemy,'records/creatures/enemies/faction/necro_boss01.dbr');
+assert.equal(source(5,'records/items/gearaccessories/rings/b005z_ring.dbr'),null);
+assert.match(js,/Compare both equipped ring slots separately/);
+assert.match(js,/Archon Barthollem has a different direct weapon table/);
+assert.match(js,/Owned for later/);
+}

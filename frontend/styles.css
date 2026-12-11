@@ -55,3 +55,5 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .farm-campaign-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:12px 0}.farm-campaign-grid section{min-width:0;overflow-wrap:anywhere}.farm-access-evidence small{display:block;opacity:.8;margin-top:3px}.farm-target-card select[aria-label^='Area access']{min-height:44px;width:100%}
 
 .farm-campaign-grid details section{border-top:1px solid #7774;margin-top:8px;padding-top:8px}.farm-campaign-grid p{overflow-wrap:anywhere}
+
+.farm-audited-source p{overflow-wrap:anywhere}.farm-future-owned{border-left:2px solid #b99b63;padding-left:10px}
