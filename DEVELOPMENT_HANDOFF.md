@@ -468,3 +468,5 @@ After Smart Farming corrections 22.10 and independent consolidated 22.11 QA, pri
 - 23.5: future level roadmap and Smart Devotions: affinity/connected-star prerequisites, refund legality, proc bindings, separate point budgets and costs. Replan after level or equipment changes; advisory only.
 - 23.6: evidence-supported combat scenario comparisons, no fabricated DPS or kill times.
 - 23.7: all installed masteries, mobile UI, independent native and in-game QA. Gate expansion on verified tree/rank data and exact version; no stable promotion until consolidated acceptance.
+
+22.9 follow-up: require exactly one explicit Required Player Level in the calculated owned roll; missing or repeated values cannot suppress an ordinary route lead. 2366 adapter assertions, 657831 bytes. Native QA pending.

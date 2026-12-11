@@ -4073,7 +4073,8 @@ function farmOwnedFuture(base,owned,level){
  for(const o of owned||[]){
   if(!o.exact||o.equipped||!o.key||o.key===itemRecordKey(base.record)||!cleanRolledText(o.i?.rolledTooltip))continue;
   if(!/^(Inventory bag|Shared stash tab|Personal stash tab) \d+$/.test(o.i?.location||''))continue;
-  const indexed=equipLevel(o.level),rolled=equipLevel(actualRequirement(o.i));
+  const indexed=equipLevel(o.level),requirements=[...String(cleanRolledText(o.i.rolledTooltip)).matchAll(/Required Player Level:\s*(\d+)\b/gi)].map(m=>Number(m[1]));
+  const rolled=requirements.length===1?equipLevel(requirements[0]):null;
   if(indexed===null||rolled===null||indexed<=current||indexed<=level||rolled<indexed)continue;
   candidates.push({record:o.key,name:o.i.name,level:rolled,indexedLevel:indexed});
  }

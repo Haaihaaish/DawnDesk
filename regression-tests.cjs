@@ -2149,14 +2149,16 @@ assert.match(js,/campaign preview/);assert.match(js,/No blanket completion inter
 {
 const fn=new Function('equipLevel','itemRecordKey','cleanRolledText','actualRequirement',extract('farmOwnedFuture','farmActionRank')+'return farmOwnedFuture')(x=>Number.isSafeInteger(x)&&x>=0?x:null,x=>typeof x==='string'?x:'',x=>x||'',i=>i.requirement);
 const base={record:'records/items/low.dbr',level:32};
-const o={exact:true,key:'records/items/high.dbr',level:52,equipped:false,i:{name:'Higher',rolledTooltip:'Calculated',location:'Inventory bag 1',requirement:52}};
+const o={exact:true,key:'records/items/high.dbr',level:52,equipped:false,i:{name:'Higher',rolledTooltip:'Required Player Level: 52',location:'Inventory bag 1',requirement:52}};
 assert.equal(fn(base,[o],48).level,52);
 assert.equal(fn(base,[{...o,exact:false}],48),null);
 assert.equal(fn(base,[{...o,equipped:true}],48),null);
 assert.equal(fn(base,[{...o,i:{...o.i,rolledTooltip:''}}],48),null);
-assert.equal(fn(base,[{...o,i:{...o.i,requirement:40}}],48),null);
+assert.equal(fn(base,[{...o,i:{...o.i,rolledTooltip:'Required Player Level: 40'}}],48),null);
 assert.equal(fn(base,[{...o,i:{...o.i,location:'Unknown'}}],48),null);
 assert.equal(fn(base,[o],52),null);
+assert.equal(fn(base,[{...o,i:{...o.i,rolledTooltip:'Calculated without level'}}],48),null);
+assert.equal(fn(base,[{...o,i:{...o.i,rolledTooltip:'Required Player Level: 52\nRequired Player Level: 60'}}],48),null);
 const status=new Function(extract('farmTargetStatus','farmRows')+'return farmTargetStatus')();
 assert.equal(status({base,ownedFuture:o,open:false}),'Owned future tier');
 assert.equal(status({base,ownedFuture:o,exactTier:true}),'Already owned');
