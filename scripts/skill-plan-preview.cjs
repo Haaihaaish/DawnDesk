@@ -19,7 +19,7 @@ function skillPlanPreview(graph, snapshot, target, options={}) {
     if(n.kind==="skill"&&!validId(n.training))return reject("Missing mastery training identity");
     const parents=new Set();
     for(const p of n.parents){if(!p||!validId(p.id)||p.id===n.id||parents.has(p.id)||!int(p.rank,100)||p.rank===0)return reject("Invalid parent requirement");parents.add(p.id)}
-    if(n.refundable&&(!Array.isArray(n.refundCosts)||n.refundCosts.length!==n.cap||!n.refundCosts.every(c=>int(c,Number.MAX_SAFE_INTEGER))))return reject("Verified rank-specific refund costs required");
+    if(n.refundable&&(!Array.isArray(n.refundCosts)||n.refundCosts.length!==n.cap||!Array.from(n.refundCosts).every(c=>int(c,Number.MAX_SAFE_INTEGER))))return reject("Verified rank-specific refund costs required");
     nodes.set(n.id,n);
   }
   const ids=[...nodes.keys()].sort();
@@ -99,6 +99,7 @@ function skillPlanSelfTest(){
   check(!run({[a]:1},{...opt,locked:[a]}).ok,"lock");
   check(!run({[a]:1},{...opt,maxActions:0}).ok,"action limit");
   check(!run({[a]:1},opt,{...graph,nodes:[...graph.nodes,graph.nodes[1]]}).ok,"duplicate");
+  check(!run({[a]:1},opt,{...graph,nodes:graph.nodes.map(n=>n.id===a?{...n,refundCosts:Array(n.cap)}:n)}).ok,"sparse refund costs");
   check(!run({[a]:1},opt,{...graph,nodes:graph.nodes.map(n=>n.id===a?{...n,parents:[{id:b,rank:1}]}:n)}).ok,"cycle");
   const invested={...snap,unspent:0,ranks:{[t]:4,[a]:2,[b]:1,[c]:0}};
   p=run({[a]:0,[b]:0,[c]:3},{...opt,allowRefund:true},graph,invested);
