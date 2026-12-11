@@ -1798,3 +1798,20 @@ assert.equal(f.devotionActivationEvidence([{...dev,lines:[...dev.lines,'6 Second
 assert.equal(f.devotionActivationEvidence([dev,dev]).length,0);
 assert.match(js,/integratedModifierEvidenceMarkup\(evidence\)/);
 }
+
+{
+const f=new Function(extract('bossLevelExpression','bossLevelPreview')+extract('bossLevelPreview','renderBossLevelPreview')+extract('rawEnemyHealthCandidate','rawPetRotationPanel')+extract('bossCandidateEvidence','lifecyclePreviewMarkup')+extract('combatTimingConstraints','combatRotationPreview')+extract('combatRotationPreview','combatObservationStats')+extract('summonRotationActors','summonRotationMarkup')+extract('summonArmyGroups','summonArmyMarkup')+'return {bossCandidateEvidence,assumedSummonLifecycle,integratedSummonStarts,summonArmyGroups}')();
+const m={record:'boss.dbr',class:'Monster',effectiveStatsVerified:false,fields:{characterLife:'1000',defensiveFire:'25'}};
+const b=f.bossCandidateEvidence(m,50);assert.equal(b.rawHealth,1000);assert.equal(b.effectiveHealth,null);assert.equal(b.difficulty,null);
+assert.equal(f.bossCandidateEvidence({...m,effectiveStatsVerified:true},50),null);
+const l=f.assumedSummonLifecycle(10,100,25,2);assert.equal(l.deaths,1);assert.equal(l.replacements,1);assert.equal(l.uptime,.8);
+assert.equal(f.assumedSummonLifecycle(10,100,0,2).uptime,1);assert.equal(f.assumedSummonLifecycle(10,100,25,0),null);
+assert.equal(f.assumedSummonLifecycle(4,100,25,2).deaths,0);
+const x={id:'a',kind:'pet attack',name:'Skeleton',variant:'warrior',record:'strike',reportedLimit:9,rawTiming:[]};
+const g=f.summonArmyGroups([x]),id=g[0].actors[0].id;
+const inputs=[{id,count:2,actions:[{id:'a',cooldown:2,lock:1,first:0}]}];
+const z=f.integratedSummonStarts(g,inputs,10,[{id,health:100,incoming:25,respawn:2}]);
+assert.equal(z.baselineStarts,10);assert.equal(z.starts,8);assert.equal(z.rows[0].deaths,2);assert.equal(z.damage,null);assert.equal(z.verified,false);
+assert.equal(f.integratedSummonStarts(g,inputs,10,[]),null);
+assert.match(js,/lifecyclePreviewMarkup\(\)/);
+}
