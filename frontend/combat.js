@@ -1768,6 +1768,35 @@ function runLifecyclePreview(){
  const x=assumedSummonLifecycle(read('horizon'),read('health'),read('incoming'),read('respawn'));
  n.textContent=x?'Hypothetical deaths: '+x.deaths+' · replacements: '+x.replacements+' · active time: '+(x.uptime*100).toFixed(1)+'% (not observed)':'Enter valid explicit assumptions.';
 }
+function unifiedSummonScenario(plan,inputs,lifecycle,assumptions){
+ if(!Array.isArray(plan?.sources)||!assumptions||!Array.isArray(inputs)||!Array.isArray(lifecycle))return null;
+ const {horizon,health,defence}=assumptions;
+ if(!defence||!defence.resists||!defence.reduction||!Number.isFinite(health)||health<=0||health>1e15)return null;
+ const groups=summonArmyGroups(plan.sources),baseline=integratedSummonStarts(groups,inputs,horizon,lifecycle);
+ if(!baseline)return null;
+ const sources=[],sourceMap=new Map(),duplicates=new Set();
+ for(const x of plan.sources){if(sourceMap.has(x.id))duplicates.add(x.id);else sourceMap.set(x.id,x)}
+ const actors=new Map(groups.flatMap(g=>g.actors).map(a=>[a.id,a]));
+ for(const v of inputs){
+ const a=actors.get(v.id),l=lifecycle.find(x=>x.id===v.id);
+ if(!a||!l)return null;
+ const rotation=summonRotationScenario(a,v.actions,horizon),survival=assumedSummonLifecycle(horizon,l.health,l.incoming,l.respawn);
+ if(!rotation||!survival)return null;
+ const cycle=survival.lifetime===null?null:survival.lifetime+l.respawn;
+ for(const action of a.actions){
+ const raw=sourceMap.get(action.id),specified=v.actions.find(x=>x.id===action.id);
+ if(!raw||duplicates.has(action.id)||!specified||!Array.isArray(raw.components)||!raw.components.length||!Array.isArray(specified.modifiers))return null;
+ const damage=specified.modifiers.length?creatureEquipmentScenario(raw.components,specified.modifiers):combatComponentScenario(raw.components,[],[],{},0);
+ if(!damage||!damage.components.length)return null;
+ const schedule=rotation.events.filter(e=>e.id===action.id&&(cycle===null||e.at%cycle<survival.lifetime)).map(e=>e.at);
+ sources.push({id:action.id,count:v.count,schedule,components:damage.components});
+ if(sources.length>100)return null;
+ }
+ }
+ const result=combatArmyScenario(sources,defence,horizon,health);
+ if(!result||result.status!=='complete hypothetical scenario')return null;
+ return {status:'partial hypothetical summon scenario',result,survival:baseline.rows,scheduledStarts:baseline.starts,baselineStarts:baseline.baselineStarts,verified:false,automaticWinner:null,scope:'Selected direct pet attacks only; explicit timing, equipment modifiers, target defences and constant incoming damage. No verified AI, player attacks, procs, healing or automatic buff application.'};
+}
 function encounterScheduleMarkup(plan){
  const rows=encounterScheduleEvidence(plan.sources),show=v=>v==null?'Unknown':esc(String(v));
  return '<details><summary>Automatic attack scheduling evidence ('+rows.length+')</summary><p>Raw skill cooldown is not attack cadence. Summon limits are not per-variant populations. No schedule or DPS is inferred.</p>'+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Attack source</th><th>Raw cooldown (s)</th><th>Reported limit</th><th>Remaining inputs</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.name)+'<br><small>'+show(r.variant)+' · '+show(r.record)+'</small></td><td>'+show(r.cooldown)+'</td><td>'+show(r.reportedLimit)+'</td><td>'+esc(r.issues.join('; '))+'</td></tr>').join('')+'</tbody></table></div>':'<p>No eligible raw attack records yet. Resolve summon rank and creature links first.</p>')+'</details>';
