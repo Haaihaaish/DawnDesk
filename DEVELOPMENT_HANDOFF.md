@@ -426,3 +426,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.22.1-QA — Smart Farming decision-first UX
 2225 adapter assertions. Review-now shortlist based on existing evidence status (not guaranteed upgrades or route efficiency), search/slot/access/tracked filters, clear action, explicit mechanics warning, collapsed source details and optional local database name/path search with exact-record acquisition controls. Existing curated/discovery/ownership logic preserved. No automatic campaign inference or exact drop-rate claims. Search is desktop-only, bounded to existing API; full index and browser tests pending. RC17/main untouched.
+
+
+## v1.1.0-dev.22.2-QA — Smart Farming owned/crafting alternatives and area navigation
+2243 adapter assertions; 616350 bytes. On-demand owned-roll review uses unique slot, eligible reported level, exact base and full calculated equipped tooltip; matched build gains with losses, unmatched effects, protected mechanics, trigger and attribute warnings. No automatic swap or DPS verdict. Optional exact direct-output recipe lookup with archived formula pool evidence, material planner entry, excludes random/forced outputs. Area filtering and jump from grouped route leads. Desktop recipe lookup only; actual inventory coverage, real graph schema, mobile and native browser QA remain pending. RC17/main untouched.
