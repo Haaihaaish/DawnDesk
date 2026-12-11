@@ -1937,3 +1937,11 @@ assert.equal(f([{...model,rankPreviews:[...model.rankPreviews,...model.rankPrevi
 assert.equal(f([model],[{...ranks[0],gear:null}]).find(r=>r.name==='Summon Hellhound').status,'rank mapping unresolved');
 assert.match(js,/current export semantics and version not verified/);
 }
+
+{
+const api=new Function(extract('petPopulationEvidence','petPopulationMarkup')+extract('summonNumbers','signedSummonModifiers')+'return petGrantCoverage')();
+const root='records/skills/itemskills/granted/item_summonrevenantognapesh.dbr',other='records/skills/itemskillsgdx3/legendary/summonrevenantognapesh.dbr';
+const models=[{record:root,variants:[]},{record:other,variants:[]}],g={name:"Summon Revenant of Og'Napesh",source:'Grimoire',itemRecord:'records/items/gearweapons/focus/c008_focus.dbr',lines:[]};
+const run=(m,rows)=>api(m,new Map([['grant|revenant',rows]]))[0];
+assert.equal(run(models,[g]).exactRoot,root);assert.equal(run(models,[g]).candidates.length,1);assert.equal(run([models[1]],[g]).candidates.length,0);assert.equal(run(models,[g,g]).exactRoot,null);assert.equal(run(models,[{...g,itemRecord:null}]).candidates.length,2);
+}
