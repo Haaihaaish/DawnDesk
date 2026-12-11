@@ -37,7 +37,7 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .encounter-presets{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.encounter-presets button{min-height:44px;flex:1;white-space:normal}.boss-workspace summary{cursor:pointer;overflow-wrap:anywhere}.boss-workspace .boss-settings>.boss-settings{margin:8px 0}@media(max-width:650px){.encounter-presets button{min-width:90px}.boss-workspace .boss-primary{min-height:44px;width:100%}}
 
 .farm-quick-title{font:inherit;color:inherit;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:4px 0;min-height:44px;background:transparent;border:0;text-decoration:underline;text-underline-offset:3px}.farm-quick-title:focus-visible{outline:2px solid #b99b63;outline-offset:2px}
-</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.1.0-dev.15-QA</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
+</style></head><body><main><header><div><small>CAIRN • CHARACTER COMPANION · v1.1.0-dev.16-QA</small><h1>DawnDesk</h1><div id="who"></div></div><div><span id="status" class="pill"></span> <button onclick="globalSearchOpen()">Search</button> <button onclick="refresh()">Sync now</button> <button id="updateBtn" onclick="updateApp()">Check for updates</button></div></header><p id="updateMessage" role="status" aria-live="polite"></p><p id="err"></p><div class="workspace"><nav id="nav"></nav><section id="view"></section></div></main><nav id="mobileNav" aria-label="Mobile navigation"></nav><dialog id="mobileMore" aria-label="More pages"><div class="dialog-bar"><strong>More</strong><button onclick="el('mobileMore').close()" aria-label="Close">×</button></div><div class="mobile-more-links"><button onclick="mobileMore('Build advice')">Build advice</button><button onclick="mobileMore('Equipment')">Equipment</button><button onclick="mobileMore('Compare')">Compare equipment</button><button onclick="mobileMore('Catalogue')">Item catalogue</button><button onclick="mobileMore('Skills & devotions')">Skills & devotions</button><button onclick="mobileMore('Guide')">Guide & database status</button><button class="desktop-only" onclick="mobileMore('Settings')">Settings</button></div></dialog><aside id="quickItem" hidden aria-hidden="true"></aside><dialog id="lootDialog" aria-label="Item inspection"><div class="dialog-bar"><span>ITEM INSPECTION</span><button onclick="el('lootDialog').close()" aria-label="Close">×</button></div><div id="lootDialogBody"></div></dialog><dialog id="searchDialog" aria-label="Search DawnDesk"><div class="dialog-bar"><strong>Search DawnDesk</strong><button onclick="el('searchDialog').close()" aria-label="Close search">×</button></div><input id="globalQuery" placeholder="Search items and skills…" oninput="globalSearch()" aria-label="Search items and skills"><div id="globalResults"></div></dialog><script>
 let S=null,tab='Overview',query='',locationFilter='All',slotFilter='All',chosen=-1,first=true,gearOnly=false,gridMode=true;
 const gearSlots=['Head','Chest','Legs','Feet','Hands','Shoulders','Ring','Amulet','Belt','Medal','Relic','Off-hand','Weapon'];
 const tabs=['Overview','Equipment','Inventory & stash','Catalogue','Compare','Skills & devotions','Build advice','Smart Farming','Boss Encounter','Guide','Settings'];
@@ -2172,12 +2172,16 @@ function petAutomaticCoverage(models,ranks){
  const matches=models.filter(m=>petCharacterRank(m,[reported[0]]).status!=='unmatched');
  if(matches.length!==1){result.push({name,status:matches.length?'ambiguous root':'root name unresolved',variants:[],attacks:[]});continue}
  const model=matches[0],candidate=petCharacterRank(model,reported);
- const preview=model.rankPreviews?.find(x=>x.entry===candidate.entry);
+ const audit=cabalistRankAudit(reported),estimate=audit.length===1?audit[0].calibratedEstimate:null;
+ const entry=candidate.entry??(Number.isSafeInteger(estimate)&&estimate>0?estimate:null);
+ const previews=(model.rankPreviews||[]).filter(x=>x.entry===entry&&Array.isArray(x.variants)&&x.variants.length);
+ const preview=previews.length===1?previews[0]:null;
  if(!Array.isArray(preview?.variants)||!preview.variants.length){result.push({name,status:'rank mapping unresolved',variants:[],attacks:[]});continue}
- const variants=[],attacks=[];
+ const variants=[],attacks=[],ids=new Set();
+ if(preview.variants.some(v=>!v.record||ids.has(v.record)||(ids.add(v.record),false))){result.push({name,status:'rank mapping unresolved',variants:[],attacks:[]});continue}
  for(const row of preview.variants){
  if(row.probability===0)continue;
- const v=model.variants.find(x=>x.record===row.record);
+ const matching=(model.variants||[]).filter(x=>x.record===row.record),v=matching.length===1?matching[0]:null;
  variants.push({record:row.record,probability:row.probability,resolved:v?.resolved===true});
  if(v?.resolved!==true)continue;
  for(const a of v.attacks||[]){
@@ -2189,7 +2193,7 @@ function petAutomaticCoverage(models,ranks){
  attacks.push({record:a.record,variant:v.record,rank:damage.rank,components:damage.components,timing,active,complete,slots});
  }
  }
- result.push({name,status:'candidate rank '+candidate.entry,variants,attacks});
+ result.push({name,status:'candidate rank '+entry+(candidate.entry===null?' (conditional paired-export estimate)':''),rankBasis:candidate.entry===null?'conditional paired-export estimate':'reported rank agreement',entry,verified:false,variants,attacks});
  }
  return result;
 }
@@ -2564,12 +2568,13 @@ function automaticEncounterSources(coverage,population,grants,kit){
  }
  for(const a of attacks){
  const issues=['Attack interval and first-hit timing unverified','Effective damage scaling and activation unverified','Actual simultaneous population unverified'];
+ if(summon.rankBasis==='conditional paired-export estimate')issues.push('Conditional summon rank '+summon.entry+'; current export semantics and version not verified');
  if(!completeProbability)issues.push('Invalid or incomplete spawn probability distribution');
  if(!p||p.ambiguous||!Number.isSafeInteger(p.limit)||p.limit<=0)issues.push('Reported summon limit unresolved');
  if(p?.capacityUnresolved)issues.push('Final summon capacity unresolved: reconcile supporting skills and equipment modifiers');
  if(!a.complete)issues.push('Direct damage range or ability rank incomplete');
  if(summon.variants.length>1)issues.push('Actual variant population cannot be inferred from spawn probability');
- sources.push({id:'pet|'+norm(summon.name)+'|'+v.record+'|'+a.record,name:summon.name,kind:'pet attack',variant:v.record,record:a.record,probability:v.probability,reportedLimit:p?.limit??null,count:null,components:a.complete?a.components:[],interval:null,first:null,rawTiming:a.timing,populationAmbiguous:!p||p.ambiguous===true||p.capacityUnresolved===true,issues});
+ sources.push({id:'pet|'+norm(summon.name)+'|'+v.record+'|'+a.record,name:summon.name,kind:'pet attack',variant:v.record,record:a.record,probability:v.probability,reportedLimit:p?.limit??null,count:null,components:a.complete?a.components:[],interval:null,first:null,rawTiming:a.timing,summonRank:summon.entry??null,rankBasis:summon.rankBasis??null,attackRank:a.rank??null,populationAmbiguous:!p||p.ambiguous===true||p.capacityUnresolved===true,issues});
  }
  }
  }
