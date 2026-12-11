@@ -359,3 +359,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.7 — batches 9–11 initial integration
 2029 adapter assertions; 563835 bytes. Boss raw health and defence evidence separated from effective stats. Constant net damage lifecycle UI and source-linked schedule integration helper (not yet wired to army UI) with synchronized variants, continuing action clocks and assumed instant full-health replacements. No automatic boss scaling, damage integration, actual survival or DPS inferred. Native browser validation pending. RC17 and main untouched.
+
+
+## v1.1.0-dev.8 — paired rank-specific attack comparison
+2040 adapter assertions; 566618 bytes. Alternative Loadout Lab pairs cached creature attacks by exact summon/variant/record, compares complete matching raw direct damage types only and withholds ambiguous or missing ranges. Requires cached combat models; does not start extraction. No automatic winner, effective damage, mitigation, population or timing claims. Native browser validation pending. RC17 and main untouched.
