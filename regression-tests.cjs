@@ -1989,3 +1989,15 @@ const rows=f(data,key);assert.equal(rows.length,2);assert.equal(rows[1].label,'E
 assert.equal(f(data,table).length,0);assert.equal(f({...data,available:false},key).length,0);
 assert.match(js,/farmGraphControl\(r.record\)/);assert.match(js,/farmGraphControl\(v.record\)/);assert.match(js,/rows\(p.needed,true\)/);
 }
+
+{
+const f=new Function(extract('indexedArtworkIdentity','basePanel')+'return indexedArtworkIdentity')();
+}
+{
+const f=new Function('cleanGameName',extract('indexedArtworkIdentity','basePanel')+'return indexedArtworkIdentity')(x=>x);
+const x=f({name:'Test',record:'records/items/test.dbr',stats:{bitmap:'test.tex'}});
+assert.equal(x.exactIndexedArtwork,true);assert.equal(x.indexedBitmap,'test.tex');assert.equal(x.fields.basename,'records/items/test.dbr');
+const p=new Function(extract('farmPriorityLabel','farmActionText')+'return farmPriorityLabel')();
+assert.equal(p({status:'Already owned'}),'Compare owned rolls');assert.equal(p({status:'Review route'}),'Review now');
+assert.match(js,/farmGraphRequests.get\(node\)/);assert.match(js,/onfocus="focusFarmItem/);assert.match(js,/if\(!S\)return;hideHover\(\)/);assert.match(js,/indexedArtworkIdentity\(r.base\)/);
+}
