@@ -2215,3 +2215,27 @@ for(const difficulty of ['Normal','Veteran','Elite','Ultimate']){
 assert.match(js,/farm:readFarmAccessState\(\)\.value/);
 assert.doesNotMatch(extract('portableCurrentPlans','profileExport'),/farm:farmAccess\(\)/);
 }
+
+{
+const start=js.indexOf("const masteryDiscoverySHA="),end=js.indexOf("let masteryEvidence=null",start);
+const api=new Function(js.slice(start,end)+"return {masteryDiscoveryRow,masteryDiscoveryParse,masteryReportMatches,masteryExpected,masteryDiscoveryCommit}")();
+const rec=(id,display='Skill',cls='Skill_Modifier',layer='base')=>({id,display,class:cls,layer,rawRecordHash:'a'.repeat(64)});
+const make=(i,n)=>{const prefix='records/skills/playerclass'+String(i+1).padStart(2,'0')+'/',id=prefix+'skill'+n+'.dbr',root=rec(id,'Skill '+n);
+return {skillId:id,listSlot:n+1,root,skillLevelSlotRaw:'0',classPanelButtons:i===9&&n>=35?[]:[{...rec('records/ui/skills/class'+i+'/skill'+n+'.dbr'),x:246,y:319}],linkedFieldEvidence:[{...root,candidateLinks:{},normalCapRaw:12,ultimateCapRaw:22,milestoneTierRaw:3,masteryLevelRequiredRaw:0}],capEvidenceCandidateId:id,requiredMasteryPoints:1,prerequisiteSkillIds:[],firstRankLegalVerified:true}};
+const data={schema:1,candidate:api.masteryDiscoveryCommit,masteryCount:10,masteries:api.masteryExpected.map(([mastery,count],i)=>{const rows=Array.from({length:count},(_,n)=>make(i,n));return {mastery,rows,masteryTraining:rows[0].root,tree:rec('records/skills/playerclass'+String(i+1).padStart(2,'0')+'/tree.dbr')}})};
+const g=api.masteryDiscoveryParse(data);
+assert.equal(g.length,10);assert.equal(g.reduce((n,x)=>n+x.rows.length,0),333);assert.equal(g.reduce((n,x)=>n+x.uniqueButtons,0),329);
+assert.equal(g[7].rows.length,32);assert.equal(g[2].rows.length,31);
+const row=g[7].rows[1];assert.equal(row.requiredMasteryPoints,null);assert.equal(row.prerequisiteSkillIds,null);assert.equal(row.firstRankLegalVerified,false);
+assert.equal(row.cap.normalCapRaw,12);assert.equal(row.cap.ultimateCapRaw,22);
+const raw=make(7,1);assert.equal(api.masteryDiscoveryRow({...raw,skillId:'records/skills/wrong.dbr'}),null);
+assert.equal(api.masteryDiscoveryRow({...raw,capEvidenceCandidateId:'records/skills/absent.dbr'}),null);
+assert.equal(api.masteryDiscoveryRow({...raw,linkedFieldEvidence:[...raw.linkedFieldEvidence,...raw.linkedFieldEvidence]}),null);
+const wrapper={...raw,linkedFieldEvidence:[{...raw.linkedFieldEvidence[0],normalCapRaw:null,candidateLinks:{buffSkillName:'records/skills/playerclass08/buff.dbr'}},{...rec('records/skills/playerclass08/buff.dbr','Linked skill'),normalCapRaw:16,ultimateCapRaw:26,candidateLinks:{}}],capEvidenceCandidateId:'records/skills/playerclass08/buff.dbr'};
+const w=api.masteryDiscoveryRow(wrapper);assert.equal(w.name,'Linked skill');assert.equal(w.cap.normalCapRaw,16);assert.equal(w.links[0].references[0].field,'buffSkillName');assert.equal(w.firstRankLegalVerified,false);
+const reports=[{mastery:'Necromancer',name:'Skill 1',rank:5,saved:3,gear:2},{mastery:'Occultist',name:'Skill 1',rank:9}];
+assert.equal(api.masteryReportMatches(g[7],reports).get(row.id).saved,3);
+assert.equal(api.masteryReportMatches(g[7],[...reports,reports[0]]).get(row.id),null);
+assert.equal(api.masteryReportMatches(g[7],[]).get(row.id),null);
+assert.match(js,/Mastery intelligence evidence/);assert.match(js,/crypto\.subtle\.digest/);assert.match(js,/First rank blocked/);
+}

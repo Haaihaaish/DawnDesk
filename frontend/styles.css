@@ -59,3 +59,5 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .farm-audited-source p{overflow-wrap:anywhere}.farm-future-owned{border-left:2px solid #b99b63;padding-left:10px}
 
 .farm-quick-title[aria-haspopup='dialog']{cursor:pointer}.farm-quick-title:focus-visible{outline:2px solid #dfbd81;outline-offset:3px}#quickItem{width:min(350px,calc(100vw - 16px));max-width:calc(100vw - 16px)}@media(pointer:coarse){.farm-quick-title{min-height:48px}.farm-db-result button{min-height:44px}.farm-db-result small{overflow-wrap:anywhere}}
+
+.mastery-evidence-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px}.mastery-evidence-grid details{min-width:0;overflow-wrap:anywhere}.mastery-evidence-grid small{display:block;margin:3px 0}.mastery-link{border-left:2px solid #7774;padding-left:8px;margin:6px 0}.mastery-file input{max-width:100%;display:block}.mastery-evidence-grid summary{min-height:44px;cursor:pointer}

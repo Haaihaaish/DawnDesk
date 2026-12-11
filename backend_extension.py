@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.98"
+VERSION = "0.99"
 
 def configure_workspace(app):
     import os
@@ -834,6 +834,22 @@ def bulk_resolve(app,c):
 def skill_paths(app):
     return read_json_file(app.ROOT/"skill-paths.json",[])
 
+MASTERY_DISCOVERY_SHA = "8545c3e6f66d9ae5ae2ea8f5d36facbd3f5fe9a603cc8b59e6b1af83b2a7b136"
+def mastery_discovery(app):
+    """Serve the exact audited handoff only, without writing it or the game index."""
+    import hashlib,json
+    path=app.ROOT/"complete-index"/"mastery-discovery.json"
+    try:
+        with path.open("rb") as f:raw=f.read(669542)
+        if len(raw)!=669541 or hashlib.sha256(raw).hexdigest()!=MASTERY_DISCOVERY_SHA:
+            return {"available":False,"note":"Discovery file does not match the audited Batch 23 manifest."}
+        data=json.loads(raw)
+        if data.get("schema")!=1 or data.get("candidate")!="c80f022864b2eca65d6fef81bedb7c8e6b839522":
+            return {"available":False,"note":"Unsupported discovery schema or audit identity."}
+        return {"available":True,"sha256":MASTERY_DISCOVERY_SHA,"discovery":data}
+    except (OSError,ValueError,TypeError):
+        return {"available":False,"note":"Optional audited discovery missing or unreadable. Choose the original file on desktop or place it at complete-index/mastery-discovery.json."}
+
 def skill_index(app):
     return read_json_file(app.ROOT/"skill-index.json",{})
 
@@ -1616,6 +1632,7 @@ def live_update_handler(app, updater=None):
             if path== '/api/backend-identity':return self.send({"backendVersion":VERSION,"petCombat":True,"desktop":True})
             if path== '/api/skill-status':return self.send(skill_status(app))
             if path== '/api/skill-index':return self.send(skill_index(app))
+            if path== '/api/mastery-discovery':return self.send(mastery_discovery(app))
             if path== '/api/database-health':return self.send(database_health(app))
             if path== '/api/auxiliary-item-index':return self.send(read_json_file(app.ROOT/'auxiliary-item-index.json',{}))
             if path== '/api/blueprint-status':return self.send(blueprint_status(app))
@@ -1948,6 +1965,12 @@ if __name__=="__main__":
         assert parse_quest_wire("DDG1\tElite\tBEGIN\t0\t0\nDDG1\tElite\tEND","Elite")["questCount"]==0
         assert parse_quest_wire("DDG1\tElite\tERROR","Elite")["status"]=="Decoder unsupported or failed"
         assert quest_paths(Path("save/player.gdc"))["Ultimate"]==Path("save/levels_world001.map/Ultimate/quests.gdd")
+        with tempfile.TemporaryDirectory() as root:
+            fixture_app=types.SimpleNamespace(ROOT=Path(root))
+            assert not mastery_discovery(fixture_app)["available"]
+            target=Path(root)/"complete-index";target.mkdir()
+            (target/"mastery-discovery.json").write_text("{}")
+            assert not mastery_discovery(fixture_app)["available"]
         with tempfile.TemporaryDirectory() as root:
             save=Path(root)/"player.gdc"
             monitor=QuestSyncMonitor();calls=[]

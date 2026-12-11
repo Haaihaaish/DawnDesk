@@ -1487,6 +1487,114 @@ function atlasInspect(n){
  el('lootDialogBody').innerHTML='<h2>'+esc(x.name)+'</h2>'+iconForSkill(x)+'<p class="muted">Exact name match to an indexed game record. Raw rank arrays do not establish effective ranks or prerequisites.</p>'+pre(JSON.stringify(x.fields||{},null,2));
  if(!dlg.open)dlg.showModal();dlg.scrollTop=0;
 }
+// Batch 23.1: read-only audited discovery, never a legal allocation graph.
+const masteryDiscoverySHA='8545c3e6f66d9ae5ae2ea8f5d36facbd3f5fe9a603cc8b59e6b1af83b2a7b136';
+const masteryDiscoveryCommit='c80f022864b2eca65d6fef81bedb7c8e6b839522';
+const masteryExpected=[['Soldier',33],['Demolitionist',36],['Occultist',31],['Nightblade',34],['Arcanist',31],['Shaman',31],['Inquisitor',34],['Necromancer',32],['Oathkeeper',32],['Berserker',39]];
+function masteryRecordId(v){
+ return typeof v==='string'&&v.length<=250&&/^records\/(?:skills|ui\/skills)\/[a-z0-9_./@% ()&-]+\.dbr$/.test(v)&&!v.split('/').some(x=>!x||x==='.'||x==='..')?v:null;
+}
+function masteryDiscoveryRecord(x){
+ if(!x||!masteryRecordId(x.id)||!['base','gdx1','gdx2','gdx3'].includes(x.layer)||typeof x.display!=='string'||x.display.length>160||typeof x.class!=='string'||x.class.length>100||!/^([a-f0-9]{64})$/.test(x.rawRecordHash||''))return null;
+ return {id:x.id,display:x.display,layer:x.layer,class:x.class,hash:x.rawRecordHash};
+}
+function masteryRawInt(v,max=1000){return Number.isInteger(v)&&v>=0&&v<=max?v:null}
+function masteryDiscoveryRow(row){
+ const root=masteryDiscoveryRecord(row?.root);
+ if(!root||root.id!==row.skillId||!root.id.startsWith('records/skills/')||!Number.isSafeInteger(row.listSlot)||row.listSlot<1||row.listSlot>200||!Array.isArray(row.classPanelButtons)||row.classPanelButtons.length>8||!Array.isArray(row.linkedFieldEvidence)||!row.linkedFieldEvidence.length||row.linkedFieldEvidence.length>16)return null;
+ const buttons=[];
+ for(const x of row.classPanelButtons){const v=masteryDiscoveryRecord(x);if(!v||!v.id.startsWith('records/ui/skills/')||masteryRawInt(x.x,10000)===null||masteryRawInt(x.y,10000)===null)return null;buttons.push({...v,x:x.x,y:x.y})}
+ const ids=new Set(),links=[];
+ for(const x of row.linkedFieldEvidence){
+  const v=masteryDiscoveryRecord(x);if(!v||!v.id.startsWith('records/skills/')||ids.has(v.id)||!x.candidateLinks||typeof x.candidateLinks!=='object'||Array.isArray(x.candidateLinks))return null;
+  ids.add(v.id);const references=[];
+  for(const [field,target] of Object.entries(x.candidateLinks)){
+   if(!['buffSkillName','petSkillName'].includes(field)||!masteryRecordId(target)||!target.startsWith('records/skills/'))return null;
+   references.push({field,target});
+  }
+  links.push({...v,references,normalCapRaw:masteryRawInt(x.normalCapRaw),ultimateCapRaw:masteryRawInt(x.ultimateCapRaw),milestoneTierRaw:masteryRawInt(x.milestoneTierRaw),masteryLevelRequiredRaw:masteryRawInt(x.masteryLevelRequiredRaw)});
+ }
+ const cap=links.find(x=>x.id===row.capEvidenceCandidateId);
+ if(!ids.has(root.id)||!cap||cap.normalCapRaw===null)return null;
+ // Never accept claimed prerequisite or first-rank verification in a discovery import.
+ return {id:root.id,slot:row.listSlot,root,buttons,links,cap,name:cap.display&&!/\.dbr$/i.test(cap.display)?cap.display:root.display,rawTreeLevel:typeof row.skillLevelSlotRaw==='string'?row.skillLevelSlotRaw.slice(0,32):null,requiredMasteryPoints:null,prerequisiteSkillIds:null,firstRankLegalVerified:false};
+}
+function masteryDiscoveryParse(data){
+ if(!data||data.schema!==1||data.candidate!==masteryDiscoveryCommit||data.masteryCount!==10||!Array.isArray(data.masteries)||data.masteries.length!==10)throw Error('Unsupported discovery identity or schema.');
+ const groups=[],seen=new Set();
+ for(const [i,[name,count]] of masteryExpected.entries()){
+  const matches=data.masteries.filter(x=>x?.mastery===name);
+  if(matches.length!==1||!Array.isArray(matches[0].rows)||matches[0].rows.length!==count)throw Error('Missing or ambiguous '+name+' tree.');
+  const m=matches[0],prefix='records/skills/playerclass'+String(i+1).padStart(2,'0')+'/',training=masteryDiscoveryRecord(m.masteryTraining),tree=masteryDiscoveryRecord(m.tree);
+  if(!training||!tree||!training.id.startsWith(prefix)||!tree.id.startsWith(prefix))throw Error('Invalid '+name+' tree identity.');
+  const rows=[],slots=new Set();
+  for(const raw of m.rows){
+   const row=masteryDiscoveryRow(raw);
+   if(!row||!row.id.startsWith(prefix)||seen.has(row.id)||slots.has(row.slot))throw Error('Invalid or duplicate '+name+' tree row.');
+   seen.add(row.id);slots.add(row.slot);rows.push(row);
+  }
+  if(rows.filter(x=>x.id===training.id).length!==1)throw Error('Missing mastery training identity.');
+  groups.push({name,training,tree,rows,uniqueButtons:rows.filter(x=>x.buttons.length===1).length});
+ }
+ if(groups.reduce((n,g)=>n+g.uniqueButtons,0)!==329)throw Error('Unexpected panel identity coverage.');
+ return groups;
+}
+function masteryReportMatches(group,rows){
+ const names=new Map();
+ for(const row of group.rows){
+  const key=row.name.trim().toLowerCase();
+  if(!names.has(key))names.set(key,[]);
+  names.get(key).push(row.id);
+ }
+ return new Map(group.rows.map(row=>{
+  const key=row.name.trim().toLowerCase(),matches=rows.filter(x=>String(x.mastery).toLowerCase()===group.name.toLowerCase()&&String(x.name).trim().toLowerCase()===key);
+  return [row.id,names.get(key).length===1&&matches.length===1?matches[0]:null];
+ }));
+}
+let masteryEvidence=null,masteryEvidenceMessage='',masteryEvidenceBusy=false,masteryEvidenceClass='',masteryEvidenceQuery='',masteryEvidenceFilter='All';
+async function masteryEvidenceLoad(file=null){
+ if(mobileMode()||masteryEvidenceBusy)return;
+ masteryEvidenceBusy=true;masteryEvidenceMessage='Checking discovery evidence…';paintMasteryEvidence();
+ try{
+  let data;
+  if(file){
+   if(file.size!==669541||!globalThis.crypto?.subtle)throw Error('Use the original Batch 23 discovery JSON on the local desktop (SHA-256 verification required).');
+   const bytes=await file.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+   if(hash!==masteryDiscoverySHA)throw Error('Discovery file does not match Friday’s manifest.');
+   data=JSON.parse(new TextDecoder().decode(bytes));
+  }else{
+   const res=await fetch('/api/mastery-discovery',{cache:'no-store'});if(!res.ok)throw Error('Local discovery endpoint unavailable.');
+   const payload=await res.json();if(!payload.available||payload.sha256!==masteryDiscoverySHA)throw Error(payload.note||'Audited discovery not installed.');
+   data=payload.discovery;
+  }
+  const groups=masteryDiscoveryParse(data);
+  masteryEvidence=groups;masteryEvidenceClass='';masteryEvidenceMessage='Audited discovery loaded for this browser session. Historical evidence only; installed game version has not been revalidated.';
+ }catch(e){masteryEvidenceMessage=String(e.message||e)+(masteryEvidence?' · Previous verified discovery retained.':'')}
+ finally{masteryEvidenceBusy=false;paintMasteryEvidence()}
+}
+function masteryEvidenceGroup(d){
+ if(!masteryEvidence)return null;
+ const classes=new Set((d?.character?.masteries||[]).map(x=>String(x.name).toLowerCase()));
+ return masteryEvidence.find(g=>g.name===masteryEvidenceClass)||masteryEvidence.find(g=>classes.has(g.name.toLowerCase()))||masteryEvidence[0];
+}
+function masteryEvidenceMarkup(d){
+ if(mobileMode())return '<p class="muted">The audited mastery evidence explorer is desktop-only in this build. Existing saved-skill views remain available.</p>';
+ const buttons='<div class="filters"><button '+(masteryEvidenceBusy?'disabled':'')+' onclick="masteryEvidenceLoad()">Load local audited discovery</button><label class="mastery-file">Or choose original discovery JSON<input type="file" accept=".json,application/json" '+(masteryEvidenceBusy?'disabled':'')+' onchange="if(this.files[0])masteryEvidenceLoad(this.files[0])"></label></div><p role="status">'+esc(masteryEvidenceMessage||'Load Friday’s original JSON from the local backend or choose the file. No game or save writes.')+'</p>';
+ if(!masteryEvidence)return buttons+'<p class="muted">Optional local file: complete-index/mastery-discovery.json. Existing point planner is unchanged.</p>';
+ const g=masteryEvidenceGroup(d),q=masteryEvidenceQuery.trim().toLowerCase(),report=masteryReportMatches(g,rankEvidence(d)),bar=masteryBarEvidence(d,g.name);
+ const rows=g.rows.filter(x=>(!q||[x.name,x.id,x.cap.id].some(v=>v.toLowerCase().includes(q)))&&(masteryEvidenceFilter==='All'||(masteryEvidenceFilter==='Panel matches'?x.buttons.length===1:x.buttons.length!==1)));
+ return buttons+'<div class="readiness"><div><b>10</b><small>Masteries</small></div><div><b>333</b><small>Tree records</small></div><div><b>329</b><small>Unique panel matches</small></div><div><b>0</b><small>Verified first-rank rules</small></div></div><div class="filters"><label>Mastery<select onchange="masteryEvidenceClass=this.value;paintMasteryEvidence()">'+opts(masteryEvidence.map(x=>x.name),g.name)+'</select></label><label>Record type<select onchange="masteryEvidenceFilter=this.value;paintMasteryEvidence()">'+opts(['All','Panel matches','Tree-only / ambiguous'],masteryEvidenceFilter)+'</select></label></div><label for="masteryEvidenceQuery">Find a tree record</label><input id="masteryEvidenceQuery" value="'+esc(masteryEvidenceQuery)+'" oninput="masteryEvidenceQuery=this.value;paintMasteryEvidence(true)" placeholder="Skill name or exact path"><p>'+esc(g.name)+' · '+g.rows.length+' tree rows · '+g.uniqueButtons+' unique panel matches · '+esc(bar.issue||('Reported mastery investment: '+bar.points))+'</p><p class="muted">Rank caps and tier numbers are raw candidate fields, not legal allocation limits. No parent edges inferred from UI positions, wrapper references or names. Name-linked character ranks are diagnostic only.</p><div class="mastery-evidence-grid">'+rows.map(x=>{
+ const match=report.get(x.id);
+ return '<details class="farm-card"><summary><strong>'+esc(x.name)+'</strong><small> · '+(x.id===g.training.id?'Mastery training':x.buttons.length===1?'Unique panel match':'Tree-only / ambiguous')+'</small></summary><p>'+esc(x.root.class)+' · '+esc(x.root.layer)+'</p><p>Raw normal / ultimate cap: '+esc(x.cap.normalCapRaw??'Unknown')+' / '+esc(x.cap.ultimateCapRaw??'Unknown')+' · candidate tier '+esc(x.cap.milestoneTierRaw??'Unknown')+'</p><p>'+ (match?'Unique mastery/name report match: saved '+esc(match.saved??'Unknown')+' · reported '+esc(match.rank)+' · gear '+esc(match.gear??'Unknown'):'No unique named character report match; not assumed unlearned.')+'</p><p>Required mastery points: unknown · parent prerequisites: unknown · first-rank legality: unverified</p><small>Tree root: '+esc(x.id)+'</small><small>Cap source: '+esc(x.cap.id)+'</small>'+x.links.map(l=>'<div class="mastery-link"><small>'+esc(l.id)+' · '+esc(l.layer)+'</small>'+l.references.map(e=>'<small>'+esc(e.field)+' → '+esc(e.target)+'</small>').join('')+'</div>').join('')+x.buttons.map(b=>'<small>UI evidence: '+esc(b.id)+' · x '+b.x+' / y '+b.y+'</small>').join('')+'</details>';
+ }).join('')+'</div>'+(!rows.length?'<p>No matching tree records.</p>':'')+'<p class="muted">No automatic allocation, refund, breakpoint or combat-value calculation enabled by this discovery.</p>';
+}
+function paintMasteryEvidence(keepFocus=false){
+ const node=el('masteryEvidencePanel');if(!node||!S?.data)return;
+ const old=el('masteryEvidenceQuery'),selection=keepFocus&&old?[old.selectionStart,old.selectionEnd]:null;
+ node.innerHTML=masteryEvidenceMarkup(S.data);
+ if(selection){const input=el('masteryEvidenceQuery');if(input){input.focus({preventScroll:true});input.setSelectionRange(...selection)}}
+}
+function masteryEvidencePanel(d){return card('<h2>Mastery intelligence · discovery</h2><div id="masteryEvidencePanel">'+masteryEvidenceMarkup(d)+'</div>')}
 function skillAtlas(d){
  const index=skillAtlasIndex(),groups=nativeSkillGroups(d);skillAtlasSelection=[];
  if(!groups.length)return '';
@@ -2772,7 +2880,7 @@ if(tab==='Equipment'){h=card('<div class="page-heading"><div><h2>Native characte
 if(tab==='Inventory & stash'){h=card('<h2>Inventory browser</h2>'+lootSummary()+'<div class="filters"><input id="search" placeholder="Search item names" value="'+esc(query)+'" oninput="query=this.value;items()"><select aria-label="Location" onchange="locationFilter=this.value;items()">'+opts(['All',...new Set(S.inventory.map(i=>i.location))],locationFilter)+'</select><select aria-label="Item type" onchange="slotFilter=this.value;items()">'+opts(['All',...new Set(S.inventory.map(slot))],slotFilter)+'</select></div><button onclick="gridMode=!gridMode;render()">'+(gridMode?'List view':'Grid view')+'</button> <button onclick="gearOnly=!gearOnly;render()">'+(gearOnly?'Show all items':'Equipment only')+'</button>'+lootControls()+'<div id="items"></div>')+card('<details><summary>Raw inventory / stash output</summary>'+pre(S.raw||'No live inventory export yet.')+'</details>')}
 if(tab==='Catalogue'){h='<div class="filters"><button aria-pressed="'+(!libraryMode)+'" onclick="libraryMode=false;render()">Owned variants</button><button aria-pressed="'+libraryMode+'" onclick="libraryMode=true;render()">Learned game records</button></div>'+(libraryMode?libraryView()+auxPanel()+recipePanel()+setEvidenceCard():catalogueView())}
 if(tab==='Compare'){h=compareView(d)}
-if(tab==='Skills & devotions'){h=skillQuickControls(d)+buildSection('Plan your next skill points',pointPlanner(d),true)+buildSection('Visual mastery atlas',skillAtlas(d),true)+nativeSkillPanel(d)+buildSection('Skill rank reconciliation',rankEvidencePanel(d))+buildSection('Plan your devotions',devotionPlanner(d),true)+nativeDevotionPanel(d)+skillArtworkPanel()+buildSection('Saved skill ledger',skillLedger(d))+skillDatabasePanel()+petCombatPanel()+petModelPanel()+buildSection('Original exported sections',grid(Object.entries(d.sections||{}).filter(([k])=>!k.includes(':')&&!/Permanent|Activated/.test(k)).map(([k,v])=>card('<h3>'+esc(k)+'</h3>'+pre(v))).join('')));if(!h)h=pre(JSON.stringify({skills:d.skills,devotions:d.devotions},null,2))}
+if(tab==='Skills & devotions'){h=skillQuickControls(d)+buildSection('Plan your next skill points',pointPlanner(d),true)+buildSection('Mastery intelligence evidence',masteryEvidencePanel(d),true)+buildSection('Visual mastery atlas',skillAtlas(d),true)+nativeSkillPanel(d)+buildSection('Skill rank reconciliation',rankEvidencePanel(d))+buildSection('Plan your devotions',devotionPlanner(d),true)+nativeDevotionPanel(d)+skillArtworkPanel()+buildSection('Saved skill ledger',skillLedger(d))+skillDatabasePanel()+petCombatPanel()+petModelPanel()+buildSection('Original exported sections',grid(Object.entries(d.sections||{}).filter(([k])=>!k.includes(':')&&!/Permanent|Activated/.test(k)).map(([k,v])=>card('<h3>'+esc(k)+'</h3>'+pre(v))).join('')));if(!h)h=pre(JSON.stringify({skills:d.skills,devotions:d.devotions},null,2))}
 if(tab==='Build advice'){h=buildAdvice(d)}
 if(tab==='Smart Farming'){h=farmingWorkspace(d)}
 if(tab==='Boss Encounter'){h=encounterPage(d)}
@@ -2876,4 +2984,4 @@ async function refresh(){try{await post('/api/refresh',{});el('status').textCont
 async function configure(){try{await post('/api/config',{tool:el('tool').value,save:el('save').value,interval:el('interval').value});tab='Overview';await poll(true)}catch(e){alert(e)}}
 async function detect(){let a=await(await fetch('/api/saves')).json();el('found').replaceChildren();for(let p of a){let b=document.createElement('button');b.textContent=p;b.onclick=()=>el('save').value=p;el('found').append(b,document.createElement('br'))}if(!a.length)el('found').textContent='No saves found. Paste your player.gdc path.'}
 function download(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({data:S.data,inventory:S.inventory,raw:S.raw,updated:S.updated},null,2)],{type:'application/json'}));a.download='DawnDesk-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-async function poll(force=false){try{let n=await(await fetch('/api/state')).json();let farmDataChanged=farmStateChanged(S,n),changed=farmDataChanged||n.status!==S.status||n.error!==S.error;if(S&&farmDataChanged){loadItemIndex();chosen=-1;const dlg=el('lootDialog');if(dlg?.open)dlg.close();}trackLoot(n);captureProgress(n);S=n;if(n.updated&&n.config?.save&&!n.mobileReadOnly&&!nativeBusy&&!bulkRunning&&!skillBusy&&!recipeBusy&&!petCombatBusy&&!petRootBusy&&!uiUpdateBusy&&attemptedStamp!==equipmentStamp()&&/sync|ready|loaded/i.test(String(n.status||''))&&!/reading|error|failed|requested/i.test(String(n.status||'')))nativeSheet(false);if(force||first){first=false;if(!S.config.save)tab='Settings';render()}else if(changed&&!(tab==='Smart Farming'&&!farmDataChanged)&&!(tab==='Equipment'&&(el('sheetBtn')?.disabled||el('sheetActions')?.childElementCount))&&tab!=='Settings'&&!(tab==='Inventory & stash'&&document.activeElement?.id==='search')&&!(tab==='Catalogue'&&['catalogueSearch','librarySearch','auxSearch','recipeSearch'].includes(document.activeElement?.id))&&!(tab==='Skills & devotions'&&['skillDbSearch','journalSkillSearch'].includes(document.activeElement?.id)))render();else{el('status').textContent=S.status;el('err').textContent=S.error||''}}catch(e){el('status').textContent='Local server disconnected'}}restoreBuildProfile();loadSkillArt();loadArt();loadGameArtwork();loadItemIndex();loadDiscovery();loadBulkStatus();poll();setInterval(poll,4000);
+async function poll(force=false){try{let n=await(await fetch('/api/state')).json();let farmDataChanged=farmStateChanged(S,n),changed=farmDataChanged||n.status!==S.status||n.error!==S.error;if(S&&farmDataChanged){loadItemIndex();chosen=-1;const dlg=el('lootDialog');if(dlg?.open)dlg.close();}trackLoot(n);captureProgress(n);S=n;if(n.updated&&n.config?.save&&!n.mobileReadOnly&&!nativeBusy&&!bulkRunning&&!skillBusy&&!recipeBusy&&!petCombatBusy&&!petRootBusy&&!uiUpdateBusy&&attemptedStamp!==equipmentStamp()&&/sync|ready|loaded/i.test(String(n.status||''))&&!/reading|error|failed|requested/i.test(String(n.status||'')))nativeSheet(false);if(force||first){first=false;if(!S.config.save)tab='Settings';render()}else if(changed&&!(tab==='Smart Farming'&&!farmDataChanged)&&!(tab==='Equipment'&&(el('sheetBtn')?.disabled||el('sheetActions')?.childElementCount))&&tab!=='Settings'&&!(tab==='Inventory & stash'&&document.activeElement?.id==='search')&&!(tab==='Catalogue'&&['catalogueSearch','librarySearch','auxSearch','recipeSearch'].includes(document.activeElement?.id))&&!(tab==='Skills & devotions'&&['skillDbSearch','journalSkillSearch','masteryEvidenceQuery'].includes(document.activeElement?.id)))render();else{el('status').textContent=S.status;el('err').textContent=S.error||''}}catch(e){el('status').textContent='Local server disconnected'}}restoreBuildProfile();loadSkillArt();loadArt();loadGameArtwork();loadItemIndex();loadDiscovery();loadBulkStatus();poll();setInterval(poll,4000);
