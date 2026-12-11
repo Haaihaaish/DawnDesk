@@ -53,3 +53,5 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .farm-objective{border-top:1px solid #7774;padding:12px 0;overflow-wrap:anywhere}.farm-objective small{display:block;opacity:.8;margin:4px 0}.farm-objective button,.farm-session button{min-height:44px;margin:4px 6px 4px 0;white-space:normal}.farm-session{border-top:1px solid #7774;margin-top:14px;padding-top:12px}.farm-session progress{width:100%}.farm-session-check{display:flex;align-items:center;gap:8px;min-height:44px}.farm-session summary{cursor:pointer;padding:8px 0}@media(max-width:650px){.farm-objective button{width:100%;margin-right:0}.farm-session button{width:100%}}
 
 .farm-campaign-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:12px 0}.farm-campaign-grid section{min-width:0;overflow-wrap:anywhere}.farm-access-evidence small{display:block;opacity:.8;margin-top:3px}.farm-target-card select[aria-label^='Area access']{min-height:44px;width:100%}
+
+.farm-campaign-grid details section{border-top:1px solid #7774;margin-top:8px;padding-top:8px}.farm-campaign-grid p{overflow-wrap:anywhere}

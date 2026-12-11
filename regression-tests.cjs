@@ -1482,8 +1482,8 @@ assert.equal(read('{"difficulty":"Veteran","Normal":{"Town":true}}').value.Norma
 const p=new Function(extract('portablePlans','portableCurrentPlans')+'return portablePlans')();
 assert.equal(p({farm:{difficulty:'Veteran',Normal:{Town:true}}},[],[],['Town']).farm.difficulty,'Veteran');
 assert.equal(p({farm:{difficulty:'Veteran',Normal:{Town:true}}},[],[],['Town']).farm.Normal.Town,true);
-assert.match(js,/a\.difficulty==='Veteran'\?'Normal':a\.difficulty/);
-assert.match(js,/opts\(\['Normal','Veteran','Elite','Ultimate'\],difficulty\)/);
+assert.match(js,/difficulty==='Veteran'\?'Normal':\['Normal','Elite','Ultimate'\]/);
+assert.match(js,/opts\(\['Unknown','Normal','Veteran','Elite','Ultimate'\],difficulty\)/);
 }
 
 {
@@ -2124,4 +2124,24 @@ assert.equal(api.farmAreaEvidence({character:{level:100}},'Hidden Laboratory','N
 assert.equal(api.farmCampaignList({campaignEvidence:{...d.campaignEvidence,source:'other'}},'Normal'),null);
 assert.equal(api.farmCampaignList(d,'Elite').values.length,1);
 assert.match(js,/farmSetAreaMode/);assert.match(js,/quest-specific gates|Quest-specific gates/);
+}
+
+{
+const api=new Function(extract('farmCampaignName','farmSetAreaMode')+'return {farmCampaignName,farmCampaignList,farmAreaEvidence,farmQuestEvidence,farmQuestRouteNote}')();
+const gates=(values,count=values.length,unresolved=0)=>({available:true,values,count,unresolved});
+const d={campaignEvidence:{schema:1,source:'gd-edit exact show paths',difficulties:{Normal:{gates:gates(["Warden's Laboratory Rift"])},Elite:{gates:gates([])},Ultimate:{gates:gates([],2,2)}}},questEvidence:{schema:1,source:'gd-edit GDD decoder',difficulties:{Normal:{status:'Read',questCount:1,taskCount:1,tokenCount:1,tokens:['WARDEN_SLAIN'],curated:[{uid:-701378048,title:'The Warden',record:'mq_warden.qst',tasks:[{uid:-1982819840,title:'Kill the Warden',rawState:3,rawWasInProgress:1,rawPointRewardComplete:1}]}]},Elite:{status:'Quest file absent'}}}};
+assert.equal(api.farmCampaignName(16),null);assert.equal(api.farmCampaignName(undefined),null);
+assert.equal(api.farmAreaEvidence(d,'Hidden Laboratory',undefined).open,false);
+assert.equal(api.farmAreaEvidence(d,'Hidden Laboratory','Unknown',true).open,false);
+assert.equal(api.farmAreaEvidence(d,'Hidden Laboratory','Elite').label,'Saved riftgate list is empty');
+assert.equal(api.farmAreaEvidence(d,'Hidden Laboratory','Ultimate').label,'No matching named riftgate; unresolved identities remain');
+assert.equal(api.farmAreaEvidence(d,'Hidden Laboratory','Ultimate').unresolved,2);
+assert.equal(api.farmQuestEvidence(d,'Veteran').tokenCount,1);
+assert.equal(api.farmQuestEvidence(d,'Elite').status,'Quest file absent');
+assert.equal(api.farmQuestEvidence(d,'Ultimate'),null);
+assert.equal(api.farmQuestEvidence(d,'Unknown'),null);
+assert.match(api.farmQuestRouteNote(d,'Hidden Laboratory','Veteran'),/historical Warden progression only/);
+assert.equal(api.farmAreaEvidence({...d,campaignEvidence:null},'Hidden Laboratory','Normal').open,false);
+assert.equal(api.farmAreaEvidence(d,'Bone Pit (Blood Grove)','Veteran').open,false);
+assert.match(js,/campaign preview/);assert.match(js,/No blanket completion interpretation/);
 }

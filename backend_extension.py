@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.95"
+VERSION = "0.96"
 
 def configure_workspace(app):
     import os
@@ -179,12 +179,125 @@ def saved_campaign_evidence(detail):
         difficulties[name]={"gates":gates,"tokens":tokens}
     return {"schema":1,"source":"gd-edit exact show paths","difficulties":difficulties,"questCompletionVerified":False,"sessionVerified":False}
 
+
+# Read the bundled gd-edit decoder through its Clojure runtime, on private copies.
+# Only raw numeric quest/task fields and tokens are exported; never save GUIDs.
+QUEST_READ_SCRIPT = r"""
+(require '[gd-edit.io.gdd :as gdd])
+(require '[clojure.string :as str])
+(defn emit [mode & xs]
+  (println (str/join "\t" (concat ["DDG1" mode] xs))))
+(defn enc-token [s]
+  (.encodeToString (java.util.Base64/getEncoder) (.getBytes ^String s "UTF-8")))
+(doseq [[mode path] (partition 2 *command-line-args*)]
+  (try
+    (let [d (gdd/load-quest-file path) qs (:quests d) ts (:tokens d)]
+      (when-not (and (sequential? qs) (sequential? ts) (<= (count qs) 4096)
+                     (<= (count ts) 4096) (<= (reduce + 0 (map #(count (:tasks %)) qs)) 32768))
+        (throw (Exception. "Unsupported quest shape")))
+      (emit mode "BEGIN" (count qs) (count ts))
+      (doseq [token ts] (emit mode "TOKEN" (enc-token token)))
+      (doseq [q qs]
+        (emit mode "Q" (:id1 q) (count (:tasks q)))
+        (doseq [t (:tasks q)]
+          (emit mode "T" (:id1 t) (:state t) (:was-in-progress t) (:point-reward-complete t))))
+      (emit mode "END"))
+    (catch Throwable e (emit mode "ERROR"))))
+(shutdown-agents)
+"""
+# Three exact definition identities from the independent 22.7 audit; not a
+# complete quest-definition map and not a snapshot of any particular character.
+QUEST_IDENTITIES = {
+    -701378048: ("The Warden", "mq_warden.qst", {1156289536:"Access the Wardens Cellar", -1366268672:"Find the Wardens Laboratory", -1982819840:"Kill the Warden", -603631872:"Report to Bourbon", 1706469376:"Already Killed Warden"}),
+    437479872: ("Reaping What You Sow", "gdareac/mq_reapingwhatyousow.qst", {-260034048:"Kill Cultist Leader", -1523272704:"Return to Captain"}),
+    2073167232: ("A Stranger in Need", "gdareac/sq_maninneed.qst", {-1348626688:"Get dynamite", -1825931520:"Speak to Myla", 1441401472:"Kill Myla"}),
+}
+QUEST_MODES = ("Normal","Elite","Ultimate")
+def quest_paths(save):
+    return {mode:save.parent/"levels_world001.map"/mode/"quests.gdd" for mode in QUEST_MODES}
+
+def quest_unavailable(status):
+    return {"status":status,"questCount":None,"taskCount":None,"tokenCount":None,"tokens":[],"curated":[]}
+
+def parse_quest_wire(raw,mode):
+    import base64
+    bad=quest_unavailable("Malformed decoder output")
+    lines=[line.split("\t")[2:] for line in (raw or "").splitlines() if line.startswith("DDG1\t"+mode+"\t")]
+    if lines==[["ERROR"]]:return quest_unavailable("Decoder unsupported or failed")
+    if len(lines)<2 or lines[-1]!=["END"] or len(lines[0])!=3 or lines[0][0]!="BEGIN":return bad
+    def integer(v,lo,hi):
+        if not re.fullmatch(r"-?\d{1,11}",v):raise ValueError("Invalid integer")
+        n=int(v)
+        if not lo<=n<=hi:raise ValueError("Out of range")
+        return n
+    try:
+        qcount=integer(lines[0][1],0,4096);tcount=integer(lines[0][2],0,4096)
+        if len(lines)>4096+4096+32768+2:return bad
+        tokens=[];quests={};current=None;expected=0;total=0
+        for line in lines[1:-1]:
+            kind=line[0]
+            if kind=="TOKEN" and len(line)==2 and current is None:
+                if len(line[1])>2048 or len(tokens)>=tcount:return bad
+                value=base64.b64decode(line[1],validate=True).decode("utf-8",errors="strict")
+                if len(value)>512 or any(ord(ch)<32 or ord(ch)==127 for ch in value):return bad
+                tokens.append(value)
+            elif kind=="Q" and len(line)==3:
+                if current is not None and len(quests[current])!=expected:return bad
+                current=integer(line[1],-2147483648,2147483647)
+                expected=integer(line[2],0,4096)
+                if current in quests or len(quests)>=qcount:return bad
+                quests[current]={}
+            elif kind=="T" and len(line)==5 and current is not None:
+                uid=integer(line[1],-2147483648,2147483647)
+                if uid in quests[current] or len(quests[current])>=expected or total>=32768:return bad
+                quests[current][uid]={"uid":uid,"rawState":integer(line[2],-2147483648,2147483647),"rawWasInProgress":integer(line[3],-128,255),"rawPointRewardComplete":integer(line[4],-128,255)}
+                total+=1
+            else:return bad
+        if len(quests)!=qcount or len(tokens)!=tcount or (current is not None and len(quests[current])!=expected):return bad
+        curated=[]
+        for uid,(name,record,task_map) in QUEST_IDENTITIES.items():
+            if uid not in quests:continue
+            matched=[dict(task,title=task_map[tid]) for tid,task in quests[uid].items() if tid in task_map]
+            curated.append({"uid":uid,"title":name,"record":record,"tasks":matched,"unmappedTaskCount":len(quests[uid])-len(matched)})
+        return {"status":"Read","questCount":qcount,"taskCount":total,"tokenCount":tcount,"tokens":sorted(set(tokens)),"curated":curated}
+    except (ValueError,TypeError,UnicodeError,IndexError):return bad
+
+def read_saved_quests(app,save,tool):
+    result={"schema":1,"source":"gd-edit GDD decoder","identityScope":"Three audited base-game quest identities","completionVerified":False,"difficulties":{}}
+    slots=result["difficulties"]
+    try:
+        with tempfile.TemporaryDirectory(prefix="DawnDesk-quests-") as folder:
+            root=Path(folder);args=[]
+            for mode,path in quest_paths(save).items():
+                try:
+                    if not path.is_file():
+                        slots[mode]=quest_unavailable("Quest file absent");continue
+                    if not 0<path.stat().st_size<=16*1024*1024:
+                        slots[mode]=quest_unavailable("Unsupported file size");continue
+                    copied=root/(mode+".gdd")
+                    with path.open("rb") as src:payload=src.read(16*1024*1024+1)
+                    if not 0<len(payload)<=16*1024*1024:
+                        slots[mode]=quest_unavailable("Unsupported file size");continue
+                    copied.write_bytes(payload)
+                    slots[mode]=quest_unavailable("Decoder unavailable")
+                    args.extend([mode,str(copied)])
+                except OSError:slots[mode]=quest_unavailable("Quest file unreadable")
+            if args:
+                script=root/"read-quests.clj";script.write_text(QUEST_READ_SCRIPT,encoding="utf-8")
+                proc=checked_run([app.java_path(),"-Xms32m","-Xmx384m","-Djava.io.tmpdir="+folder,"-Djna.nosys=true","-cp",str((tool/"gd-edit-standalone.jar").resolve()),"clojure.main",str(script),*args],cwd=tool,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45,encoding="utf-8",errors="replace")
+                if proc.returncode==0 and len(proc.stdout)<=16*1024*1024:
+                    for mode in args[::2]:slots[mode]=parse_quest_wire(proc.stdout,mode)
+    except (OSError,RuntimeError,subprocess.SubprocessError):
+        pass
+    for mode in QUEST_MODES:slots.setdefault(mode,quest_unavailable("Decoder unavailable"))
+    return result
+
 def install(app):
     original=app.run_export
     def run(c):
         save=Path(c["save"]); tool=Path(c["tool"])
         def sig():
-            files=[save]+sorted(save.parent.parent.parent.glob("transfer.*"))
+            files=[save]+sorted(save.parent.parent.parent.glob("transfer.*"))+list(quest_paths(save).values())
             return [(str(f),f.stat().st_mtime_ns,f.stat().st_size) for f in files if f.is_file()]
         before=sig()
         data,items,raw=original(c)
@@ -201,6 +314,12 @@ def install(app):
             data['weaponSets']=parse_weapons(detail)
             data['difficultyEvidence']=raw_difficulty_evidence(detail)
             data['campaignEvidence']=saved_campaign_evidence(detail)
+            quest_evidence=read_saved_quests(app,save,tool)
+            if before==sig():data['questEvidence']=quest_evidence
+            else:
+                data.pop('campaignEvidence',None)
+                data['questEvidence']={"schema":1,"source":"gd-edit GDD decoder","completionVerified":False,"difficulties":{mode:quest_unavailable("Save changed during extraction") for mode in QUEST_MODES}}
+                raise RuntimeError("Save changed during quest extraction; retry on next sync.")
             try:data["indexedItemCount"]=update_item_index(app,items,detail)
             except Exception as exc:data["itemIndexError"]=str(exc)
             parsed=parse_details(detail)
@@ -1478,13 +1597,14 @@ if __name__=="__main__":
         assert effect["payloadResolved"]
         assert boss_candidate_paths("records/creatures/enemies/boss/test.dbr\n  description: records/creatures/enemies/other.dbr\nrecords/creatures/enemies/anm/test.dbr\n")==["records/creatures/enemies/boss/test.dbr"]
         import sqlite3,types
+        from contextlib import closing
         with tempfile.TemporaryDirectory() as folder:
             app_fixture=types.SimpleNamespace(ROOT=Path(folder))
             key="records/items/test.dbr"
             assert not complete_index_query(app_fixture,key)["available"]
             target=app_fixture.ROOT/"complete-index"
             target.mkdir()
-            with sqlite3.connect(target/"grimdawn-index.sqlite") as db:
+            with closing(sqlite3.connect(target/"grimdawn-index.sqlite")) as db, db:
                 db.executescript("CREATE TABLE source(key,layer,name,class); CREATE TABLE effective(key,layer); CREATE TABLE edges(source,field,ordinal,target,kind);")
                 db.executemany("INSERT INTO source VALUES(?,?,?,?)",[(key,"base","Old","Item"),(key,"gdx3","Current","Item")])
                 db.execute("INSERT INTO effective VALUES(?,?)",(key,"gdx3"))
@@ -1496,7 +1616,7 @@ if __name__=="__main__":
             assert complete_index_search(app_fixture,"Current")["matches"][0]["layer"]=="gdx3"
             assert not complete_index_search(app_fixture,"Old")["matches"]
             assert not complete_index_search(app_fixture,"Current",True)["matches"]
-            with sqlite3.connect(target/"grimdawn-index.sqlite") as db:
+            with closing(sqlite3.connect(target/"grimdawn-index.sqlite")) as db, db:
                 enemy="records/creatures/enemies/boss&quest/cultistdungeon_sectleader.dbr"
                 db.execute("INSERT INTO source VALUES(?,?,?,?)",(enemy,"base","Salazar Blade","Monster"))
                 db.execute("INSERT INTO effective VALUES(?,?)",(enemy,"base"))
@@ -1510,12 +1630,12 @@ if __name__=="__main__":
             try:complete_index_search(app_fixture,"abc';DROP TABLE source")
             except ValueError:pass
             else:raise AssertionError("Unsafe query accepted")
-            with sqlite3.connect(target/"grimdawn-index.sqlite") as db:
+            with closing(sqlite3.connect(target/"grimdawn-index.sqlite")) as db, db:
                 db.execute("INSERT INTO effective VALUES(?,?)",(enemy,"base"))
             assert complete_index_search(app_fixture,"Salazar",True)["matches"]==[]
             assert complete_index_query(app_fixture,enemy)["ambiguous"]
             assert not complete_index_search(types.SimpleNamespace(ROOT=Path(folder)/"missing"),"Salazar")["available"]
-            with sqlite3.connect(target/"grimdawn-index.sqlite") as db:
+            with closing(sqlite3.connect(target/"grimdawn-index.sqlite")) as db, db:
                 table="records/items/loot/test.dbr"
                 db.execute("DELETE FROM effective WHERE key=?",(enemy,))
                 db.execute("INSERT INTO effective VALUES(?,?)",(enemy,"base"))
@@ -1528,7 +1648,7 @@ if __name__=="__main__":
             assert any(len(c)==2 and c[-1]["role"]=="enemy-loot-reference" for c in acq["chains"])
             assert before==(target/"grimdawn-index.sqlite").read_bytes()
             assert not complete_acquisition(types.SimpleNamespace(ROOT=Path(folder)/"missing"),key)["available"]
-            with sqlite3.connect(target/"grimdawn-index.sqlite") as db:
+            with closing(sqlite3.connect(target/"grimdawn-index.sqlite")) as db, db:
                 left="records/items/loot/left.dbr"
                 right="records/items/loot/right.dbr"
                 for p in (left,right):
@@ -1570,6 +1690,19 @@ if __name__=="__main__":
         assert not campaign_saved_list("teleporter-points/0\n0: Hidden Laboratory\nteleporter-points/0\n0: Other","teleporter-points/0","gate")["available"]
         assert not campaign_saved_list("show teleporter-points/0\nNo matches found","teleporter-points/0","gate")["available"]
         assert not campaign["questCompletionVerified"]
+        wire="DDG1\tNormal\tBEGIN\t1\t1\nDDG1\tNormal\tTOKEN\tV0FSREVOX1NMQUlO\nDDG1\tNormal\tQ\t-701378048\t1\nDDG1\tNormal\tT\t-1982819840\t3\t1\t1\nDDG1\tNormal\tEND"
+        quest=parse_quest_wire(wire,"Normal")
+        assert quest["status"]=="Read" and quest["questCount"]==1 and quest["tokenCount"]==1
+        assert quest["curated"][0]["tasks"][0]["title"]=="Kill the Warden"
+        assert quest["curated"][0]["tasks"][0]["rawState"]==3
+        assert quest["tokens"]==["WARDEN_SLAIN"]
+        assert parse_quest_wire(wire,"Elite")["status"]!="Read"
+        assert parse_quest_wire(wire.replace("\t1\t1\n","\t2\t1\n",1),"Normal")["status"]!="Read"
+        assert parse_quest_wire(wire.replace("DDG1\tNormal\tEND",""),"Normal")["status"]!="Read"
+        assert parse_quest_wire(wire.replace("-1982819840","12345"),"Normal")["curated"][0]["unmappedTaskCount"]==1
+        assert parse_quest_wire("DDG1\tElite\tBEGIN\t0\t0\nDDG1\tElite\tEND","Elite")["questCount"]==0
+        assert parse_quest_wire("DDG1\tElite\tERROR","Elite")["status"]=="Decoder unsupported or failed"
+        assert quest_paths(Path("save/player.gdc"))["Ultimate"]==Path("save/levels_world001.map/Ultimate/quests.gdd")
         assert client_disconnected(BrokenPipeError())
         assert client_disconnected(ConnectionAbortedError())
         assert client_disconnected(ConnectionResetError())
