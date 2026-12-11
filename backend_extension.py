@@ -1170,6 +1170,7 @@ def projection_valid(path,stamp):
     try:
         with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=.2)) as db:
             row=db.execute("SELECT stamp FROM metadata").fetchone()
+            db.execute("SELECT key,layer,name,class FROM records LIMIT 0")
             return row==(stamp,)
     except (sqlite3.Error,OSError):return False
 
@@ -1862,12 +1863,17 @@ if __name__=="__main__":
             for q,matches in expected.items():
                 result=complete_index_search(app_fixture,q)
                 assert result["searchProjection"]=="derived" and result["matches"]==matches
-            assert [x["key"] for x in complete_index_search(app_fixture,"Salazar",True)["matches"]]==[enemy]
+            # The earlier fixture intentionally duplicated this enemy effective identity.
+            assert complete_index_search(app_fixture,"Salazar",True)["matches"]==[]
             with closing(sqlite3.connect(source)) as db, db:
                 db.execute("UPDATE source SET name='Changed record' WHERE name='Current'")
             assert complete_index_search(app_fixture,"Current")["searchProjection"]=="source"
             assert build_search_projection(source)
             assert complete_index_search(app_fixture,"Current")["searchProjection"]=="derived"
+            with closing(sqlite3.connect(search_projection_path(source))) as db, db:
+                db.execute("DROP TABLE records")
+            assert not projection_valid(search_projection_path(source),search_source_stamp(source))
+            assert build_search_projection(source)
             with closing(sqlite3.connect(target/"grimdawn-index.sqlite")) as db, db:
                 table="records/items/loot/test.dbr"
                 db.execute("DELETE FROM effective WHERE key=?",(enemy,))
