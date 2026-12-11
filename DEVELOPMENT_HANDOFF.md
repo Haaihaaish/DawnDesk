@@ -355,3 +355,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.6 — batches 6–8 evidence groundwork
 2004 adapter assertions; 559692 bytes. Scoped supporting buff report, local equipment identity/conflict diagnostics and devotion reported-field completeness integrated into creature preview. No activation, local modifier application, aggregate overlap resolution, actual trigger identity, event rate or proc uptime inferred. These are evidence layers, not completed automatic buff/devotion engines. Native browser validation pending. RC17 and main untouched.
+
+
+## v1.1.0-dev.7 — batches 9–11 initial integration
+2029 adapter assertions; 563835 bytes. Boss raw health and defence evidence separated from effective stats. Constant net damage lifecycle UI and source-linked schedule integration helper (not yet wired to army UI) with synchronized variants, continuing action clocks and assumed instant full-health replacements. No automatic boss scaling, damage integration, actual survival or DPS inferred. Native browser validation pending. RC17 and main untouched.
