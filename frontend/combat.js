@@ -1321,9 +1321,15 @@ function calibrationContextMatch(entry,source,conditions){
  const a=calibrationConditions(entry?.conditions),b=calibrationConditions(conditions);
  return !!a&&!!b&&entry.source===source&&Object.keys(a).every(k=>a[k]===b[k]);
 }
+function calibrationTrialKey(e){
+ return JSON.stringify([e.source,e.conditions?calibrationConditions(e.conditions):e.context.trim(),e.samples.map(x=>[x.time,x.damage])]);
+}
+function uniqueCalibrationTrials(entries){
+ const seen=new Set();return entries.filter(e=>{const key=calibrationTrialKey(e);if(seen.has(key))return false;seen.add(key);return true});
+}
 function calibrationRepeatability(entries,source,conditions){
  if(!Array.isArray(entries)||!calibrationConditions(conditions)||typeof source!=='string'||!source)return null;
- const selected=entries.filter(e=>calibrationContextMatch(e,source,conditions));
+ const selected=uniqueCalibrationTrials(entries.filter(e=>calibrationContextMatch(e,source,conditions)));
  const sets=selected.map(e=>combatObservationStats(e.samples,null));
  if(!sets.length||sets.some(s=>!s))return null;
  const span=values=>({min:Math.min(...values),max:Math.max(...values)});
@@ -1400,6 +1406,7 @@ function saveCalibrationEntry(){
  if(!entry){n.textContent='Select a unique current source, enter valid observations and complete all condition fields or leave them all blank.';return}
  const state=readCalibrationState();if(!state.ok){n.textContent='Stored observations are unreadable; save blocked to preserve existing data.';return}
  const entries=state.entries;
+ if(entries.some(e=>calibrationTrialKey(e)===calibrationTrialKey(entry))){n.textContent='Identical observation trial already saved; duplicate not added.';return}
  if(!writeCalibrationLibrary([...entries,entry])){n.textContent='Save failed: storage unavailable or limit reached (30 sets / 500 KB). Existing entries retained.';return}
  n.textContent='Saved locally as unverified evidence.';el('calSaved').innerHTML=calibrationSavedMarkup();
 }
@@ -1795,6 +1802,11 @@ function bossCandidateEvidence(model,level){
  const fields=bossLevelPreview(model.fields,level),health=rawEnemyHealthCandidate(model,level);
  return {record:model.record,level,rawHealth:health?.health??null,defenceFields:fields.filter(x=>/^defensive/.test(x.field)),effectiveHealth:null,effectiveDefence:null,difficulty:null,verified:false};
 }
+function summonAliveAt(at,lifetime,respawn){
+ if(lifetime===null)return true;
+ const period=lifetime+respawn,phase=at%period,eps=Math.min(lifetime/4,respawn/4,Number.EPSILON*32*Math.max(1,at,period));
+ return phase<lifetime-eps||period-phase<=eps;
+}
 function assumedSummonLifecycle(horizon,health,incoming,respawn){
  // Constant net incoming damage, instantaneous full-health replacement, no healing.
  if(![horizon,health,incoming,respawn].every(Number.isFinite)||horizon<=0||horizon>3600||health<=0||health>1e12||incoming<0||incoming>1e12||respawn<0.01||respawn>3600)return null;
@@ -1819,7 +1831,7 @@ function integratedSummonStarts(groups,inputs,horizon,lifecycle){
  const schedule=summonRotationScenario(a,v.actions,horizon);
  if(!survival||!schedule)return null;
  const cycle=survival.lifetime===null?null:survival.lifetime+l.respawn;
- const active=schedule.events.filter(e=>cycle===null||e.at%cycle<survival.lifetime).length*v.count;
+ const active=schedule.events.filter(e=>summonAliveAt(e.at,survival.lifetime,l.respawn)).length*v.count;
  starts+=active;
  rows.push({id:v.id,name:a.name,variant:a.variant,count:v.count,starts:active,deaths:survival.deaths*v.count,replacements:survival.replacements*v.count,uptime:survival.uptime});
  }
@@ -1855,7 +1867,7 @@ function unifiedSummonScenario(plan,inputs,lifecycle,assumptions){
  if(!raw||duplicates.has(action.id)||!specified||!Array.isArray(raw.components)||!raw.components.length||!Array.isArray(specified.modifiers))return null;
  const damage=specified.modifiers.length?creatureEquipmentScenario(raw.components,specified.modifiers):combatComponentScenario(raw.components,[],[],{},0);
  if(!damage||!damage.components.length)return null;
- const schedule=rotation.events.filter(e=>e.id===action.id&&(cycle===null||e.at%cycle<survival.lifetime)).map(e=>e.at);
+ const schedule=rotation.events.filter(e=>e.id===action.id&&(summonAliveAt(e.at,survival.lifetime,l.respawn))).map(e=>e.at);
  sources.push({id:action.id,count:v.count,schedule,components:damage.components});
  if(sources.length>100)return null;
  }
