@@ -1884,3 +1884,13 @@ assert.match(js,/unifiedSummonScenario\(unifiedPreparedPlan,inputs,lifecycle/);
 assert.match(js,/unifiedPreparedPlan=null;summonArmyOptions=\[\]/);
 assert.match(js,/Partial hypothetical result/);
 }
+
+{
+const f=new Function(extract('encounterAssumptionSuggestions','applyEncounterSuggestions')+'return encounterAssumptionSuggestions')();
+const a={id:'a',actions:[{id:'hit',cooldown:2},{id:'other',cooldown:null}]},b={id:'b',actions:[]};
+const x=f([{actors:[a],reportedLimit:9},{actors:[a,b],reportedLimit:9},{actors:[b],reportedLimit:null}],{sums:{All:125}});
+assert.equal(x.population.length,1);assert.equal(x.population[0].value,9);assert.equal(x.cooldowns.length,2);assert.equal(x.bonus,125);assert.equal(x.verified,false);
+assert.equal(f([],{}).bonus,null);assert.equal(f([],{sums:{All:0}}).bonus,0);assert.equal(f([],{sums:{All:-1}}).bonus,null);
+assert.match(js,/encounterSuggestionMarkup\(\)/);
+assert.match(js,/Raw cooldown is not attack cadence/);
+}
