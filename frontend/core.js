@@ -1178,6 +1178,91 @@ function recipeName(x){return cleanGameName(x.fields?.itemNameTag||x.fields?.des
 function recipeLearning(record,evidence,pool){
  return Array.isArray(evidence?.known?.[pool])&&evidence.known[pool].includes(record)?'Known in copied '+pool+' formulas':'Unknown';
 }
+function craftingRecordKey(value){
+ return typeof value==='string'&&/^records\/[a-z0-9_./@%&-]+\.dbr$/.test(value)&&!value.includes('..')&&!value.includes('//')?value:null;
+}
+function craftingStock(inventory){
+ const stock=Object.create(null),unknown=new Set(),seen=new Set();
+ for(const x of inventory||[]){
+  if(!/^(Inventory bag|Shared stash tab|Personal stash tab) \d+$/.test(x.location||''))continue;
+  const key=craftingRecordKey(String(x.fields?.basename||'').replace(/\\/g,'/').toLowerCase());
+  if(!key)continue;
+  const coordinate=JSON.stringify([x.location,x.index]);
+  const raw=x.fields?.['stack-count'],n=typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):raw;
+  if(!Number.isSafeInteger(x.index)||seen.has(coordinate)||!Number.isSafeInteger(n)||n<1){unknown.add(key);continue}
+  seen.add(coordinate);stock[key]=(stock[key]||0)+n;
+ }
+ for(const key of unknown)delete stock[key];
+ return {stock,unknown:[...unknown]};
+}
+function craftingPlan(recipes,root,batches,stock={},choices={},expand=false){
+ if(!recipes||!craftingRecordKey(root)||!Number.isSafeInteger(batches)||batches<1||batches>100)return null;
+ const byOutput=new Map(),remaining=new Map(),needed=new Map(),used=new Map(),steps=[],issues=[],alternatives=[],costs=[];
+ const validCount=n=>Number.isSafeInteger(n)&&n>0&&n<=100000000;
+ const direct=r=>Array.isArray(r?.output)&&r.output.length===1&&r.output[0].resolved===true&&craftingRecordKey(r.output[0].record)&&typeof r.output[0].kind==='string'&&!/loot|table|random/i.test(r.output[0].kind)&&!(r.forcedOutput||[]).length&&validCount(r.outputQuantity)?r.output[0].record:null;
+ for(const [key,r] of Object.entries(recipes)){
+  if(!craftingRecordKey(key)||r?.record!==key)continue;
+  const output=direct(r);if(output){if(!byOutput.has(output))byOutput.set(output,[]);byOutput.get(output).push(key)}
+ }
+ for(const [key,n] of Object.entries(stock||{}))if(craftingRecordKey(key)&&validCount(n))remaining.set(key,n);
+ const add=(map,key,n)=>{const v=(map.get(key)||0)+n;if(!validCount(v))throw Error('Quantity limit');map.set(key,v)};
+ let visits=0;
+ const recipe=(key,count,path)=>{
+  if(++visits>1000||path.length>32)throw Error('Dependency limit');
+  const r=recipes[key];if(!r||r.record!==key||!Array.isArray(r.ingredients)||!validCount(count)){issues.push('Invalid or missing recipe: '+key);return false}
+  if(path.includes(key)){issues.push('Circular dependency: '+[...path,key].join(' → '));return false}
+  const next=[...path,key];let ok=true;
+  for(let i=0;i<r.ingredients.length;i++){
+   const g=r.ingredients[i],id=key+'#'+i;
+   if(!g||!validCount(g.quantity)||!Array.isArray(g.alternatives)||!g.alternatives.length||g.alternatives.some(v=>!craftingRecordKey(v))||!Array.isArray(g.missing)||g.missing.length){issues.push('Unresolved ingredient group: '+id);ok=false;continue}
+   const options=[...new Set(g.alternatives)],qty=g.quantity*count;
+   if(!validCount(qty))throw Error('Quantity limit');
+   const item=options.length===1?options[0]:choices[id];
+   if(options.length>1)alternatives.push({id,quantity:qty,options,selected:options.includes(item)?item:null});
+   if(!options.includes(item)){issues.push('Select an alternative: '+id);ok=false;continue}
+   const available=remaining.get(item)||0,take=Math.min(available,qty);
+   if(take){remaining.set(item,available-take);add(used,item,take)}
+   const short=qty-take;if(!short)continue;
+   const producers=byOutput.get(item)||[];
+   if(expand&&producers.length===1){
+    const producer=producers[0],p=recipes[producer],runs=Math.ceil(short/p.outputQuantity);
+    if(recipe(producer,runs,next)){const spare=runs*p.outputQuantity-short;if(spare)add(remaining,item,spare)}
+    else ok=false;
+   }else{
+    add(needed,item,short);
+    if(expand&&producers.length>1){issues.push('Multiple possible recipes; acquire directly or choose outside this plan: '+item);ok=false}
+   }
+  }
+  const raw=r.craftingCostRaw,price=typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):raw;
+  costs.push(Number.isSafeInteger(price)&&price>=0&&Number.isSafeInteger(price*count)?price*count:null);
+  steps.push({record:key,batches:count,output:direct(r),outputQuantity:r.outputQuantity??null});
+  return ok;
+ };
+ try{
+  const ok=recipe(root,batches,[]);
+  const rootOutput=direct(recipes[root]);
+  if(!rootOutput)issues.push('Exact output is not established; requirements only.');
+  const total=costs.reduce((n,v)=>n+(v??0),0);
+  return {needed:[...needed].map(([record,quantity])=>({record,quantity})),used:[...used].map(([record,quantity])=>({record,quantity})),steps,issues,alternatives,cost:costs.some(v=>v===null)||!Number.isSafeInteger(total)?null:total,complete:ok&&!!rootOutput&&!issues.length,verified:false};
+ }catch(e){return {needed:[],used:[],steps:[],issues:[String(e.message)],alternatives:[],cost:null,complete:false,verified:false}}
+}
+let craftRecipe=null,craftChoices=Object.create(null);
+function craftLabel(key){return cleanGameName(learnedItems[key]?.name||auxData?.[key]?.fields?.itemNameTag||key.split('/').pop())}
+function craftPlannerMarkup(record){
+ if(!recipeEvidence?.recipes?.[record])return '';
+ craftRecipe=record;craftChoices=Object.create(null);
+ return '<details><summary>Material planner (experimental)</summary><p>Choose recipe batches. Stock is counted only from explicitly reported stack quantities in bag/stash entries; missing counts are unknown. Nested expansion uses unique direct-output recipes only, regardless of learning status. No automatic crafting.</p><label>Recipe batches<input id="craftBatches" type="number" min="1" max="100" value="1" oninput="clearCraftPlan()"></label><label><input id="craftStock" type="checkbox" onchange="clearCraftPlan()"> Use reported bag/stash quantities (confirm matching save pool)</label><label><input id="craftExpand" type="checkbox" onchange="clearCraftPlan()"> Expand unique intermediate recipes</label><button onclick="runCraftPlan()">Calculate materials</button><div id="craftResult" role="status"></div></details>';
+}
+function clearCraftPlan(){const n=el('craftResult');if(n)n.textContent='Inputs changed; calculate again.'}
+function runCraftPlan(){
+ const n=el('craftResult');if(!n||!craftRecipe)return;
+ const stock=el('craftStock').checked?craftingStock(S?.inventory):{stock:{},unknown:[]};
+ const p=craftingPlan(recipeEvidence?.recipes,craftRecipe,Number(el('craftBatches').value),stock.stock,craftChoices,el('craftExpand').checked);
+ if(!p){n.textContent='Enter valid recipe batches.';return}
+ const rows=items=>items.map(x=>'<div class="ledger-line"><span>'+esc(craftLabel(x.record))+'<small>'+esc(x.record)+'</small></span><span>×'+x.quantity+'</span></div>').join('')||'<p>None in this calculation.</p>';
+ n.innerHTML='<p><strong>'+esc(p.complete?'Resolved material scenario':'Partial material scenario')+'</strong> · not verified craftability</p><h3>Materials to obtain (after reported stock)</h3>'+rows(p.needed)+'<h3>Reported stock allocated</h3>'+rows(p.used)+'<p>Raw recipe cost subtotal: '+esc(String(p.cost??'Unknown'))+'</p><h3>Recipe steps</h3>'+p.steps.map(x=>'<p>'+esc(recipeEvidence.recipes[x.record]?.name||x.record)+' ×'+x.batches+' · '+esc(recipeLearning(x.record,recipeEvidence,recipePool))+'</p>').join('')+p.alternatives.map((x,i)=>'<label>Alternative for '+esc(x.id)+'<select data-choice="'+i+'"><option value="">Choose one</option>'+x.options.map(v=>'<option value="'+esc(v)+'" '+(x.selected===v?'selected':'')+'>'+esc(craftLabel(v))+'</option>').join('')+'</select></label>').join('')+p.issues.map(x=>'<p class="muted">'+esc(x)+'</p>').join('')+(stock.unknown.length?'<p>Some reported stack counts are missing or ambiguous; excluded from usable stock.</p>':'')+'<p>Unreported materials are not proven absent. Costs and shortages are conditional on this plan.</p>';
+ n.querySelectorAll('[data-choice]').forEach(node=>node.addEventListener('change',()=>{craftChoices[p.alternatives[Number(node.dataset.choice)].id]=node.value;runCraftPlan()}));
+}
 function recipeGraphMarkup(record,evidence){
  const g=evidence?.recipes?.[record];if(!g||g.record!==record)return '<p class="muted">Structured recipe evidence unavailable.</p>';
  const show=x=>esc(String(x??'Unknown'));
@@ -1192,7 +1277,7 @@ function recipeResult(){
 }
 function recipeInspect(n){
  const x=recipeShown[n];if(!x)return;const dlg=el('lootDialog');++lookupGeneration;hideHover();
- el('lootDialogBody').innerHTML='<h2>'+esc(recipeName(x))+'</h2><p class="muted">Extracted blueprint fields. Crafting eligibility requires validation.</p><p>'+esc(recipeLearning(x.record,recipeEvidence,recipePool))+'</p>'+recipeGraphMarkup(x.record,recipeEvidence)+recipeRefs(x).map(r=>'<div class="ledger-line"><span>'+esc(r.field)+'</span><span>'+esc(cleanGameName(learnedItems[r.record]?.name||auxData?.[r.record]?.fields?.itemNameTag||r.record))+'</span></div>').join('')+'<details><summary>Original fields</summary>'+pre(JSON.stringify(x.fields,null,2))+'</details>';
+ el('lootDialogBody').innerHTML='<h2>'+esc(recipeName(x))+'</h2><p class="muted">Extracted blueprint fields. Crafting eligibility requires validation.</p><p>'+esc(recipeLearning(x.record,recipeEvidence,recipePool))+'</p>'+recipeGraphMarkup(x.record,recipeEvidence)+craftPlannerMarkup(x.record)+recipeRefs(x).map(r=>'<div class="ledger-line"><span>'+esc(r.field)+'</span><span>'+esc(cleanGameName(learnedItems[r.record]?.name||auxData?.[r.record]?.fields?.itemNameTag||r.record))+'</span></div>').join('')+'<details><summary>Original fields</summary>'+pre(JSON.stringify(x.fields,null,2))+'</details>';
  if(!dlg.open)dlg.showModal();dlg.scrollTop=0;
 }
 function paintRecipes(){
