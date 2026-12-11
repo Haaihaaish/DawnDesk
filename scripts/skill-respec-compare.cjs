@@ -15,7 +15,7 @@ function compareRespecTargets(graph,snapshot,model,targets,options={}){
  for(const entry of targets){
    if(!entry||typeof entry.label!=="string"||!entry.label.trim()||entry.label.length>120||seen.has(entry.label)||!entry.ranks||typeof entry.ranks!=="object"||Array.isArray(entry.ranks))return fail("Invalid or duplicate target label");
    seen.add(entry.label);
-   const plan=skillPlanPreview(graph,snapshot,entry.ranks,{revision:options.revision,locked:options.locked??[],allowRefund:true,maxActions:maxRefunds+options.horizon});
+   const plan=skillPlanPreview(graph,snapshot,entry.ranks,{revision:options.revision,locked:options.locked??[],allowRefund:true,maxActions:2*maxRefunds+options.horizon});
    if(!plan.ok){reject(entry.label,plan.reason);continue}
    const refundCount=plan.steps.filter(x=>x.action==="refund").length,investCount=plan.steps.length-refundCount;
    // Same net new-point budget as the no-refund comparator, plus recycled points.
@@ -48,6 +48,7 @@ function respecCompareSelfTest(){
  assert(!run(targets,{...o,maxRefunds:-1}).ok,"invalid bounds");
  assert(!run(targets,{...o,maxCost:20}).candidates[0].ok,"cost ceiling");
  assert(!run(targets,{...o,maxRefunds:2}).candidates[0].ok,"refund ceiling");
+ assert(run(targets,{...o,maxRefunds:3}).candidates[0].ok,"exact refund ceiling allows recycled investments");
  assert(!run(targets,{...o,locked:[b]}).candidates[0].ok,"protected dependency");
  assert(run(targets,{...o,maxTransitions:1}).verdict.includes("bounded"),"bounded baseline caveat");
  assert(run(targets.slice(1)).bestTestedLabel===null,"no better candidate");
