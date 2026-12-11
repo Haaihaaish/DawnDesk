@@ -35,3 +35,5 @@ button,input,select{border-radius:3px;border-color:#61543c;background:#24251e;fo
 .encounter-presets{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.encounter-presets button{min-height:44px;flex:1;white-space:normal}.boss-workspace summary{cursor:pointer;overflow-wrap:anywhere}.boss-workspace .boss-settings>.boss-settings{margin:8px 0}@media(max-width:650px){.encounter-presets button{min-width:90px}.boss-workspace .boss-primary{min-height:44px;width:100%}}
 
 .farm-quick-title{font:inherit;color:inherit;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:4px 0;min-height:44px;background:transparent;border:0;text-decoration:underline;text-underline-offset:3px}.farm-quick-title:focus-visible{outline:2px solid #b99b63;outline-offset:2px}
+
+#quickItem{max-height:calc(100dvh - 16px);box-sizing:border-box;overflow:hidden;overflow-wrap:anywhere;z-index:1000} .farm-graph p,.farm-graph small{overflow-wrap:anywhere}.farm-graph summary{cursor:pointer;min-height:36px}.farm-quick-title{max-width:100%}.farm-next{border-left:2px solid #b99b63;padding-left:10px}
