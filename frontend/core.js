@@ -485,9 +485,9 @@ async function inspectLibrary(n){
 }
 function hoverItem(e,n,kind){
  if(!window.matchMedia('(hover: hover)').matches)return;
- const x=kind==='library'?shownLibrary[n]:S.inventory[n];if(!x)return;
+ const x=kind==='farm'?farmVariants[n]:kind==='library'?shownLibrary[n]:S.inventory[n];if(!x)return;
  const tip=el('quickItem');if(!tip)return;
- if(kind==='library')tip.innerHTML=basePanel(x,true);
+ if(kind==='library'||kind==='farm')tip.innerHTML=basePanel(x,true);
  else{let lines=normalizedBonusLines(x.rolledTooltip).slice(0,7);tip.innerHTML='<div class="inspector-head">'+artwork(x)+'<div><h3>'+esc(x.name)+'</h3><small>'+esc(x.location)+'</small></div></div><p class="data-note">'+(x.rolledTooltip?'Calculated tooltip preview':'Partial base record')+'</p>'+lines.map(l=>'<div class="native-line">'+esc(l.value+l.unit+' '+l.label)+(l.scope==='pet'?' · Pet':'')+'</div>').join('')+'<small>Inspect for complete available details.</small>'}
  tip.hidden=false;moveHover(e);hydrateArt();
 }
@@ -2166,13 +2166,13 @@ function pairedAttackRangeEvidence(left,right){
  const valid=r=>r&&Number.isSafeInteger(r.summonRank)&&r.summonRank>0&&Number.isSafeInteger(r.attackRank)&&r.attackRank>0&&Array.isArray(r.components)&&r.components.length&&r.components.every(c=>c&&typeof c.type==='string'&&Number.isFinite(c.min)&&Number.isFinite(c.max)&&c.min>=0&&c.max>=c.min)&&new Set(r.components.map(c=>c.type)).size===r.components.length;
  const comparable=valid(x)&&valid(y)&&x.components.length===y.components.length&&x.components.every(c=>y.components.some(v=>v.type===c.type));
  const components=comparable?x.components.map(c=>{const v=y.components.find(v=>v.type===c.type);return {type:c.type,current:[c.min,c.max],alternative:[v.min,v.max],delta:[v.min-c.min,v.max-c.max]}}):[];
- return {id,name:(x||y)?.name??'Ambiguous source',record:(x||y)?.record??null,variant:(x||y)?.variant??null,currentRank:x?.summonRank??null,alternativeRank:y?.summonRank??null,components,status:comparable?'Matched raw direct ranges':'Missing, ambiguous or incompatible attack evidence',verified:false};
+ return {id,name:(x||y)?.name??'Ambiguous source',record:(x||y)?.record??null,variant:(x||y)?.variant??null,currentRank:x?.summonRank??null,alternativeRank:y?.summonRank??null,currentAttackRank:x?.attackRank??null,alternativeAttackRank:y?.attackRank??null,components,status:comparable?'Matched raw direct ranges':'Missing, ambiguous or incompatible attack evidence',verified:false};
  });
 }
 function pairedAttackRangeMarkup(a,b,models){
  if(!Array.isArray(models)||!models.length)return '<p>Creature model cache unavailable for paired attack inspection. Open the combat model workspace to load cached records.</p>';
  const rows=pairedAttackRangeEvidence(calibratedCreatureCoverage(models,a.rankRows),calibratedCreatureCoverage(models,b.rankRows));
- return '<details><summary>Paired rank-specific attack ranges</summary><p>Matches exact summon, creature variant and attack record across both reports. Raw direct ranges only, without equipment scaling, mitigation, attack timing or population. Unmatched records are not assumed absent. No winner.</p>'+(rows.map(r=>'<section class="army-card"><strong>'+esc(r.name)+' · '+esc(r.record??'Unknown')+'</strong><p>'+esc(r.variant??'Unknown')+' · summon rank '+esc(String(r.currentRank??'Unknown'))+' / '+esc(String(r.alternativeRank??'Unknown'))+'</p><p>'+esc(r.status)+'</p>'+r.components.map(c=>'<p>'+esc(c.type)+': '+c.current.join('–')+' → '+c.alternative.join('–')+' (raw)</p>').join('')+'</section>').join('')||'<p>No exact paired attack records resolved.</p>')+'</details>';
+ return '<details><summary>Paired rank-specific attack ranges</summary><p>Matches exact summon, creature variant and attack record across both reports. Raw direct ranges only, without equipment scaling, mitigation, attack timing or population. Unmatched records are not assumed absent. No winner.</p>'+(rows.map(r=>'<section class="army-card"><strong>'+esc(r.name)+' · '+esc(r.record??'Unknown')+'</strong><p>'+esc(r.variant??'Unknown')+' · summon rank '+esc(String(r.currentRank??'Unknown'))+' / '+esc(String(r.alternativeRank??'Unknown'))+' · attack rank '+esc(String(r.currentAttackRank??'Unknown'))+' / '+esc(String(r.alternativeAttackRank??'Unknown'))+'</p><p>'+esc(r.status)+'</p>'+r.components.map(c=>'<p>'+esc(c.type)+': '+c.current.join('–')+' → '+c.alternative.join('–')+' (raw)</p>').join('')+'</section>').join('')||'<p>No exact paired attack records resolved.</p>')+'</details>';
 }
 function loadoutSensitivityMarkup(x){
  const rows=reportedPetBonusSensitivity(x.gear);
