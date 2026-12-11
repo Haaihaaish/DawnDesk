@@ -8,7 +8,7 @@ const farmSources=[
  {name:"Death-Watcher Pendant",routeNote:"The community guide lists both Fort Haron and the Tomb of Archon Barthollem. Verify which encounter applies to your game.",area:"Fort Haron",enemy:"Master Ravok",slot:"Amulet",reason:"Alternate pet amulet candidate; inspect bonuses before replacing existing gear.",priority:3,url:"https://forums.crateentertainment.com/t/list-of-mi-locations-updated-for-fangs-of-asterkarn/125553"}
 ];
 function farmKey(){return 'dawndesk-farm-v1:'+String(S?.data?.character?.name||'')}
-let farmFilter='All',farmVariants=[],farmQuery='',farmSlotFilter='All',farmTrackedOnly=false,farmAccessibleOnly=false,farmUiIdentity=null;
+let farmFilter='All',farmVariants=[],farmQuery='',farmAreaFilter='All',farmSlotFilter='All',farmTrackedOnly=false,farmAccessibleOnly=false,farmUiIdentity=null;
 function farmAccessState(raw){
  const difficulties=['Normal','Elite','Ultimate'];
  const result={};
@@ -163,13 +163,13 @@ function farmRouteGroups(rows){
  if(r.status!=='Review route'||!r.open||!r.base||r.x.routeNote)continue;
  const key=r.x.area;
  if(!groups.has(key))groups.set(key,{area:key,targets:[],score:r.score});
- const g=groups.get(key);g.targets.push({name:r.x.name,enemy:r.x.enemy,level:r.base.level});g.score=Math.max(g.score,r.score);
+ const g=groups.get(key);g.targets.push({name:r.x.name,enemy:r.x.enemy,level:r.base.level,n:r.n});g.score=Math.max(g.score,r.score);
  }
  return [...groups.values()].sort((a,b)=>b.score-a.score||b.targets.length-a.targets.length||a.area.localeCompare(b.area));
 }
 function farmRouteSummary(rows){
  const groups=farmRouteGroups(rows);
- return '<details class="farm-card"><summary>Accessible farming shortlist · '+groups.length+' areas</summary><p>Grouped by manually confirmed area access and eligible indexed tier. These are route leads, not confirmed enemy drops. Order follows build relevance hints, not travel time or expected drop rate.</p>'+(groups.length?groups.map(g=>'<div class="army-card"><strong>'+esc(g.area)+'</strong>'+g.targets.map(t=>'<p>'+esc(t.name)+' · '+esc(t.enemy)+' · equip level '+esc(t.level)+'</p>').join('')+'</div>').join(''):'<p>No eligible accessible route leads. Check access and item tiers first.</p>')+'</details>';
+ return '<details class="farm-card"><summary>Accessible farming shortlist · '+groups.length+' areas</summary><p>Grouped by manually confirmed area access and eligible indexed tier. These are route leads, not confirmed enemy drops. Order follows build relevance hints, not travel time or expected drop rate.</p>'+(groups.length?groups.map(g=>'<div class="army-card"><strong>'+esc(g.area)+'</strong>'+g.targets.map(t=>'<div class="farm-route-target"><span>'+esc(t.name)+'<small>'+esc(t.enemy)+' · equip level '+esc(t.level)+'</small></span>'+(Number.isInteger(t.n)?'<button onclick="farmJumpToTarget('+t.n+')">Review target</button>':'')+'</div>').join('')+'</div>').join(''):'<p>No eligible accessible route leads. Check access and item tiers first.</p>')+'</details>';
 }
 function farmTargetStatus({exactTier,routeNote,open,base,future,unresolved}){
  if(exactTier)return 'Already owned';
@@ -337,7 +337,7 @@ function farmDiscoveryPanel(d){
  return card('<details id="farmDiscoveryDrawer" class="farm-card" '+(farmDiscoveryOpen?'open':'')+' ontoggle="if(this===el(\'farmDiscoveryDrawer\')){farmDiscoveryOpen=this.open;saveFarmDiscoveryPrefs()}"><summary>Discover more Cabalist gear · '+all.length+' indexed families</summary><p>Local database candidates with explicit pet or Cabalist references. Routes, enemy drops, roll quality and effective upgrade value are not established. Exact owned records and curated families are excluded. Discovery slot, evidence filter and drawer preferences are stored locally per character; page number is session-only.</p><div class="filters"><label>Slot<select id="farmDiscoverySlot" onchange="farmDiscoverySlot=this.value;farmDiscoveryPage=0;saveFarmDiscoveryPrefs();render()">'+opts(slots,farmDiscoverySlot)+'</select></label><label>Acquisition evidence<select id="farmDiscoverySource" onchange="farmDiscoverySource=this.value;farmDiscoveryPage=0;saveFarmDiscoveryPrefs();render()">'+opts(['All','Loot-table evidence','Blueprint reference','No indexed reference','Partial index coverage','Index not loaded','Ambiguous tier'],farmDiscoverySource)+'</select></label></div><p>'+exactCount+' families with exact loot-table entries · '+blueprintCount+' with blueprint references</p>'+(!mobileMode()?'<button id="farmDiscoveryRefresh" onclick="farmRefreshAcquisition()">Load / refresh acquisition evidence</button>':'')+'<div class="farm-results">'+rows.slice(farmDiscoveryPage*12,farmDiscoveryPage*12+12).map(r=>{
  if(r.ambiguous)return '<article class="farm-card"><h3>'+esc(r.v.name)+'</h3><p>Ambiguous exact tier — comparison and tracking withheld.</p>'+r.choices.map(x=>'<p class="muted">'+esc(x)+'</p>').join('')+'</article>';
  const n=farmVariants.push(r.v)-1;
- return '<article class="farm-card"><div class="planner-option">'+artwork(indexedArtworkIdentity(r.v))+'<div><small>'+esc(r.slot)+'</small>'+farmQuickTitle(n,r.v.name,r.record)+'<p>'+esc(r.status)+' · '+esc(r.req??'Unknown')+'</p></div></div><p>'+esc(r.reasons.join(' · '))+'</p><p class="muted">'+esc(farmAcquisitionLabel(r.acquisition))+' · '+r.variants+' indexed candidate records</p>'+farmCompareMarkup({x:{slot:r.slot},base:r.v,owned:[]},d)+'<div class="filters"><button onclick="farmInspect('+n+')">Inspect item</button>'+wishButton(r.record)+'</div>'+acquisitionLinks(r.record)+farmGraphControl(r.record)+'</article>';
+ return '<article class="farm-card"><div class="planner-option">'+artwork(indexedArtworkIdentity(r.v))+'<div><small>'+esc(r.slot)+'</small>'+farmQuickTitle(n,r.v.name,r.record)+'<p>'+esc(r.status)+' · '+esc(r.req??'Unknown')+'</p></div></div><p>'+esc(r.reasons.join(' · '))+'</p><p class="muted">'+esc(farmAcquisitionLabel(r.acquisition))+' · '+r.variants+' indexed candidate records</p>'+farmCompareMarkup({x:{slot:r.slot},base:r.v,owned:[]},d)+'<div class="filters"><button onclick="farmInspect('+n+')">Inspect item</button>'+wishButton(r.record)+'</div>'+farmCraftControl(r.record)+acquisitionLinks(r.record)+farmGraphControl(r.record)+'</article>';
  }).join('')+'</div>'+(!rows.length?'<p>No additional indexed candidates in this category. Build or refresh the local item index to expand coverage.</p>':'')+'<div class="filters"><button id="farmDiscoveryPrev" '+(farmDiscoveryPage===0?'disabled':'')+' onclick="farmDiscoveryPage--;render()">Previous</button><small>Page '+(farmDiscoveryPage+1)+' / '+pages+'</small><button id="farmDiscoveryNext" '+(farmDiscoveryPage+1>=pages?'disabled':'')+' onclick="farmDiscoveryPage++;render()">Next</button></div></details>');
 }
 function farmGraphRows(data,record){
@@ -382,7 +382,7 @@ function farmQuickTitle(n,name,record){
  return '<h3><button type="button" class="farm-quick-title" onmouseenter="hoverItem(event,'+n+',\'farm\')" onmousemove="moveHover(event)" onmouseleave="hideHover()" onfocus="focusFarmItem(event,'+n+')" onblur="hideHover()" onclick="farmInspect('+n+')" aria-label="'+esc('Inspect indexed base '+name)+'">'+esc(name)+'</button></h3>';
 }
 function focusFarmItem(e,n){const rect=e.currentTarget.getBoundingClientRect();hoverItem({clientX:rect.left,clientY:rect.bottom},n,'farm',true)}
-function farmInspect(n){const x=farmVariants[n];if(!x)return;++lookupGeneration;hideHover();const d=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x)+farmGraphControl(x.record);if(!d.open)d.showModal();d.scrollTop=0;hydrateArt()}
+function farmInspect(n){const x=farmVariants[n];if(!x)return;++lookupGeneration;hideHover();const d=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x)+farmCraftControl(x.record)+farmGraphControl(x.record);if(!d.open)d.showModal();d.scrollTop=0;hydrateArt()}
 function farmingWorkspace(d){
  const classes=(d.character.masteries||[]).map(m=>String(m.name).toLowerCase()).sort().join('/');
  return card('<div class="workspace-title"><small>ACQUISITION PLANNER</small><h2>Smart Farming</h2><p>Choose a target, check its route and compare the indexed tier against your gear.</p><div class="workspace-actions"><button onclick="switchTab(\'Equipment\')">Current equipment</button><button onclick="switchTab(\'Build advice\')">Build settings</button></div></div>')+(classes==='necromancer/occultist'?farmPanel(d)+farmDiscoveryPanel(d)+farmDatabaseSearchPanel()+campaignEvidence(d):card('<h3>Build coverage</h3><p>Curated routes currently target Cabalist summoners. No other mastery-specific farming ranking is claimed.</p>'))+farmingJournal();
@@ -401,12 +401,12 @@ function encounterPage(d){
 function farmVisibleRows(rows,filters,tracked){
  const q=String(filters.query||'').trim().toLowerCase(),w=new Set(tracked||[]);
  return rows.filter(r=>(filters.status==='All'||r.status===filters.status)
- &&(filters.slot==='All'||r.x.slot===filters.slot)&&(!filters.accessible||r.open===true)
+ &&(!filters.area||filters.area==='All'||r.x.area===filters.area)&&(filters.slot==='All'||r.x.slot===filters.slot)&&(!filters.accessible||r.open===true)
  &&(!filters.tracked||!!r.base&&w.has(r.base.record))
  &&(!q||[r.x.name,...(r.x.aliases||[]),r.x.enemy,r.x.area,r.x.slot,r.x.reason,r.base?.record].some(v=>String(v||'').toLowerCase().includes(q))));
 }
 function farmReviewNow(rows){return rows.filter(r=>r.status==='Review route'&&r.open===true&&!!r.base&&!r.x.routeNote).slice(0,3)}
-function farmResetView(){farmFilter='All';farmQuery='';farmSlotFilter='All';farmTrackedOnly=false;farmAccessibleOnly=false}
+function farmResetView(){farmFilter='All';farmQuery='';farmAreaFilter='All';farmSlotFilter='All';farmTrackedOnly=false;farmAccessibleOnly=false}
 function farmApplySearch(){farmQuery=String(el('farmTargetSearch')?.value||'').trim().slice(0,100);render()}
 function farmJumpToTarget(n){farmResetView();render();const target=el('farm-target-'+n);if(target){target.scrollIntoView({block:'start'});target.querySelector('button')?.focus({preventScroll:true})}}
 function farmStartPanel(rows){
@@ -439,14 +439,84 @@ async function farmSearchDatabase(){
 }
 function farmInspectSearch(record){
  const x=learnedItems[record];if(!x||x.record!==record)return;
- ++lookupGeneration;hideHover();const dialog=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x)+farmGraphControl(record);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;hydrateArt();
+ ++lookupGeneration;hideHover();const dialog=el('lootDialog');el('lootDialogBody').innerHTML=basePanel(x)+farmCraftControl(record)+farmGraphControl(record);if(!dialog.open)dialog.showModal();dialog.scrollTop=0;hydrateArt();
+}
+function farmOwnedReview(current,alternative,attributeRisks){
+ if(!current?.readable||!alternative?.readable)return null;
+ const trade=farmRollTradeoffs(current,alternative),gains=trade.gains.filter(r=>buildRelevant(r,buildFocus,buildDamage,buildSkill));
+ if(!gains.length)return null;
+ const warnings=[];
+ if(trade.losses.length)warnings.push('Reported defensive, skill or pet losses');
+ if(trade.unmatched.length)warnings.push('Unmatched bonuses — not assumed zero');
+ if(trade.mechanics.some(m=>!m.matched))warnings.push('Protected summon or conversion effect not matched');
+ if(trade.triggers.length)warnings.push('Current conditional effects need review');
+ if(attributeRisks.length)warnings.push('Attribute or requirement changes');
+ return {gains,trade,warnings,verified:false};
+}
+function farmOwnedOptions(d,inventory){
+ const equipment=d.equipment||[],level=equipLevel(d.character?.level),result=[];
+ if(level===null)return result;
+ for(const [n,i] of (inventory||[]).entries()){
+  const key=itemRecordKey(i.fields?.basename),base=learnedItems[key],sl=slot(i);
+  if(!key||!base||base.record!==key||!gearSlots.includes(sl)||!cleanRolledText(i.rolledTooltip))continue;
+  if(!/^(Inventory bag|Shared stash tab|Personal stash tab) \d+$/.test(i.location||''))continue;
+  const req=equipLevel(actualRequirement(i));
+  if(req===null||req>level||requirementReview(i,d).blocked)continue;
+  const replacement=farmReplacementSet({slot:sl},base,equipment);
+  if(replacement.items.length!==1||!replacement.complete)continue;
+  const current=replacement.items[0],currentKey=itemRecordKey(current.fields?.basename||current.basename);
+  if(sl==='Weapon'||sl==='Off-hand'){
+   const weapon=equipment.filter(e=>e.slot==='Weapon'),currentWeapon=weapon.length===1?learnedItems[itemRecordKey(weapon[0].fields?.basename||weapon[0].basename)]:null;
+   if(farmWeaponHands(currentWeapon)!==1||sl==='Weapon'&&replacement.hands!==1)continue;
+  }
+  const source=equippedEvidenceSource(current);if(source.partial||!cleanRolledText(source.text))continue;
+  const before=loadoutEvidence(source.text),after=loadoutEvidence(i.rolledTooltip),review=farmOwnedReview(before,after,attributeSwapRisk(before,after));
+  if(review)result.push({n,i,current,review,sameBase:currentKey===key});
+ }
+ return result.sort((a,b)=>a.review.warnings.length-b.review.warnings.length||b.review.gains.length-a.review.gains.length||a.n-b.n);
+}
+function farmOwnedPanel(){
+ return card('<details id="farmOwnedOptions"><summary>Check your owned gear before farming</summary><p>Review already-owned rolls with at least one matched build-relevant gain. This is not a best-in-slot list; set effects, requirements and combat impact remain unverified.</p><button type="button" onclick="farmShowOwnedOptions()">Check bag and stash</button><div id="farmOwnedResult" role="status"></div></details>');
+}
+function farmShowOwnedOptions(){
+ const node=el('farmOwnedResult');if(!node||!S)return;
+ const rows=farmOwnedOptions(S.data,S.inventory);
+ node.innerHTML='<p>'+rows.length+' comparison leads · ambiguous slots and weapon swaps withheld.</p>'+rows.slice(0,8).map(r=>'<article class="farm-owned-option"><div class="planner-option">'+artwork(r.i)+'<div><strong>'+esc(r.i.name)+'</strong><small>'+esc(r.i.location)+' · '+esc(r.sameBase?'Same base, owned roll':'Compare with '+r.current.name)+'</small></div></div><p>'+r.review.gains.slice(0,3).map(g=>esc(g.label+' +'+Number(g.delta.toFixed(2))+(g.unit==='%'?' pp':g.unit))).join(' · ')+'</p>'+(r.review.warnings.length?'<p class="warn">'+esc(r.review.warnings.join(' · '))+'</p>':'<p class="muted">No extra warning in matched comparison; not proof of upgrade.</p>')+'<button onclick="lootPreview('+r.n+')">Inspect owned roll</button></article>').join('')+(rows.length>8?'<p>Showing eight leads; see Build advice for more owned gear.</p>':'')+(!rows.length?'<p>No qualifying lead in the current calculated bag/stash reports. This does not prove farming is necessary.</p>':'');
+ hydrateArt();
+}
+function farmExactRecipes(record,evidence,pool){
+ if(!craftingRecordKey(record)||!evidence?.available||!evidence.recipes||typeof evidence.recipes!=='object')return [];
+ return Object.entries(evidence.recipes).filter(([key,r])=>craftingRecordKey(key)&&r?.record===key&&Array.isArray(r.output)&&r.output.length===1&&r.output[0]?.record===record&&r.output[0].resolved===true&&typeof r.output[0].kind==='string'&&!/loot|table|random/i.test(r.output[0].kind)&&Array.isArray(r.forcedOutput)&&!r.forcedOutput.length&&Number.isSafeInteger(r.outputQuantity)&&r.outputQuantity>0).map(([key,r])=>({key,name:typeof r.name==='string'&&r.name?r.name:key,quantity:r.outputQuantity,learning:recipeLearning(key,evidence,pool)})).sort((a,b)=>Number(b.learning!=='Unknown')-Number(a.learning!=='Unknown')||a.name.localeCompare(b.name)||a.key.localeCompare(b.key));
+}
+function farmCraftControl(record){
+ if(mobileMode()||!craftingRecordKey(record))return '';
+ return '<details class="farm-craft"><summary>Could I craft this instead?</summary><p>Check exact direct-output recipes, not similar names or random loot outputs.</p><button type="button" data-record="'+esc(record)+'" onclick="farmLoadCraft(this)">Check recipes</button><div role="status"></div></details>';
+}
+async function farmLoadCraft(button){
+ const record=button.dataset.record,node=button.nextElementSibling;if(!node||!craftingRecordKey(record)||button.disabled)return;
+ button.disabled=true;node.textContent='Reading local recipe evidence…';
+ try{
+  const response=await fetch('/api/blueprint-evidence');if(!response.ok)throw Error('Unavailable');
+  const data=await response.json();if(!node.isConnected)return;
+  if(data.schema!==1||!data.available){node.textContent='Structured recipe index unavailable.';return}
+  recipeEvidence=data;
+  const rows=farmExactRecipes(record,data,recipePool);
+  node.innerHTML='<p>'+esc(rows.length?rows.length+' exact direct-output recipe reference(s)':'No exact direct-output recipe resolved. This does not prove the item is uncraftable.')+'</p>'+rows.slice(0,12).map(x=>'<div class="farm-db-result"><strong>'+esc(x.name)+'</strong><small>Output ×'+x.quantity+' · '+esc(x.learning)+'</small><button type="button" data-record="'+esc(x.key)+'" onclick="farmOpenCraft(this.dataset.record)">Plan materials</button></div>').join('')+(rows.length>12?'<p>Showing 12 recipes; inspect Blueprint Library for more.</p>':'')+'<p>Formula pool: '+esc(recipePool)+' (selected in Blueprint Library). Copied formula evidence only. Learning, station access and actual crafting eligibility are not guaranteed.</p>';
+ }catch(e){if(node.isConnected)node.textContent='Local recipe evidence unavailable.'}
+ finally{button.disabled=false}
+}
+function farmOpenCraft(record){
+ if(!craftingRecordKey(record)||recipeEvidence?.recipes?.[record]?.record!==record)return;
+ ++lookupGeneration;hideHover();const dialog=el('lootDialog');
+ el('lootDialogBody').innerHTML='<h2>'+esc(recipeEvidence.recipes[record].name||record)+'</h2><p>'+esc(recipeLearning(record,recipeEvidence,recipePool))+'</p>'+recipeGraphMarkup(record,recipeEvidence)+farmGraphControl(record)+craftPlannerMarkup(record);
+ if(!dialog.open)dialog.showModal();dialog.scrollTop=0;hydrateArt();
 }
 function farmPanel(d){
  const a=farmAccess(),difficulty=a.difficulty||'Normal';farmVariants=[];
  const identity=farmKey();if(farmUiIdentity!==identity){farmUiIdentity=identity;farmResetView()}
- const allRows=farmRows(d),rows=farmVisibleRows(allRows,{query:farmQuery,slot:farmSlotFilter,status:farmFilter,tracked:farmTrackedOnly,accessible:farmAccessibleOnly},wishes()),slots=['All',...new Set(allRows.map(r=>r.x.slot))];
+ const allRows=farmRows(d),rows=farmVisibleRows(allRows,{query:farmQuery,area:farmAreaFilter,slot:farmSlotFilter,status:farmFilter,tracked:farmTrackedOnly,accessible:farmAccessibleOnly},wishes()),slots=['All',...new Set(allRows.map(r=>r.x.slot))],areas=['All',...new Set(allRows.map(r=>r.x.area))];
  const counts=['Review route','Check route','Already owned','Access unconfirmed','Future level','Check item tier'].map(status=>({status,count:allRows.filter(r=>r.status===status).length}));
- return card('<div class="farm-dashboard"><h2>Recommended targets · Cabalist</h2><p>Level '+esc(d.character.level)+' · '+esc(buildDamage)+' focus. Guide-listed item families. Normal and Veteran share campaign access. Elite and Ultimate track access separately. Veteran enemy scaling and drop eligibility are not verified.</p>'+farmStartPanel(allRows)+(!readFarmAccessState().ok?'<p class="warn">Saved area access is unreadable; changes are blocked to protect existing data.</p>':'')+'<details class="farm-filter-summary"><summary>All target statuses · '+allRows.length+' families</summary><div class="boss-summary">'+counts.map(x=>'<button type="button" aria-pressed="'+(farmFilter===x.status)+'" onclick="farmFilter=\''+x.status+'\';render()"><small>'+esc(x.status)+'</small><strong>'+x.count+'</strong></button>').join('')+'</div></details><div class="filters farm-filter-bar"><label>Difficulty<select aria-label="Difficulty" onchange="farmDifficulty(this.value)">'+opts(['Normal','Veteran','Elite','Ultimate'],difficulty)+'</select></label><label>Show<select onchange="farmFilter=this.value;render()">'+opts(['All','Review route','Check route','Already owned','Access unconfirmed','Future level','Check item tier'],farmFilter)+'</select></label><label>Slot<select aria-label="Farming slot" onchange="farmSlotFilter=this.value;render()">'+opts(slots,farmSlotFilter)+'</select></label></div><form class="farm-search-form" onsubmit="event.preventDefault();farmApplySearch()"><input id="farmTargetSearch" aria-label="Search recommended targets" value="'+esc(farmQuery)+'" placeholder="Item, boss or area"><button type="submit">Filter</button></form><div class="farm-filter-toggles"><label><input type="checkbox" '+(farmAccessibleOnly?'checked':'')+' onchange="farmAccessibleOnly=this.checked;render()"> Accessible areas only</label><label><input type="checkbox" '+(farmTrackedOnly?'checked':'')+' onchange="farmTrackedOnly=this.checked;render()"> Tracked only</label><button onclick="farmResetView();render()">Clear filters</button></div><p class="muted">'+rows.length+' of '+allRows.length+' targets shown</p>'+farmRouteSummary(allRows)+'<div class="farm-results">'+rows.map(r=>{const x=r.x,n=r.base?farmVariants.push(r.base)-1:-1;return '<article id="farm-target-'+r.n+'" class="farm-card farm-target-card"><div class="planner-option">'+(r.base?artwork(indexedArtworkIdentity(r.base)):'')+'<div><small>'+esc(x.slot)+'</small>'+farmQuickTitle(n,x.name,r.base?.record)+'<b class="'+(r.status==='Review route'?'good':'hint')+'">'+esc(r.status)+'</b></div></div><p class="farm-next"><strong>'+esc(farmPriorityLabel(r))+' · </strong> '+esc(farmActionText(r))+'</p><p>'+esc(x.routeNote||('Guide route: '+x.enemy+' · '+x.area))+'</p><p>'+esc(x.reason)+'</p>'+(r.review.lines.some(v=>v.includes('protected build mechanics'))?'<p class="warn farm-mechanics-warning">Protect current summon or skill mechanics before swapping.</p>':'')+'<details><summary>Why this target?</summary>'+bullets(r.review.lines)+'</details>'+farmCompareMarkup(r,d)+'<details><summary>Combat upgrade readiness</summary><p>'+esc(r.review.combat.status)+' — no DPS rank</p>'+bullets(r.review.combat.issues)+'</details>'+(r.owned.length?'<p class="muted">Owned candidates: '+esc(r.owned.map(o=>o.i.name+(o.equipped?' (equipped)':'')+(o.exact?'':' (name match only)')).join(', '))+'</p>':'')+farmOwnershipTierMarkup(r.base,r.owned)+(x.gate?'<p class="muted">'+esc(x.gate)+'</p>':'')+'<label><input type="checkbox" '+(r.open?'checked':'')+' onchange="farmToggle('+r.n+',this.checked)"> I can access this area</label><p class="muted">'+(r.base?'Indexed eligible tier: level '+esc(r.base.level):r.tierUnresolved?'Conflicting or unknown item levels in the local index. Verify the family before selecting a tier.':r.top.length>1?'Multiple matching records at the same equip level. Check the exact variant.':'No eligible local tier resolved; verify before farming.')+'</p><div class="filters">'+(n>=0?'<button onclick="farmInspect('+n+')">Inspect tier</button>'+wishButton(r.base.record):'')+(x.familySource?'<a href="'+esc(x.familySource)+'" target="_blank" rel="noopener noreferrer">Crate confirms the item family and enemy</a>':'')+'<a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">Route guide</a></div>'+'<details class="farm-technical"><summary>Source and exact record evidence</summary>'+r.top.map(v=>'<p class="muted">'+esc(v.record)+'</p>'+acquisitionLinks(v.record)+farmGraphControl(v.record)).join('')+'</details></article>'}).join('')+(rows.length?'':'<p>No targets in this category.</p>')+'</div><p class="muted">Area access is manual, tier eligibility uses the local index, and source guides may predate the installed patch. Equip level and a checked area do not establish which tier the enemy drops. Only exact indexed tier ownership suppresses a farming lead; name matches are advisory. Ranking uses evidence hints, not predicted DPS. No drop rates or exact affixes assumed.</p></div>');
+ return farmOwnedPanel()+card('<div class="farm-dashboard"><h2>Recommended targets · Cabalist</h2><p>Level '+esc(d.character.level)+' · '+esc(buildDamage)+' focus. Guide-listed item families. Normal and Veteran share campaign access. Elite and Ultimate track access separately. Veteran enemy scaling and drop eligibility are not verified.</p>'+farmStartPanel(allRows)+(!readFarmAccessState().ok?'<p class="warn">Saved area access is unreadable; changes are blocked to protect existing data.</p>':'')+'<details class="farm-filter-summary"><summary>All target statuses · '+allRows.length+' families</summary><div class="boss-summary">'+counts.map(x=>'<button type="button" aria-pressed="'+(farmFilter===x.status)+'" onclick="farmFilter=\''+x.status+'\';render()"><small>'+esc(x.status)+'</small><strong>'+x.count+'</strong></button>').join('')+'</div></details><div class="filters farm-filter-bar"><label>Difficulty<select aria-label="Difficulty" onchange="farmDifficulty(this.value)">'+opts(['Normal','Veteran','Elite','Ultimate'],difficulty)+'</select></label><label>Show<select onchange="farmFilter=this.value;render()">'+opts(['All','Review route','Check route','Already owned','Access unconfirmed','Future level','Check item tier'],farmFilter)+'</select></label><label>Slot<select aria-label="Farming slot" onchange="farmSlotFilter=this.value;render()">'+opts(slots,farmSlotFilter)+'</select></label><label>Area<select aria-label="Farming area" onchange="farmAreaFilter=this.value;render()">'+opts(areas,farmAreaFilter)+'</select></label></div><form class="farm-search-form" onsubmit="event.preventDefault();farmApplySearch()"><input id="farmTargetSearch" aria-label="Search recommended targets" value="'+esc(farmQuery)+'" placeholder="Item, boss or area"><button type="submit">Filter</button></form><div class="farm-filter-toggles"><label><input type="checkbox" '+(farmAccessibleOnly?'checked':'')+' onchange="farmAccessibleOnly=this.checked;render()"> Accessible areas only</label><label><input type="checkbox" '+(farmTrackedOnly?'checked':'')+' onchange="farmTrackedOnly=this.checked;render()"> Tracked only</label><button onclick="farmResetView();render()">Clear filters</button></div><p class="muted">'+rows.length+' of '+allRows.length+' targets shown</p>'+farmRouteSummary(allRows)+'<div class="farm-results">'+rows.map(r=>{const x=r.x,n=r.base?farmVariants.push(r.base)-1:-1;return '<article id="farm-target-'+r.n+'" class="farm-card farm-target-card"><div class="planner-option">'+(r.base?artwork(indexedArtworkIdentity(r.base)):'')+'<div><small>'+esc(x.slot)+'</small>'+farmQuickTitle(n,x.name,r.base?.record)+'<b class="'+(r.status==='Review route'?'good':'hint')+'">'+esc(r.status)+'</b></div></div><p class="farm-next"><strong>'+esc(farmPriorityLabel(r))+' · </strong> '+esc(farmActionText(r))+'</p><p>'+esc(x.routeNote||('Guide route: '+x.enemy+' · '+x.area))+'</p><p>'+esc(x.reason)+'</p>'+(r.review.lines.some(v=>v.includes('protected build mechanics'))?'<p class="warn farm-mechanics-warning">Protect current summon or skill mechanics before swapping.</p>':'')+'<details><summary>Why this target?</summary>'+bullets(r.review.lines)+'</details>'+farmCompareMarkup(r,d)+'<details><summary>Combat upgrade readiness</summary><p>'+esc(r.review.combat.status)+' — no DPS rank</p>'+bullets(r.review.combat.issues)+'</details>'+(r.owned.length?'<p class="muted">Owned candidates: '+esc(r.owned.map(o=>o.i.name+(o.equipped?' (equipped)':'')+(o.exact?'':' (name match only)')).join(', '))+'</p>':'')+farmOwnershipTierMarkup(r.base,r.owned)+(x.gate?'<p class="muted">'+esc(x.gate)+'</p>':'')+'<label><input type="checkbox" '+(r.open?'checked':'')+' onchange="farmToggle('+r.n+',this.checked)"> I can access this area</label><p class="muted">'+(r.base?'Indexed eligible tier: level '+esc(r.base.level):r.tierUnresolved?'Conflicting or unknown item levels in the local index. Verify the family before selecting a tier.':r.top.length>1?'Multiple matching records at the same equip level. Check the exact variant.':'No eligible local tier resolved; verify before farming.')+'</p><div class="filters">'+(n>=0?'<button onclick="farmInspect('+n+')">Inspect tier</button>'+wishButton(r.base.record):'')+(x.familySource?'<a href="'+esc(x.familySource)+'" target="_blank" rel="noopener noreferrer">Crate confirms the item family and enemy</a>':'')+'<a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">Route guide</a></div>'+(r.base?farmCraftControl(r.base.record):'')+'<details class="farm-technical"><summary>Source and exact record evidence</summary>'+r.top.map(v=>'<p class="muted">'+esc(v.record)+'</p>'+acquisitionLinks(v.record)+farmGraphControl(v.record)).join('')+'</details></article>'}).join('')+(rows.length?'':'<p>No targets in this category.</p>')+'</div><p class="muted">Area access is manual, tier eligibility uses the local index, and source guides may predate the installed patch. Equip level and a checked area do not establish which tier the enemy drops. Only exact indexed tier ownership suppresses a farming lead; name matches are advisory. Ranking uses evidence hints, not predicted DPS. No drop rates or exact affixes assumed.</p></div>');
 }
 
 
