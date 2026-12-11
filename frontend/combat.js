@@ -843,12 +843,16 @@ function petAutomaticCoverage(models,ranks){
  const matches=models.filter(m=>petCharacterRank(m,[reported[0]]).status!=='unmatched');
  if(matches.length!==1){result.push({name,status:matches.length?'ambiguous root':'root name unresolved',variants:[],attacks:[]});continue}
  const model=matches[0],candidate=petCharacterRank(model,reported);
- const preview=model.rankPreviews?.find(x=>x.entry===candidate.entry);
+ const audit=cabalistRankAudit(reported),estimate=audit.length===1?audit[0].calibratedEstimate:null;
+ const entry=candidate.entry??(Number.isSafeInteger(estimate)&&estimate>0?estimate:null);
+ const previews=(model.rankPreviews||[]).filter(x=>x.entry===entry&&Array.isArray(x.variants)&&x.variants.length);
+ const preview=previews.length===1?previews[0]:null;
  if(!Array.isArray(preview?.variants)||!preview.variants.length){result.push({name,status:'rank mapping unresolved',variants:[],attacks:[]});continue}
- const variants=[],attacks=[];
+ const variants=[],attacks=[],ids=new Set();
+ if(preview.variants.some(v=>!v.record||ids.has(v.record)||(ids.add(v.record),false))){result.push({name,status:'rank mapping unresolved',variants:[],attacks:[]});continue}
  for(const row of preview.variants){
  if(row.probability===0)continue;
- const v=model.variants.find(x=>x.record===row.record);
+ const matching=(model.variants||[]).filter(x=>x.record===row.record),v=matching.length===1?matching[0]:null;
  variants.push({record:row.record,probability:row.probability,resolved:v?.resolved===true});
  if(v?.resolved!==true)continue;
  for(const a of v.attacks||[]){
@@ -860,7 +864,7 @@ function petAutomaticCoverage(models,ranks){
  attacks.push({record:a.record,variant:v.record,rank:damage.rank,components:damage.components,timing,active,complete,slots});
  }
  }
- result.push({name,status:'candidate rank '+candidate.entry,variants,attacks});
+ result.push({name,status:'candidate rank '+entry+(candidate.entry===null?' (conditional paired-export estimate)':''),rankBasis:candidate.entry===null?'conditional paired-export estimate':'reported rank agreement',entry,verified:false,variants,attacks});
  }
  return result;
 }
@@ -1235,12 +1239,13 @@ function automaticEncounterSources(coverage,population,grants,kit){
  }
  for(const a of attacks){
  const issues=['Attack interval and first-hit timing unverified','Effective damage scaling and activation unverified','Actual simultaneous population unverified'];
+ if(summon.rankBasis==='conditional paired-export estimate')issues.push('Conditional summon rank '+summon.entry+'; current export semantics and version not verified');
  if(!completeProbability)issues.push('Invalid or incomplete spawn probability distribution');
  if(!p||p.ambiguous||!Number.isSafeInteger(p.limit)||p.limit<=0)issues.push('Reported summon limit unresolved');
  if(p?.capacityUnresolved)issues.push('Final summon capacity unresolved: reconcile supporting skills and equipment modifiers');
  if(!a.complete)issues.push('Direct damage range or ability rank incomplete');
  if(summon.variants.length>1)issues.push('Actual variant population cannot be inferred from spawn probability');
- sources.push({id:'pet|'+norm(summon.name)+'|'+v.record+'|'+a.record,name:summon.name,kind:'pet attack',variant:v.record,record:a.record,probability:v.probability,reportedLimit:p?.limit??null,count:null,components:a.complete?a.components:[],interval:null,first:null,rawTiming:a.timing,populationAmbiguous:!p||p.ambiguous===true||p.capacityUnresolved===true,issues});
+ sources.push({id:'pet|'+norm(summon.name)+'|'+v.record+'|'+a.record,name:summon.name,kind:'pet attack',variant:v.record,record:a.record,probability:v.probability,reportedLimit:p?.limit??null,count:null,components:a.complete?a.components:[],interval:null,first:null,rawTiming:a.timing,summonRank:summon.entry??null,rankBasis:summon.rankBasis??null,attackRank:a.rank??null,populationAmbiguous:!p||p.ambiguous===true||p.capacityUnresolved===true,issues});
  }
  }
  }
