@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.97"
+VERSION = "0.98"
 
 def configure_workspace(app):
     import os
@@ -216,6 +216,76 @@ QUEST_MODES = ("Normal","Elite","Ultimate")
 def quest_paths(save):
     return {mode:save.parent/"levels_world001.map"/mode/"quests.gdd" for mode in QUEST_MODES}
 
+def quest_signature(save):
+    """Include missing-file states, so creation/deletion also triggers a refresh."""
+    result=[]
+    for mode,path in quest_paths(Path(save)).items():
+        try:
+            st=path.stat()
+            result.append((mode,st.st_mtime_ns,st.st_size,st.st_ino))
+        except FileNotFoundError:result.append((mode,"missing"))
+        except OSError:result.append((mode,"unreadable"))
+    return tuple(result)
+
+class QuestSyncMonitor:
+    """Ask the existing serial worker to refresh; never run an export here."""
+    def __init__(self):
+        import threading
+        self.lock=threading.Lock()
+        self.save=None
+        self.baseline=None
+        self.active=0
+        self.generation=0
+        self.last_request=None
+    def begin(self,save):
+        save=Path(save)
+        signature=quest_signature(save)
+        with self.lock:
+            self.generation+=1
+            self.save=save
+            self.baseline=signature
+            self.active+=1
+            self.last_request=None
+    def finish(self):
+        with self.lock:self.active=max(0,self.active-1)
+    def poll(self,request,now=None):
+        now=time.monotonic() if now is None else now
+        with self.lock:
+            if self.active or self.save is None:return False
+            save,baseline,generation=self.save,self.baseline,self.generation
+            if self.last_request is not None and now-self.last_request<15:return False
+        if quest_signature(save)==baseline:return False
+        with self.lock:
+            if self.active or self.generation!=generation:return False
+            if self.last_request is not None and now-self.last_request<15:return False
+            self.last_request=now
+        # Only the existing refresh endpoint queues work. A simultaneous normal
+        # save/config switch can at worst queue one extra refresh of current config.
+        try:return bool(request())
+        except OSError:return False
+    def loop(self,request):
+        while True:
+            time.sleep(2)
+            self.poll(request)
+
+def request_local_refresh():
+    from urllib.request import Request,build_opener,ProxyHandler
+    try:
+        req=Request("http://127.0.0.1:8765/api/refresh",data=b"{}",headers={"Content-Type":"application/json"},method="POST")
+        with build_opener(ProxyHandler({})).open(req,timeout=3) as response:
+            return 200<=response.status<300
+    except (OSError,ValueError):return False
+
+def attach_quest_monitor(app):
+    monitor=QuestSyncMonitor()
+    original=app.run_export
+    def wrapped(c):
+        monitor.begin(c["save"])
+        try:return original(c)
+        finally:monitor.finish()
+    app.run_export=wrapped
+    return monitor
+
 def quest_unavailable(status):
     return {"status":status,"questCount":None,"taskCount":None,"tokenCount":None,"tokens":[],"curated":[]}
 
@@ -335,6 +405,10 @@ def install(app):
             data["detailStatus"]={"requested":len(commands),"matched":sum(bool(i.get("tooltip")) for i in items),"note":"Unmatched items are not scored."}
         except Exception as exc:
             data["detailStatus"]={"requested":len(commands),"matched":0,"note":str(exc)}
+        if before!=sig():
+            for key in ('campaignEvidence','questEvidence','difficultyEvidence','weaponSets'):
+                data.pop(key,None)
+            data['detailStatus']={"requested":len(commands),"matched":0,"note":"Save changed during extraction; campaign evidence withheld pending refresh."}
         return data,items,raw
     app.run_export=run
 
@@ -420,7 +494,9 @@ def usable_art(im):
     from PIL import Image
     rgba=im.convert("RGBA")
     extrema=rgba.getextrema()
-    return extrema[3][1]>0 and max(x[1] for x in extrema[:3])>0
+    # Reject opaque uniform rectangles from broken texture conversion. Preserve
+    # transparent silhouettes and all existing nonuniform, visible images.
+    return extrema[3][1]>0 and max(x[1] for x in extrema[:3])>0 and not (extrema[3]==(255,255) and all(lo==hi for lo,hi in extrema[:3]))
 
 def cached_art_ok(path):
     from PIL import Image
@@ -1073,6 +1149,103 @@ def boss_record_evidence(key,fields):
     if fields.get("Class")!="Monster":return None
     return {"record":key,"name":fields.get("description") or fields.get("monsterName") or key,"class":"Monster","fields":{k:v for k,v in fields.items() if isinstance(v,str) and len(v)<=16000 and re.match(r"^(character|defensive|monster|difficulty|skillName|skillLevel|controller|charLevel|offensive|racial|templateName)",k)},"effectiveStatsVerified":False}
 
+# Derived metadata only: the original database is always opened read-only.
+SEARCH_PROJECTION_SCHEMA=1
+
+def search_source_stamp(path):
+    import json
+    try:
+        if path.with_name(path.name+"-wal").exists():return None
+        s=path.stat()
+        return json.dumps([SEARCH_PROJECTION_SCHEMA,s.st_size,s.st_mtime_ns,s.st_ctime_ns,s.st_ino])
+    except OSError:return None
+
+def search_projection_path(path):
+    return path.with_name("dawndesk-search-v1.sqlite")
+
+def projection_valid(path,stamp):
+    import sqlite3
+    from contextlib import closing
+    if stamp is None or not path.is_file():return False
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=.2)) as db:
+            row=db.execute("SELECT stamp FROM metadata").fetchone()
+            return row==(stamp,)
+    except (sqlite3.Error,OSError):return False
+
+def build_search_projection(source):
+    import sqlite3,os
+    from contextlib import closing
+    stamp=search_source_stamp(source)
+    if stamp is None:return False
+    dest=search_projection_path(source)
+    if projection_valid(dest,stamp):return True
+    if sqlite3.sqlite_version_info<(3,35,0):return False
+    temp=None
+    try:
+        fd,name=tempfile.mkstemp(prefix=".dawndesk-search-",suffix=".sqlite",dir=source.parent)
+        os.close(fd);temp=Path(name)
+        with closing(sqlite3.connect(source.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as src, closing(sqlite3.connect(temp)) as db, db:
+            src.execute("PRAGMA query_only=ON")
+            src.execute("PRAGMA trusted_schema=OFF")
+            deadline=time.monotonic()+120
+            src.set_progress_handler(lambda:int(time.monotonic()>deadline),1000)
+            src.execute("BEGIN")
+            db.execute("CREATE TABLE metadata(stamp TEXT NOT NULL)")
+            db.execute("CREATE TABLE records(key TEXT PRIMARY KEY, layer TEXT NOT NULL, name TEXT, class TEXT)")
+            rows=src.execute("""WITH unique_effective AS MATERIALIZED (
+                SELECT key,min(layer) AS layer FROM effective GROUP BY key HAVING count(*)=1
+            ) SELECT s.key,s.layer,min(s.name),min(s.class) FROM unique_effective e
+              CROSS JOIN source s ON s.key=e.key AND s.layer=e.layer
+              WHERE e.layer IN ('base','gdx1','gdx2','gdx3')
+              GROUP BY s.key,s.layer HAVING count(*)=1""")
+            count=0
+            while True:
+                batch=rows.fetchmany(2048)
+                if not batch:break
+                count+=len(batch)
+                if count>500000 or time.monotonic()>deadline:raise RuntimeError("Projection limit")
+                db.executemany("INSERT INTO records VALUES(?,?,?,?)",batch)
+            db.execute("INSERT INTO metadata VALUES(?)",(stamp,))
+        if search_source_stamp(source)!=stamp:return False
+        os.replace(temp,dest)
+        return True
+    except (sqlite3.Error,OSError,RuntimeError):return False
+    finally:
+        if temp is not None:
+            try:temp.unlink(missing_ok=True)
+            except OSError:pass
+
+def search_projection_loop(app):
+    source=app.ROOT/"complete-index"/"grimdawn-index.sqlite"
+    while True:
+        build_search_projection(source)
+        time.sleep(60)
+
+def projected_search_rows(source,query,enemy_only,deadline):
+    import sqlite3
+    from contextlib import closing
+    stamp=search_source_stamp(source)
+    dest=search_projection_path(source)
+    if stamp is None or not dest.is_file():return None
+    try:
+        with closing(sqlite3.connect(dest.resolve().as_uri()+"?mode=ro",uri=True,timeout=.2)) as db:
+            db.execute("PRAGMA query_only=ON")
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.set_progress_handler(lambda:int(time.monotonic()>deadline),1000)
+            if db.execute("SELECT stamp FROM metadata").fetchone()!=(stamp,):return None
+            sql="""SELECT key,layer,substr(name,1,512),class FROM records
+                WHERE (instr(lower(coalesce(name,'')),?)>0 OR instr(key,?)>0)"""
+            if enemy_only:sql+=" AND class='Monster' AND key LIKE 'records/creatures/enemies/%'"
+            rows=db.execute(sql+" ORDER BY key,layer LIMIT 51",(query.replace("_"," "),query.replace(" ","_"))).fetchall()
+        if search_source_stamp(source)!=stamp:return None
+        return rows
+    except sqlite3.Error as exc:
+        if getattr(exc,"sqlite_errorcode",None)==sqlite3.SQLITE_INTERRUPT or str(exc).lower()=="interrupted":raise
+        # A missing/corrupt derived cache never becomes a successful empty result.
+        return None
+    except OSError:return None
+
 def complete_search_sql(enemy_only=False):
     # Materialize the small literal candidate set before joining the effective
     # projection; avoid one identity query per returned candidate. Counts cover
@@ -1087,7 +1260,7 @@ def complete_search_sql(enemy_only=False):
           SELECT e.key,min(e.layer) AS layer FROM effective e JOIN candidate_keys k ON k.key=e.key
           GROUP BY e.key HAVING count(*)=1
         ), source_unique AS (
-          SELECT s.key,s.layer FROM source s JOIN candidate_keys k ON k.key=s.key
+          SELECT s.key,s.layer FROM candidate_keys k CROSS JOIN source s ON s.key=k.key
           GROUP BY s.key,s.layer HAVING count(*)=1
         )
         SELECT c.key,c.layer,c.name,c.class FROM candidates c
@@ -1108,10 +1281,14 @@ def complete_index_search(app,query,enemy_only=False):
     path=app.ROOT/"complete-index"/"grimdawn-index.sqlite"
     if not path.is_file():return complete_search_failure("missing","Optional campaign index is not installed.")
     try:
+        deadline=time.monotonic()+2
+        rows=projected_search_rows(path,query,enemy_only,deadline)
+        if rows is not None:
+            matches=[dict(zip(("key","layer","name","class"),row)) for row in rows[:50] if pet_record_key(row[0])==row[0]]
+            return {"available":True,"matches":matches,"truncated":len(rows)>50,"verified":False,"status":"ok","searchProjection":"derived","note":"Literal name/path candidates in effective campaign projection; no drop, entitlement or effective-stat claims."}
         with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
             db.execute("PRAGMA query_only=ON")
             db.execute("PRAGMA trusted_schema=OFF")
-            deadline=time.monotonic()+2
             db.set_progress_handler(lambda:int(time.monotonic()>deadline),1000)
             cols={row[1] for row in db.execute("PRAGMA table_info(effective)")}
             source_cols={row[1] for row in db.execute("PRAGMA table_info(source)")}
@@ -1121,7 +1298,7 @@ def complete_index_search(app,query,enemy_only=False):
                 return complete_search_failure("schema","Search requires SQLite 3.35 or newer.")
             rows=db.execute(complete_search_sql(enemy_only),(query.replace("_"," "),query.replace(" ","_"))).fetchall()
             matches=[dict(zip(("key","layer","name","class"),row)) for row in rows[:50] if pet_record_key(row[0])==row[0]]
-            return {"available":True,"matches":matches,"truncated":len(rows)>50,"verified":False,"status":"ok","note":"Literal name/path candidates in effective campaign projection; no drop, entitlement or effective-stat claims."}
+            return {"available":True,"matches":matches,"truncated":len(rows)>50,"verified":False,"status":"ok","searchProjection":"source","note":"Literal name/path candidates in effective campaign projection; no drop, entitlement or effective-stat claims."}
     except sqlite3.Error as exc:
         code=getattr(exc,"sqlite_errorcode",None)
         if code==sqlite3.SQLITE_INTERRUPT or str(exc).lower()=="interrupted":
@@ -1583,6 +1760,9 @@ def main():
     configure_workspace(app)
     install(app)
     server=app.ThreadingHTTPServer(("127.0.0.1",8765),live_update_handler(app))
+    monitor=attach_quest_monitor(app)
+    app.threading.Thread(target=monitor.loop,args=(request_local_refresh,),daemon=True).start()
+    app.threading.Thread(target=search_projection_loop,args=(app,),daemon=True).start()
     app.threading.Thread(target=app.worker,daemon=True).start()
     app.webbrowser.open("http://127.0.0.1:8765")
     try:
@@ -1673,6 +1853,21 @@ if __name__=="__main__":
                 db.execute("DELETE FROM source WHERE name='Current duplicate'")
             assert complete_index_search(app_fixture,"Current")["matches"][0]["key"]==key
             assert complete_search_failure("timeout","fixture")["status"]=="timeout"
+            source=target/"grimdawn-index.sqlite"
+            import hashlib
+            original_digest=hashlib.sha256(source.read_bytes()).hexdigest()
+            expected={q:complete_index_search(app_fixture,q)["matches"] for q in ("Current","Salazar","nonexistent")}
+            assert build_search_projection(source)
+            assert hashlib.sha256(source.read_bytes()).hexdigest()==original_digest
+            for q,matches in expected.items():
+                result=complete_index_search(app_fixture,q)
+                assert result["searchProjection"]=="derived" and result["matches"]==matches
+            assert [x["key"] for x in complete_index_search(app_fixture,"Salazar",True)["matches"]]==[enemy]
+            with closing(sqlite3.connect(source)) as db, db:
+                db.execute("UPDATE source SET name='Changed record' WHERE name='Current'")
+            assert complete_index_search(app_fixture,"Current")["searchProjection"]=="source"
+            assert build_search_projection(source)
+            assert complete_index_search(app_fixture,"Current")["searchProjection"]=="derived"
             with closing(sqlite3.connect(target/"grimdawn-index.sqlite")) as db, db:
                 table="records/items/loot/test.dbr"
                 db.execute("DELETE FROM effective WHERE key=?",(enemy,))
@@ -1747,6 +1942,35 @@ if __name__=="__main__":
         assert parse_quest_wire("DDG1\tElite\tBEGIN\t0\t0\nDDG1\tElite\tEND","Elite")["questCount"]==0
         assert parse_quest_wire("DDG1\tElite\tERROR","Elite")["status"]=="Decoder unsupported or failed"
         assert quest_paths(Path("save/player.gdc"))["Ultimate"]==Path("save/levels_world001.map/Ultimate/quests.gdd")
+        with tempfile.TemporaryDirectory() as root:
+            save=Path(root)/"player.gdc"
+            monitor=QuestSyncMonitor();calls=[]
+            def refresh_fixture():calls.append(1);return True
+            monitor.begin(save);monitor.finish()
+            assert not monitor.poll(refresh_fixture,0)
+            q=quest_paths(save)["Normal"];q.parent.mkdir(parents=True);q.write_bytes(b"fixture")
+            assert monitor.poll(refresh_fixture,1)
+            assert not monitor.poll(refresh_fixture,2)
+            assert monitor.poll(refresh_fixture,16)
+            monitor.begin(save)
+            q.write_bytes(b"changed length")
+            assert not monitor.poll(refresh_fixture,20)
+            monitor.finish()
+            assert monitor.poll(refresh_fixture,21)
+            monitor.begin(save);monitor.finish()
+            assert not monitor.poll(refresh_fixture,40)
+            q.unlink()
+            assert monitor.poll(refresh_fixture,41)
+            monitor.begin(Path(root)/"other"/"player.gdc");monitor.finish()
+            assert not monitor.poll(refresh_fixture,60)
+        try:
+            from PIL import Image
+            assert not usable_art(Image.new("RGBA",(16,16),(120,30,40,255)))
+            image=Image.new("RGBA",(16,16),(120,30,40,255));image.putpixel((1,1),(0,0,0,255))
+            assert usable_art(image)
+            image=Image.new("RGBA",(16,16),(0,0,0,0));image.putpixel((1,1),(120,30,40,255))
+            assert usable_art(image)
+        except ImportError:pass
         assert client_disconnected(BrokenPipeError())
         assert client_disconnected(ConnectionAbortedError())
         assert client_disconnected(ConnectionResetError())

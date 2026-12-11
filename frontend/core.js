@@ -2717,12 +2717,13 @@ function portablePlans(p,skillNames,devotionNames,areas){
  const points=(v,names)=>Object.fromEntries(names.filter(k=>Number.isInteger(source(v)[k])&&source(v)[k]>0&&source(v)[k]<=100).map(k=>[k,source(v)[k]]));
  const skills=points(p.skills,skillNames),devotions=points(p.devotions,devotionNames);
  devotions.goals=Object.fromEntries(devotionNames.filter(k=>source(source(p.devotions).goals)[k]===true).map(k=>[k,true]));
- const farm=source(p.farm),access={difficulty:['Normal','Veteran','Elite','Ultimate'].includes(farm.difficulty)?farm.difficulty:'Normal'};
- for(const diff of ['Normal','Elite','Ultimate'])access[diff]=Object.fromEntries(areas.filter(k=>source(farm[diff])[k]===true).map(k=>[k,true]));
+ const farm=source(p.farm),access={};
+ if(['Normal','Veteran','Elite','Ultimate'].includes(farm.difficulty))access.difficulty=farm.difficulty;
+ for(const diff of ['Normal','Elite','Ultimate'])access[diff]=Object.fromEntries(areas.filter(k=>Object.hasOwn(source(farm[diff]),k)&&typeof source(farm[diff])[k]==='boolean').map(k=>[k,source(farm[diff])[k]]));
  return {skills,devotions,farm:access};
 }
 function portableCurrentPlans(){
- return portablePlans({skills:cleanPointPlan(S.data),devotions:{...cleanDevotionPlan(S.data),goals:devotionPlan(S.data).goals},farm:farmAccess()},cabalistPlan.map(x=>x[0]),petDevotionGoals.map(x=>x[0]),farmSources.map(x=>x.area));
+ return portablePlans({skills:cleanPointPlan(S.data),devotions:{...cleanDevotionPlan(S.data),goals:devotionPlan(S.data).goals},farm:readFarmAccessState().value},cabalistPlan.map(x=>x[0]),petDevotionGoals.map(x=>x[0]),farmSources.map(x=>x.area));
 }
 
 function profileExport(){

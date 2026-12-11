@@ -4,7 +4,7 @@ const js=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>'));
 new Function(js);
 function extract(name,next){const a=js.indexOf('function '+name+'('),b=js.indexOf('function '+next+'(',a+1);assert(a>=0&&b>a,name);return js.slice(a,b)}
 const portable=new Function(extract('portablePlans','portableCurrentPlans')+'return portablePlans')();
-assert.deepEqual(portable({skills:{A:2,B:-1,C:1000},devotions:{X:1,goals:{X:true,Y:true}},farm:{difficulty:'bad',Normal:{Town:true,Fake:true}}},['A','B','C'],['X'],['Town']),{skills:{A:2},devotions:{X:1,goals:{X:true}},farm:{difficulty:'Normal',Normal:{Town:true},Elite:{},Ultimate:{}}});
+assert.deepEqual(portable({skills:{A:2,B:-1,C:1000},devotions:{X:1,goals:{X:true,Y:true}},farm:{difficulty:'bad',Normal:{Town:true,Fake:true}}},['A','B','C'],['X'],['Town']),{skills:{A:2},devotions:{X:1,goals:{X:true}},farm:{Normal:{Town:true},Elite:{},Ultimate:{}}});
 const risk=new Function(extract('attributeSwapRisk','buildRoadmap')+'return attributeSwapRisk')();
 const a={map:new Map([['p',{scope:'player',label:'Physique',value:20}]])},b={map:new Map([['p',{scope:'player',label:'Physique',value:10}]])};
 assert.deepEqual(risk(a,b),['Physique']);assert.deepEqual(risk(a,a),[]);
@@ -2197,4 +2197,21 @@ assert.match(js,/onkeydown="farmPreviewKey/);
 assert.match(js,/farmInspect\('\+n\+',this.dataset.record\)/);
 assert.match(js,/if\(data\?\.available\)farmSearchMemo/);
 assert.match(js,/i\.exactIndexedArtwork\?\[\]:itemArtKeys/);
+}
+
+{
+const p=new Function(extract('portablePlans','portableCurrentPlans')+'return portablePlans')();
+for(const v of [undefined,null,16,'Unknown','bad']) {
+ const x=p({farm:{difficulty:v,Normal:{Town:false,Other:true,Bad:'false'},Elite:{Town:true},Ultimate:{Town:false}}},[],[],['Town','Other','Bad']);
+ assert.equal(Object.hasOwn(x.farm,'difficulty'),false);
+ assert.deepEqual(x.farm.Normal,{Town:false,Other:true});
+ assert.deepEqual(x.farm.Elite,{Town:true});assert.deepEqual(x.farm.Ultimate,{Town:false});
+}
+for(const difficulty of ['Normal','Veteran','Elite','Ultimate']){
+ const x=p({farm:{difficulty,Normal:{Town:false}}},[],[],['Town']);
+ assert.equal(x.farm.difficulty,difficulty);assert.equal(x.farm.Normal.Town,false);
+ assert.deepEqual(p(JSON.parse(JSON.stringify(x)),[],[],['Town']),x);
+}
+assert.match(js,/farm:readFarmAccessState\(\)\.value/);
+assert.doesNotMatch(extract('portableCurrentPlans','profileExport'),/farm:farmAccess\(\)/);
 }
