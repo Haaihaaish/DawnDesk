@@ -379,3 +379,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.12 — unified encounter UI and contextual review
 2091 adapter assertions; 577543 bytes. Unified explicit scenario accessible inside prepared simultaneous summon schedule. Explicit per-variant lifecycle, target mitigation and assumed all-pet percentage; clears results on input changes and clears prepared plan on target invalidation. Contextual calibration match count surfaced on observation analysis; no automatic application. Partial direct summon damage only, native browser interactions and Windows QA pending. RC17 and main untouched.
+
+
+## v1.1.0-dev.13 — opt-in evidence-assisted scenario inputs
+2102 adapter assertions; 580300 bytes. Explicit user actions copy unique raw cooldown candidates, assume full reported capacity for single resolved variants, or copy reported aggregate All pet percentage. No automatic variant split, no inferred attack cadence, no verified gear total or boss stat. Existing nonblank timing/bonus fields preserved; zero populations may be intentionally excluded and require review. Native QA pending. RC17 and main untouched.
