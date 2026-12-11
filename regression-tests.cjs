@@ -1978,3 +1978,14 @@ assert.equal(f.craftingStock([{location:'Inventory bag 1',index:0,fields:{basena
 assert.equal(f.craftingStock([{location:'Inventory bag 1',index:0,fields:{basename:m}}]).stock[m],undefined);
 assert.match(js,/craftPlannerMarkup\(x.record\)/);
 }
+
+{
+const f=new Function(extract('craftingRecordKey','craftingStock')+extract('farmGraphRows','farmGraphControl')+'return farmGraphRows')();
+const key='records/items/test.dbr',table='records/items/loot/test.dbr',enemy='records/creatures/enemies/boss&quest/test.dbr';
+const a={source:table,target:key,layer:'base',role:'loot-entry',field:'lootName1',ordinal:0};
+const b={source:enemy,target:table,layer:'gdx3',role:'enemy-loot-reference',field:'lootTable1',ordinal:0};
+const data={available:true,record:key,chains:[[a],[a,b],[a,b],[a,{...b,target:key}],[a,{...b,layer:'crucible1'}],[a,{...b,source:key}]]};
+const rows=f(data,key);assert.equal(rows.length,2);assert.equal(rows[1].label,'Enemy-linked loot reference');assert.equal(rows[1].verified,false);
+assert.equal(f(data,table).length,0);assert.equal(f({...data,available:false},key).length,0);
+assert.match(js,/farmGraphControl\(r.record\)/);assert.match(js,/farmGraphControl\(v.record\)/);assert.match(js,/rows\(p.needed,true\)/);
+}
