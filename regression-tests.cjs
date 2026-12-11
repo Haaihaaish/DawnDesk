@@ -2223,8 +2223,18 @@ const rec=(id,display='Skill',cls='Skill_Modifier',layer='base')=>({id,display,c
 const make=(i,n)=>{const prefix='records/skills/playerclass'+String(i+1).padStart(2,'0')+'/',id=prefix+'skill'+n+'.dbr',root=rec(id,'Skill '+n);
 return {skillId:id,listSlot:n+1,root,skillLevelSlotRaw:'0',classPanelButtons:i===9&&n>=35?[]:[{...rec('records/ui/skills/class'+i+'/skill'+n+'.dbr'),x:246,y:319}],linkedFieldEvidence:[{...root,candidateLinks:{},normalCapRaw:12,ultimateCapRaw:22,milestoneTierRaw:3,masteryLevelRequiredRaw:0}],capEvidenceCandidateId:id,requiredMasteryPoints:1,prerequisiteSkillIds:[],firstRankLegalVerified:true}};
 const data={schema:1,candidate:api.masteryDiscoveryCommit,masteryCount:10,masteries:api.masteryExpected.map(([mastery,count],i)=>{const rows=Array.from({length:count},(_,n)=>make(i,n));return {mastery,rows,masteryTraining:rows[0].root,tree:rec('records/skills/playerclass'+String(i+1).padStart(2,'0')+'/tree.dbr')}})};
+// Real audit includes five repeated root identities across eight extra slots.
+for(const [i,groups] of [[1,[[12,17,28]]],[3,[[22,24,26]]],[6,[[13,28]]],[9,[[13,17,20],[15,24]]]]){
+ for(const group of groups){
+  const rows=data.masteries[i].rows,root=rows[group[0]];
+  for(const j of group.slice(1))rows[j]={...root,listSlot:j+1};
+ }
+}
 const g=api.masteryDiscoveryParse(data);
-assert.equal(g.length,10);assert.equal(g.reduce((n,x)=>n+x.rows.length,0),333);assert.equal(g.reduce((n,x)=>n+x.uniqueButtons,0),329);
+assert.equal(g.length,10);assert.equal(g.reduce((n,x)=>n+x.treeRows,0),333);assert.equal(g.reduce((n,x)=>n+x.rows.length,0),325);assert.equal(g.reduce((n,x)=>n+x.panelRows,0),329);assert.equal(g.reduce((n,x)=>n+x.uniqueButtons,0),321);
+assert.deepEqual(g[1].rows.find(x=>x.slot===13).slots,[13,18,29]);
+const conflicting=JSON.parse(JSON.stringify(data));conflicting.masteries[1].rows[17].linkedFieldEvidence[0].normalCapRaw=99;
+let rejected=false;try{api.masteryDiscoveryParse(conflicting)}catch(e){rejected=/Conflicting repeated/.test(e.message)}assert.equal(rejected,true);
 assert.equal(g[7].rows.length,32);assert.equal(g[2].rows.length,31);
 const row=g[7].rows[1];assert.equal(row.requiredMasteryPoints,null);assert.equal(row.prerequisiteSkillIds,null);assert.equal(row.firstRankLegalVerified,false);
 assert.equal(row.cap.normalCapRaw,12);assert.equal(row.cap.ultimateCapRaw,22);

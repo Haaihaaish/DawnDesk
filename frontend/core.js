@@ -1527,16 +1527,26 @@ function masteryDiscoveryParse(data){
   if(matches.length!==1||!Array.isArray(matches[0].rows)||matches[0].rows.length!==count)throw Error('Missing or ambiguous '+name+' tree.');
   const m=matches[0],prefix='records/skills/playerclass'+String(i+1).padStart(2,'0')+'/',training=masteryDiscoveryRecord(m.masteryTraining),tree=masteryDiscoveryRecord(m.tree);
   if(!training||!tree||!training.id.startsWith(prefix)||!tree.id.startsWith(prefix))throw Error('Invalid '+name+' tree identity.');
-  const rows=[],slots=new Set();
+  const rows=[],slots=new Set(),byId=new Map();let panelRows=0;
   for(const raw of m.rows){
    const row=masteryDiscoveryRow(raw);
-   if(!row||!row.id.startsWith(prefix)||seen.has(row.id)||slots.has(row.slot))throw Error('Invalid or duplicate '+name+' tree row.');
-   seen.add(row.id);slots.add(row.slot);rows.push(row);
+   if(!row||!row.id.startsWith(prefix)||slots.has(row.slot))throw Error('Invalid or duplicate '+name+' tree slot.');
+   slots.add(row.slot);if(row.buttons.length===1)panelRows++;
+   const existing=byId.get(row.id);
+   const signature=JSON.stringify({...row,slot:null});
+   if(existing){
+    if(existing.signature!==signature)throw Error('Conflicting repeated '+name+' tree identity.');
+    existing.row.slots.push(row.slot);
+   }else{
+    if(seen.has(row.id))throw Error('Cross-mastery identity conflict.');
+    seen.add(row.id);row.slots=[row.slot];byId.set(row.id,{row,signature});rows.push(row);
+   }
   }
-  if(rows.filter(x=>x.id===training.id).length!==1)throw Error('Missing mastery training identity.');
-  groups.push({name,training,tree,rows,uniqueButtons:rows.filter(x=>x.buttons.length===1).length});
+  if(!byId.has(training.id))throw Error('Missing mastery training identity.');
+  groups.push({name,training,tree,rows,treeRows:slots.size,panelRows,uniqueButtons:rows.filter(x=>x.buttons.length===1).length});
  }
- if(groups.reduce((n,g)=>n+g.uniqueButtons,0)!==329)throw Error('Unexpected panel identity coverage.');
+ if(groups.reduce((n,g)=>n+g.panelRows,0)!==329)throw Error('Unexpected panel row coverage.');
+ if(groups.reduce((n,g)=>n+g.rows.length,0)!==325)throw Error('Unexpected distinct skill identity coverage.');
  return groups;
 }
 function masteryReportMatches(group,rows){
@@ -1583,9 +1593,9 @@ function masteryEvidenceMarkup(d){
  if(!masteryEvidence)return buttons+'<p class="muted">Optional local file: complete-index/mastery-discovery.json. Existing point planner is unchanged.</p>';
  const g=masteryEvidenceGroup(d),q=masteryEvidenceQuery.trim().toLowerCase(),report=masteryReportMatches(g,rankEvidence(d)),bar=masteryBarEvidence(d,g.name);
  const rows=g.rows.filter(x=>(!q||[x.name,x.id,x.cap.id].some(v=>v.toLowerCase().includes(q)))&&(masteryEvidenceFilter==='All'||(masteryEvidenceFilter==='Panel matches'?x.buttons.length===1:x.buttons.length!==1)));
- return buttons+'<div class="readiness"><div><b>10</b><small>Masteries</small></div><div><b>333</b><small>Tree records</small></div><div><b>329</b><small>Unique panel matches</small></div><div><b>0</b><small>Verified first-rank rules</small></div></div><div class="filters"><label>Mastery<select onchange="masteryEvidenceClass=this.value;paintMasteryEvidence()">'+opts(masteryEvidence.map(x=>x.name),g.name)+'</select></label><label>Record type<select onchange="masteryEvidenceFilter=this.value;paintMasteryEvidence()">'+opts(['All','Panel matches','Tree-only / ambiguous'],masteryEvidenceFilter)+'</select></label></div><label for="masteryEvidenceQuery">Find a tree record</label><input id="masteryEvidenceQuery" value="'+esc(masteryEvidenceQuery)+'" oninput="masteryEvidenceQuery=this.value;paintMasteryEvidence(true)" placeholder="Skill name or exact path"><p>'+esc(g.name)+' · '+g.rows.length+' tree rows · '+g.uniqueButtons+' unique panel matches · '+esc(bar.issue||('Reported mastery investment: '+bar.points))+'</p><p class="muted">Rank caps and tier numbers are raw candidate fields, not legal allocation limits. No parent edges inferred from UI positions, wrapper references or names. Name-linked character ranks are diagnostic only.</p><div class="mastery-evidence-grid">'+rows.map(x=>{
+ return buttons+'<div class="readiness"><div><b>10</b><small>Masteries</small></div><div><b>333</b><small>Tree slots</small></div><div><b>325</b><small>Distinct skill identities</small></div><div><b>321</b><small>Distinct panel matches</small></div><div><b>0</b><small>Verified first-rank rules</small></div></div><div class="filters"><label>Mastery<select onchange="masteryEvidenceClass=this.value;paintMasteryEvidence()">'+opts(masteryEvidence.map(x=>x.name),g.name)+'</select></label><label>Record type<select onchange="masteryEvidenceFilter=this.value;paintMasteryEvidence()">'+opts(['All','Panel matches','Tree-only / ambiguous'],masteryEvidenceFilter)+'</select></label></div><label for="masteryEvidenceQuery">Find a tree record</label><input id="masteryEvidenceQuery" value="'+esc(masteryEvidenceQuery)+'" oninput="masteryEvidenceQuery=this.value;paintMasteryEvidence(true)" placeholder="Skill name or exact path"><p>'+esc(g.name)+' · '+g.treeRows+' tree slots · '+g.rows.length+' distinct records · '+g.uniqueButtons+' unique panel matches · '+esc(bar.issue||('Reported mastery investment: '+bar.points))+'</p><p class="muted">Rank caps and tier numbers are raw candidate fields, not legal allocation limits. No parent edges inferred from UI positions, wrapper references or names. Name-linked character ranks are diagnostic only.</p><div class="mastery-evidence-grid">'+rows.map(x=>{
  const match=report.get(x.id);
- return '<details class="farm-card"><summary><strong>'+esc(x.name)+'</strong><small> · '+(x.id===g.training.id?'Mastery training':x.buttons.length===1?'Unique panel match':'Tree-only / ambiguous')+'</small></summary><p>'+esc(x.root.class)+' · '+esc(x.root.layer)+'</p><p>Raw normal / ultimate cap: '+esc(x.cap.normalCapRaw??'Unknown')+' / '+esc(x.cap.ultimateCapRaw??'Unknown')+' · candidate tier '+esc(x.cap.milestoneTierRaw??'Unknown')+'</p><p>'+ (match?'Unique mastery/name report match: saved '+esc(match.saved??'Unknown')+' · reported '+esc(match.rank)+' · gear '+esc(match.gear??'Unknown'):'No unique named character report match; not assumed unlearned.')+'</p><p>Required mastery points: unknown · parent prerequisites: unknown · first-rank legality: unverified</p><small>Tree root: '+esc(x.id)+'</small><small>Cap source: '+esc(x.cap.id)+'</small>'+x.links.map(l=>'<div class="mastery-link"><small>'+esc(l.id)+' · '+esc(l.layer)+'</small>'+l.references.map(e=>'<small>'+esc(e.field)+' → '+esc(e.target)+'</small>').join('')+'</div>').join('')+x.buttons.map(b=>'<small>UI evidence: '+esc(b.id)+' · x '+b.x+' / y '+b.y+'</small>').join('')+'</details>';
+ return '<details class="farm-card"><summary><strong>'+esc(x.name)+'</strong><small> · '+(x.id===g.training.id?'Mastery training':x.buttons.length===1?'Unique panel match':'Tree-only / ambiguous')+'</small></summary><p>'+esc(x.root.class)+' · '+esc(x.root.layer)+'</p><p>Raw normal / ultimate cap: '+esc(x.cap.normalCapRaw??'Unknown')+' / '+esc(x.cap.ultimateCapRaw??'Unknown')+' · candidate tier '+esc(x.cap.milestoneTierRaw??'Unknown')+'</p><p>'+ (match?'Unique mastery/name report match: saved '+esc(match.saved??'Unknown')+' · reported '+esc(match.rank)+' · gear '+esc(match.gear??'Unknown'):'No unique named character report match; not assumed unlearned.')+'</p><p>Required mastery points: unknown · parent prerequisites: unknown · first-rank legality: unverified</p><small>Tree root: '+esc(x.id)+' · slot(s): '+esc(x.slots.join(', '))+'</small><small>Cap source: '+esc(x.cap.id)+'</small>'+x.links.map(l=>'<div class="mastery-link"><small>'+esc(l.id)+' · '+esc(l.layer)+'</small>'+l.references.map(e=>'<small>'+esc(e.field)+' → '+esc(e.target)+'</small>').join('')+'</div>').join('')+x.buttons.map(b=>'<small>UI evidence: '+esc(b.id)+' · x '+b.x+' / y '+b.y+'</small>').join('')+'</details>';
  }).join('')+'</div>'+(!rows.length?'<p>No matching tree records.</p>':'')+'<p class="muted">No automatic allocation, refund, breakpoint or combat-value calculation enabled by this discovery.</p>';
 }
 function paintMasteryEvidence(keepFocus=false){
