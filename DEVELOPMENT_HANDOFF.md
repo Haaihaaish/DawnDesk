@@ -383,3 +383,14 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.13 — opt-in evidence-assisted scenario inputs
 2102 adapter assertions; 580300 bytes. Explicit user actions copy unique raw cooldown candidates, assume full reported capacity for single resolved variants, or copy reported aggregate All pet percentage. No automatic variant split, no inferred attack cadence, no verified gear total or boss stat. Existing nonblank timing/bonus fields preserved; zero populations may be intentionally excluded and require review. Native QA pending. RC17 and main untouched.
+
+
+## v1.1.0-dev.14-QA — consolidated development candidate (not stable)
+2116 adapter assertions; 581651 bytes. Population fill preserves intentionally edited zero counts; repeatability review compares matching observation sets independently without pooling cross-session gaps. Syntax and adapter pass only. Native Windows, browser and actual gameplay validation pending. RC17 and main untouched.
+
+### Independent QA gates
+- Fetch exact candidate commit; rebuild frontend and compare bytes; native Node regression suite; Python self-test in clean and installed environments.
+- Isolated copy of actual character reports and cached combat models. No production updater, database extraction or blueprint actions. Verify paired rank/attack comparisons, prepared encounter, optional fill, untouched vs manually edited zero, stale-result invalidation, explicit unified scenario (including missing damage/defence/timing), and responsive layouts.
+- Test legacy and context-bound observation storage, mismatches, duplicates, per-set repeatability, corrupt storage protection. Confirm no automatic application or verified DPS claim.
+- Controlled gameplay only with user participation: isolated source, exact rank, loadout, target, difficulty and game version; repeat observed landed-hit sets. Keep actual cadence, effective boss stats, uptime and whole-army DPS unverified until evidence supports them.
+- Report PASS/FAIL separately for software integration, actual gameplay calibration and physical phone. Hold stable release and do not merge; RC17 physical iPhone gate remains separate.
