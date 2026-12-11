@@ -2,7 +2,7 @@
 import re, tempfile, subprocess, time, sys
 from pathlib import Path
 
-VERSION = "0.99"
+VERSION = "1.00"
 
 def configure_workspace(app):
     import os
@@ -850,6 +850,72 @@ def mastery_discovery(app):
     except (OSError,ValueError,TypeError):
         return {"available":False,"note":"Optional audited discovery missing or unreadable. Choose the original file on desktop or place it at complete-index/mastery-discovery.json."}
 
+# Raw array inspection only. A matching length is a candidate rank axis, not
+# proof that all fields, linked buffs, or pet bodies use the player's skill rank.
+SKILL_CURVE_FIELD = re.compile(r"^(?:petLimit|skill(?:CooldownTime|ManaCost(?:Reduction)?|ActiveDuration|TargetRadius|MaxLevel|UltimateLevel|MasteryLevelRequired|Tier)|spawnObjectWeights\d*|(?:pet|character|offensive|defensive|retaliation)[A-Za-z0-9_]{1,90})$")
+
+def skill_curve_fields(blob):
+    import zlib,json,math
+    if not isinstance(blob,bytes) or len(blob)>512*1024:raise ValueError("Unsupported compressed record")
+    decoder=zlib.decompressobj()
+    raw=decoder.decompress(blob,2*1024*1024+1)
+    if len(raw)>2*1024*1024 or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:raise ValueError("Unsupported compressed record")
+    rows=json.loads(raw)
+    if not isinstance(rows,list) or len(rows)>4096:raise ValueError("Unsupported raw field shape")
+    found={};duplicates=set()
+    for row in rows:
+        if not isinstance(row,list) or len(row)!=3 or not isinstance(row[0],str):raise ValueError("Unsupported raw field row")
+        field,code,value=row
+        if not SKILL_CURVE_FIELD.fullmatch(field):continue
+        if field in found or field in duplicates:
+            found.pop(field,None);duplicates.add(field);continue
+        # Store presence before validating the value so an invalid duplicate
+        # cannot disappear and leave the other occurrence falsely unique.
+        found[field]=None
+        scalar=not isinstance(value,list);values=[value] if scalar else value
+        if not values or len(values)>256 or any(type(x) not in (int,float) or not math.isfinite(x) or abs(x)>1e12 for x in values):continue
+        found[field]={"field":field,"shape":"scalar" if scalar else "array","values":values}
+    fields=[x for _,x in sorted(found.items()) if x is not None]
+    return {"fields":fields[:160],"duplicateFields":sorted(duplicates),"truncated":len(fields)>160}
+
+def skill_curve_read(db,expected):
+    key=expected["id"]
+    rows=db.execute("""SELECT s.layer,s.rawHash,s.rawFieldsZ FROM effective e JOIN source s
+        ON s.key=e.key AND s.layer=e.layer WHERE e.key=? AND s.layer IN ('base','gdx1','gdx2','gdx3') LIMIT 2""",(key,)).fetchall()
+    if len(rows)!=1:return {"id":key,"status":"Ambiguous identity" if rows else "Record missing"}
+    layer,rawhash,blob=rows[0]
+    if layer!=expected["layer"] or rawhash!=expected["rawRecordHash"]:return {"id":key,"status":"Audit identity changed"}
+    try:parsed=skill_curve_fields(blob)
+    except (ValueError,TypeError,OverflowError,UnicodeError):return {"id":key,"status":"Unsupported raw record"}
+    except Exception:return {"id":key,"status":"Unreadable compressed record"}
+    return {"id":key,"layer":layer,"hash":rawhash,"status":"Read",**parsed}
+
+def mastery_skill_curves(app,key):
+    import sqlite3
+    from contextlib import closing
+    unavailable=lambda note:{"available":False,"record":key,"note":note}
+    if not isinstance(key,str) or len(key)>250 or not re.fullmatch(r"records/skills/playerclass\d{2}/[a-z0-9_./@%&() -]+\.dbr",key) or any(x in ("",".","..") for x in key.split("/")):return unavailable("Invalid exact mastery skill identity.")
+    evidence=mastery_discovery(app)
+    if not evidence.get("available"):return unavailable("Place Friday's exact discovery file at complete-index/mastery-discovery.json for local curve verification.")
+    matches=[row for group in evidence["discovery"]["masteries"] for row in group["rows"] if row["skillId"]==key]
+    if not matches:return unavailable("Skill is not in the audited mastery tree.")
+    first=matches[0]
+    if any({k:v for k,v in x.items() if k!="listSlot"}!={k:v for k,v in first.items() if k!="listSlot"} for x in matches):return unavailable("Conflicting tree evidence.")
+    expected=first["linkedFieldEvidence"]
+    if not 1<=len(expected)<=16:return unavailable("Unsupported linked record count.")
+    path=app.ROOT/"complete-index"/"grimdawn-index.sqlite"
+    if not path.is_file():return unavailable("Optional complete index is missing.")
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
+            db.execute("PRAGMA query_only=ON")
+            db.execute("PRAGMA trusted_schema=OFF")
+            deadline=time.monotonic()+2
+            db.set_progress_handler(lambda:int(time.monotonic()>deadline),1000)
+            db.execute("BEGIN")
+            records=[skill_curve_read(db,x) for x in expected]
+        return {"available":True,"schema":1,"record":key,"audit":MASTERY_DISCOVERY_SHA,"records":records,"verifiedRankAxis":False,"verifiedPrerequisites":False}
+    except (sqlite3.Error,OSError,ValueError):return unavailable("Local curve query unavailable or index schema unsupported.")
+
 def skill_index(app):
     return read_json_file(app.ROOT/"skill-index.json",{})
 
@@ -1633,6 +1699,9 @@ def live_update_handler(app, updater=None):
             if path== '/api/skill-status':return self.send(skill_status(app))
             if path== '/api/skill-index':return self.send(skill_index(app))
             if path== '/api/mastery-discovery':return self.send(mastery_discovery(app))
+            if path== '/api/mastery-skill-curves':
+                from urllib.parse import parse_qs
+                return self.send(mastery_skill_curves(app,parse_qs(urlparse(self.path).query).get('record',[''])[0]))
             if path== '/api/database-health':return self.send(database_health(app))
             if path== '/api/auxiliary-item-index':return self.send(read_json_file(app.ROOT/'auxiliary-item-index.json',{}))
             if path== '/api/blueprint-status':return self.send(blueprint_status(app))
@@ -1971,6 +2040,30 @@ if __name__=="__main__":
             target=Path(root)/"complete-index";target.mkdir()
             (target/"mastery-discovery.json").write_text("{}")
             assert not mastery_discovery(fixture_app)["available"]
+            assert not mastery_skill_curves(fixture_app,"records/skills/playerclass08/summon_skeleton2.dbr")["available"]
+        import zlib,json,sqlite3
+        from contextlib import closing
+        curve_rows=[["petLimit",1,[1,1,2]],["skillCooldownTime",2,[-2.0,-3.0,-3.7]],["skillManaCost",2,0],["characterLife",2,[1,2]],["characterLife",2,[3,4]],["spawnObjectWeights",1,[0,15,25]],["petBad",1,[True]],["petEmpty",1,[]]]
+        blob=zlib.compress(json.dumps(curve_rows).encode())
+        fields=skill_curve_fields(blob)
+        assert fields["duplicateFields"]==["characterLife"]
+        assert {f["field"]:f["values"] for f in fields["fields"]}=={"petLimit":[1,1,2],"skillCooldownTime":[-2.0,-3.0,-3.7],"skillManaCost":[0],"spawnObjectWeights":[0,15,25]}
+        assert next(f for f in fields["fields"] if f["field"]=="skillManaCost")["shape"]=="scalar"
+        for bad_blob in (b"bad",zlib.compress(b"{}"),zlib.compress(b"x"*(2*1024*1024+1)),blob+b"trailing"):
+            try:skill_curve_fields(bad_blob)
+            except Exception:pass
+            else:raise AssertionError("Malformed curve payload accepted")
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript("CREATE TABLE effective(key,layer);CREATE TABLE source(key,layer,rawHash,rawFieldsZ);")
+            key="records/skills/playerclass08/summon_skeleton2.dbr";h="a"*64
+            db.execute("INSERT INTO effective VALUES(?,?)",(key,"gdx1"))
+            db.execute("INSERT INTO source VALUES(?,?,?,?)",(key,"gdx1",h,blob))
+            identity={"id":key,"layer":"gdx1","rawRecordHash":h}
+            assert skill_curve_read(db,identity)["status"]=="Read"
+            assert skill_curve_read(db,{**identity,"rawRecordHash":"b"*64})["status"]=="Audit identity changed"
+            assert skill_curve_read(db,{**identity,"layer":"base"})["status"]=="Audit identity changed"
+            db.execute("INSERT INTO effective VALUES(?,?)",(key,"gdx1"))
+            assert skill_curve_read(db,identity)["status"]=="Ambiguous identity"
         with tempfile.TemporaryDirectory() as root:
             save=Path(root)/"player.gdc"
             monitor=QuestSyncMonitor();calls=[]

@@ -2249,3 +2249,28 @@ assert.equal(api.masteryReportMatches(g[7],[...reports,reports[0]]).get(row.id),
 assert.equal(api.masteryReportMatches(g[7],[]).get(row.id),null);
 assert.match(js,/Mastery intelligence evidence/);assert.match(js,/crypto\.subtle\.digest/);assert.match(js,/First rank blocked/);
 }
+
+{
+const api=new Function('masteryDiscoverySHA',extract('masteryCurveValidate','masteryCurveMarkup')+'return {masteryCurveValidate,masteryCurveDelta,masteryCurveBreakpoints,masteryCurveAxis}')('audit');
+const id='records/skills/playerclass08/summon_skeleton2.dbr',row={id,links:[{id,layer:'gdx1',hash:'a'.repeat(64),normalCapRaw:12,ultimateCapRaw:22}]};
+const raw={id,layer:'gdx1',hash:'a'.repeat(64),status:'Read',fields:[{field:'petLimit',shape:'array',values:[1,1,2]},{field:'skillCooldownTime',shape:'array',values:[-2,-3,-3.7]},{field:'skillManaCost',shape:'scalar',values:[0]}],duplicateFields:[],truncated:false};
+const payload={available:true,schema:1,audit:'audit',record:id,records:[raw],verifiedRankAxis:false,verifiedPrerequisites:false};
+assert.equal(api.masteryCurveValidate(payload,row)[0].fields.length,3);
+assert.equal(api.masteryCurveValidate({...payload,record:'wrong'},row),null);
+assert.equal(api.masteryCurveValidate({...payload,verifiedRankAxis:true},row),null);
+assert.equal(api.masteryCurveValidate({...payload,records:[{...raw,hash:'b'.repeat(64)}]},row),null);
+assert.equal(api.masteryCurveValidate({...payload,records:[{...raw,fields:[raw.fields[0],raw.fields[0]]}]},row),null);
+assert.equal(api.masteryCurveValidate({...payload,records:[{...raw,fields:[{field:'petLimit',shape:'array',values:[1,NaN]}]}]},row),null);
+assert.equal(api.masteryCurveValidate({...payload,records:[{...raw,duplicateFields:['petLimit']}]},row),null);
+assert.equal(api.masteryCurveValidate({...payload,records:[{id,status:'Record missing'}]},row)[0].status,'Record missing');
+assert.deepEqual(api.masteryCurveDelta([1,1,2],2),{before:1,after:2,delta:1});
+assert.deepEqual(api.masteryCurveDelta([-2,-3,-3.7],2),{before:-3,after:-3.7,delta:-0.7});
+assert.equal(api.masteryCurveDelta([1,2],2),null);
+assert.equal(api.masteryCurveDelta([1,2],0),null);
+assert.deepEqual(api.masteryCurveBreakpoints([1,1,2,2,3]),[3,5]);
+assert.deepEqual(api.masteryCurveBreakpoints([0,0,0]),[]);
+assert.match(api.masteryCurveAxis(raw.fields[2],row.links[0]),/Scalar/);
+assert.match(api.masteryCurveAxis({shape:'array',values:Array(22).fill(1)},{ultimateCap:22}),/candidate rank axis only/);
+assert.match(api.masteryCurveAxis(raw.fields[0],{ultimateCap:22}),/unresolved/);
+assert.match(js,/masteryCurvePanel\(x\)/);assert.match(js,/mastery-skill-curves\?record=/);
+}

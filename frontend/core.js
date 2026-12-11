@@ -1587,6 +1587,80 @@ function masteryEvidenceGroup(d){
  const classes=new Set((d?.character?.masteries||[]).map(x=>String(x.name).toLowerCase()));
  return masteryEvidence.find(g=>g.name===masteryEvidenceClass)||masteryEvidence.find(g=>classes.has(g.name.toLowerCase()))||masteryEvidence[0];
 }
+function masteryCurveValidate(payload,row){
+ if(!payload?.available||payload.schema!==1||payload.audit!==masteryDiscoverySHA||payload.record!==row.id||payload.verifiedRankAxis!==false||payload.verifiedPrerequisites!==false||!Array.isArray(payload.records)||payload.records.length!==row.links.length)return null;
+ const out=[],seen=new Set();
+ for(const record of payload.records){
+  const source=row.links.find(x=>x.id===record?.id);
+  if(!source||seen.has(source.id))return null;seen.add(source.id);
+  if(record.status!=='Read'){
+   if(!['Ambiguous identity','Record missing','Audit identity changed','Unsupported raw record','Unreadable compressed record'].includes(record.status))return null;
+   out.push({id:source.id,status:record.status});continue;
+  }
+  if(record.layer!==source.layer||record.hash!==source.hash||!Array.isArray(record.fields)||record.fields.length>160||!Array.isArray(record.duplicateFields)||record.duplicateFields.length>4096||typeof record.truncated!=='boolean')return null;
+  const names=new Set(),fields=[];
+  for(const f of record.fields){
+   if(typeof f?.field!=='string'||!/^[a-zA-Z][a-zA-Z0-9_]{0,100}$/.test(f.field)||names.has(f.field)||!['scalar','array'].includes(f.shape)||!Array.isArray(f.values)||!f.values.length||f.values.length>256||f.shape==='scalar'&&f.values.length!==1||f.values.some(x=>typeof x!=='number'||!Number.isFinite(x)||Math.abs(x)>1e12))return null;
+   names.add(f.field);fields.push({...f});
+  }
+  if(record.duplicateFields.some(x=>typeof x!=='string'||x.length>120||names.has(x)))return null;
+  out.push({id:source.id,layer:source.layer,status:'Read',fields,duplicateFields:record.duplicateFields,truncated:record.truncated,normalCap:source.normalCapRaw,ultimateCap:source.ultimateCapRaw});
+ }
+ return out;
+}
+function masteryCurveDelta(values,entry){
+ if(!Array.isArray(values)||!Number.isInteger(entry)||entry<1||entry>=values.length||!Number.isFinite(values[entry-1])||!Number.isFinite(values[entry]))return null;
+ const before=values[entry-1],after=values[entry];
+ return {before,after,delta:Number((after-before).toPrecision(10))};
+}
+function masteryCurveBreakpoints(values){
+ if(!Array.isArray(values)||values.length<2)return [];
+ return values.flatMap((v,i)=>i>0&&Number.isFinite(v)&&Number.isFinite(values[i-1])&&v!==values[i-1]?[i+1]:[]);
+}
+function masteryCurveAxis(field,record){
+ if(field.shape==='scalar')return 'Scalar raw field; no rank curve';
+ if(field.values.length>1&&field.values.length===record.ultimateCap)return 'Length matches raw ultimate cap · candidate rank axis only';
+ if(field.values.length>1&&field.values.length===record.normalCap)return 'Length matches raw normal cap · candidate rank axis only';
+ return 'Array entry axis unresolved';
+}
+const masteryCurvePanels=new WeakMap();
+function masteryCurveMarkup(records,entry){
+ return '<p class="muted">Raw database entry comparison; one-based array positions, not confirmed effective skill ranks. Changes are field-local, never summed across wrappers or linked effects. Zero and negative values are preserved.</p>'+records.map(r=>{
+ if(r.status!=='Read')return '<p>'+esc(r.id)+' · '+esc(r.status)+'</p>';
+ return '<details open><summary>'+esc(r.id.split('/').pop())+' · '+esc(r.layer)+' · '+r.fields.length+' numeric fields</summary><small>'+esc(r.id)+'</small>'+(r.duplicateFields.length?'<p>Duplicate fields withheld: '+esc(r.duplicateFields.join(', '))+'</p>':'')+(r.truncated?'<p>Field display limited.</p>':'')+(!r.fields.length?'<p>No supported numeric fields.</p>':'')+'<div class="scroll"><table class="delta-table"><thead><tr><th>Raw field / axis</th><th>Entry '+entry+'</th><th>Entry '+(entry+1)+'</th><th>Raw change</th></tr></thead><tbody>'+r.fields.map(f=>{
+ const delta=f.shape==='array'?masteryCurveDelta(f.values,entry):null;
+ return '<tr><td>'+esc(f.field)+'<small class="curve-note">'+esc(masteryCurveAxis(f,r))+'</small>'+(f.shape==='array'?'<details><summary>'+f.values.length+' entries</summary><small>'+esc(f.values.join(', '))+'</small><small class="curve-note">Changes at entries: '+esc(masteryCurveBreakpoints(f.values).join(', ')||'None')+'</small></details>':'')+'</td><td>'+esc(f.shape==='scalar'?f.values[0]:f.values[entry-1]??'—')+'</td><td>'+esc(delta?.after??'—')+'</td><td>'+esc(delta?((delta.delta>0?'+':'')+delta.delta):'—')+'</td></tr>';
+ }).join('')+'</tbody></table></div></details>';
+ }).join('')+'<p class="muted">Mastery thresholds, parent requirements, actual summon limit, final cooldown, refund legality and marginal combat benefit remain unverified.</p>';
+}
+function masteryCurveEntry(input){
+ const host=input.closest('.mastery-curve-panel'),state=masteryCurvePanels.get(host);
+ if(!state)return;
+ const entry=Number(input.value);
+ if(Number.isInteger(entry)&&entry>=1&&entry<=state.max)host.querySelector('.mastery-curve-body').innerHTML=masteryCurveMarkup(state.records,entry);
+}
+async function masteryCurveLoad(button){
+ const host=button.closest('.mastery-curve-panel'),key=button.dataset.record,row=masteryEvidence?.flatMap(g=>g.rows).find(x=>x.id===key);
+ if(!host||!row||mobileMode()||button.disabled)return;
+ button.disabled=true;host.querySelector('.mastery-curve-body').textContent='Checking exact local record hashes…';
+ try{
+  const res=await fetch('/api/mastery-skill-curves?record='+encodeURIComponent(key),{cache:'no-store'});
+  if(!res.ok)throw Error('Local curve endpoint unavailable.');
+  const payload=await res.json();
+  if(!host.isConnected)return;
+  if(!payload.available)throw Error(payload.note||'Local curve evidence unavailable.');
+  const records=masteryCurveValidate(payload,row);
+  if(!records)throw Error('Curve evidence did not match audited identities.');
+  const max=Math.max(1,...records.flatMap(r=>(r.fields||[]).filter(f=>f.shape==='array').map(f=>f.values.length-1)));
+  masteryCurvePanels.set(host,{records,max});
+  const control=host.querySelector('input');control.max=max;control.value=1;control.disabled=max<=1;control.parentElement.hidden=false;
+  host.querySelector('.mastery-curve-body').innerHTML=masteryCurveMarkup(records,1);
+ }catch(e){if(host.isConnected){masteryCurvePanels.delete(host);host.querySelector('input').parentElement.hidden=true;host.querySelector('.mastery-curve-body').textContent=String(e.message||e)}}
+ finally{button.disabled=false}
+}
+function masteryCurvePanel(row){
+ return '<div class="mastery-curve-panel"><button type="button" data-record="'+esc(row.id)+'" onclick="masteryCurveLoad(this)">Inspect local rank arrays</button><label hidden>Compare adjacent array entries<input type="number" min="1" max="1" value="1" oninput="masteryCurveEntry(this)"></label><div class="mastery-curve-body" aria-live="polite"></div></div>';
+}
 function masteryEvidenceMarkup(d){
  if(mobileMode())return '<p class="muted">The audited mastery evidence explorer is desktop-only in this build. Existing saved-skill views remain available.</p>';
  const buttons='<div class="filters"><button '+(masteryEvidenceBusy?'disabled':'')+' onclick="masteryEvidenceLoad()">Load local audited discovery</button><label class="mastery-file">Or choose original discovery JSON<input type="file" accept=".json,application/json" '+(masteryEvidenceBusy?'disabled':'')+' onchange="if(this.files[0])masteryEvidenceLoad(this.files[0])"></label></div><p role="status">'+esc(masteryEvidenceMessage||'Load Friday’s original JSON from the local backend or choose the file. No game or save writes.')+'</p>';
@@ -1595,8 +1669,8 @@ function masteryEvidenceMarkup(d){
  const rows=g.rows.filter(x=>(!q||[x.name,x.id,x.cap.id].some(v=>v.toLowerCase().includes(q)))&&(masteryEvidenceFilter==='All'||(masteryEvidenceFilter==='Panel matches'?x.buttons.length===1:x.buttons.length!==1)));
  return buttons+'<div class="readiness"><div><b>10</b><small>Masteries</small></div><div><b>333</b><small>Tree slots</small></div><div><b>325</b><small>Distinct skill identities</small></div><div><b>321</b><small>Distinct panel matches</small></div><div><b>0</b><small>Verified first-rank rules</small></div></div><div class="filters"><label>Mastery<select onchange="masteryEvidenceClass=this.value;paintMasteryEvidence()">'+opts(masteryEvidence.map(x=>x.name),g.name)+'</select></label><label>Record type<select onchange="masteryEvidenceFilter=this.value;paintMasteryEvidence()">'+opts(['All','Panel matches','Tree-only / ambiguous'],masteryEvidenceFilter)+'</select></label></div><label for="masteryEvidenceQuery">Find a tree record</label><input id="masteryEvidenceQuery" value="'+esc(masteryEvidenceQuery)+'" oninput="masteryEvidenceQuery=this.value;paintMasteryEvidence(true)" placeholder="Skill name or exact path"><p>'+esc(g.name)+' · '+g.treeRows+' tree slots · '+g.rows.length+' distinct records · '+g.uniqueButtons+' unique panel matches · '+esc(bar.issue||('Reported mastery investment: '+bar.points))+'</p><p class="muted">Rank caps and tier numbers are raw candidate fields, not legal allocation limits. No parent edges inferred from UI positions, wrapper references or names. Name-linked character ranks are diagnostic only.</p><div class="mastery-evidence-grid">'+rows.map(x=>{
  const match=report.get(x.id);
- return '<details class="farm-card"><summary><strong>'+esc(x.name)+'</strong><small> · '+(x.id===g.training.id?'Mastery training':x.buttons.length===1?'Unique panel match':'Tree-only / ambiguous')+'</small></summary><p>'+esc(x.root.class)+' · '+esc(x.root.layer)+'</p><p>Raw normal / ultimate cap: '+esc(x.cap.normalCapRaw??'Unknown')+' / '+esc(x.cap.ultimateCapRaw??'Unknown')+' · candidate tier '+esc(x.cap.milestoneTierRaw??'Unknown')+'</p><p>'+ (match?'Unique mastery/name report match: saved '+esc(match.saved??'Unknown')+' · reported '+esc(match.rank)+' · gear '+esc(match.gear??'Unknown'):'No unique named character report match; not assumed unlearned.')+'</p><p>Required mastery points: unknown · parent prerequisites: unknown · first-rank legality: unverified</p><small>Tree root: '+esc(x.id)+' · slot(s): '+esc(x.slots.join(', '))+'</small><small>Cap source: '+esc(x.cap.id)+'</small>'+x.links.map(l=>'<div class="mastery-link"><small>'+esc(l.id)+' · '+esc(l.layer)+'</small>'+l.references.map(e=>'<small>'+esc(e.field)+' → '+esc(e.target)+'</small>').join('')+'</div>').join('')+x.buttons.map(b=>'<small>UI evidence: '+esc(b.id)+' · x '+b.x+' / y '+b.y+'</small>').join('')+'</details>';
- }).join('')+'</div>'+(!rows.length?'<p>No matching tree records.</p>':'')+'<p class="muted">No automatic allocation, refund, breakpoint or combat-value calculation enabled by this discovery.</p>';
+ return '<details class="farm-card"><summary><strong>'+esc(x.name)+'</strong><small> · '+(x.id===g.training.id?'Mastery training':x.buttons.length===1?'Unique panel match':'Tree-only / ambiguous')+'</small></summary><p>'+esc(x.root.class)+' · '+esc(x.root.layer)+'</p><p>Raw normal / ultimate cap: '+esc(x.cap.normalCapRaw??'Unknown')+' / '+esc(x.cap.ultimateCapRaw??'Unknown')+' · candidate tier '+esc(x.cap.milestoneTierRaw??'Unknown')+'</p><p>'+ (match?'Unique mastery/name report match: saved '+esc(match.saved??'Unknown')+' · reported '+esc(match.rank)+' · gear '+esc(match.gear??'Unknown'):'No unique named character report match; not assumed unlearned.')+'</p><p>Required mastery points: unknown · parent prerequisites: unknown · first-rank legality: unverified</p><small>Tree root: '+esc(x.id)+' · slot(s): '+esc(x.slots.join(', '))+'</small><small>Cap source: '+esc(x.cap.id)+'</small>'+x.links.map(l=>'<div class="mastery-link"><small>'+esc(l.id)+' · '+esc(l.layer)+'</small>'+l.references.map(e=>'<small>'+esc(e.field)+' → '+esc(e.target)+'</small>').join('')+'</div>').join('')+x.buttons.map(b=>'<small>UI evidence: '+esc(b.id)+' · x '+b.x+' / y '+b.y+'</small>').join('')+masteryCurvePanel(x)+'</details>';
+ }).join('')+'</div>'+(!rows.length?'<p>No matching tree records.</p>':'')+'<p class="muted">Raw array changes may be inspected against matching local DBR identities; no verified rank axis, automatic allocation, refund or combat-value calculation.</p>';
 }
 function paintMasteryEvidence(keepFocus=false){
  const node=el('masteryEvidencePanel');if(!node||!S?.data)return;
