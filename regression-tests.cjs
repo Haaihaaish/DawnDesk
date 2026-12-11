@@ -1855,3 +1855,18 @@ assert.deepEqual(api.calibrationStorageState(JSON.stringify({schema:1,entries:[x
 assert.equal(api.calibrationStorageState(JSON.stringify({schema:1,entries:[{...x,conditions:{}}]})).ok,false);
 assert.match(js,/calibrationConditionsMarkup\(\)/);
 }
+
+{
+const f=new Function(extract('unifiedSummonScenario','encounterScheduleMarkup')+extract('summonArmyGroups','summonArmyMarkup')+extract('summonRotationActors','summonRotationMarkup')+extract('combatTimingConstraints','combatObservationStats')+extract('assumedSummonLifecycle','lifecyclePreviewMarkup')+extract('creatureEquipmentScenario','creatureEquipmentMarkup')+extract('combatComponentScenario','combatTimedScenario')+extract('combatDefenceScenario','combatBossScenario')+extract('combatExplicitSchedule','combatRotationDamageScenario')+'return unifiedSummonScenario')();
+const source={id:'a',kind:'pet attack',name:'Skeleton',variant:'warrior',record:'strike',reportedLimit:9,rawTiming:[],components:[{type:'Physical',min:100,max:100}]};
+const id=JSON.stringify(['skeleton','warrior']);
+const action={id:'a',cooldown:2,lock:1,first:0,modifiers:[{id:'gear',scope:'global pet',kind:'percent',type:'All',value:50}]};
+const inputs=[{id,count:2,actions:[action]}],life=[{id,health:100,incoming:25,respawn:2}],assumptions={horizon:10,health:10000,defence:{resists:{Physical:0},reduction:{Physical:0},armour:0,absorption:0}};
+const x=f({sources:[source]},inputs,life,assumptions);
+assert.equal(x.result.total,1200);assert.equal(x.scheduledStarts,8);assert.equal(x.baselineStarts,10);assert.equal(x.verified,false);assert.equal(x.automaticWinner,null);
+assert.equal(f({sources:[source,source]},inputs,life,assumptions),null);
+assert.equal(f({sources:[source]},[{...inputs[0],count:10}],life,assumptions),null);
+assert.equal(f({sources:[source]},inputs,[],assumptions),null);
+assert.equal(f({sources:[source]},inputs,life,{...assumptions,defence:{...assumptions.defence,resists:{}}}),null);
+assert.equal(f({sources:[source]},[{...inputs[0],actions:[{...action,modifiers:undefined}]}],life,assumptions),null);
+}
