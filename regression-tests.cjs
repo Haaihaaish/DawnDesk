@@ -2038,3 +2038,24 @@ const rows=new Function(extract('farmVisibleRows','farmResetView')+'return farmV
 assert.equal(rows([{x:{area:'A',slot:'Head'},status:'Review route'},{x:{area:'B',slot:'Head'},status:'Review route'}],{status:'All',slot:'All',area:'B'},[]).length,1);
 assert.match(js,/farmOwnedPanel\(\)\+card/);assert.match(js,/farmCraftControl\(r.base.record\)/);assert.match(js,/farmCraftControl\(r.record\)/);assert.match(js,/farmAreaFilter/);
 }
+
+{
+const f=new Function(extract('craftingRecordKey','craftingStock')+extract('farmMaterialSnapshot','farmMaterialKey')+'return farmMaterialSnapshot')();
+const key='records/items/test.dbr',recipe='records/items/recipe.dbr';
+const v={schema:1,recipe,pool:'softcore',batches:1,stockUsed:true,expanded:false,created:1,items:[{record:key,quantity:5}]};
+assert.deepEqual(f(null),{ok:true,value:null});assert.deepEqual(f(JSON.stringify(v)),{ok:true,value:v});
+assert.equal(f(JSON.stringify({...v,items:[...v.items,...v.items]})).ok,false);
+assert.equal(f(JSON.stringify({...v,items:[{record:key,quantity:0}]})).ok,false);
+assert.equal(f(JSON.stringify({...v,recipe:'records/../bad.dbr'})).ok,false);
+assert.equal(f(JSON.stringify({...v,pool:'unknown'})).ok,false);
+assert.equal(f('corrupt').ok,false);
+const rows=new Function(extract('farmPlanRows','farmPlanPanel')+'return farmPlanRows')();
+const a={base:{record:key}},b={base:null},c={base:{record:recipe}};
+assert.deepEqual(rows([a,b,c],[key],true),[a]);assert.deepEqual(rows([a,b,c],[],false),[a,b,c]);
+const view=new Function(extract('farmViewName','farmSelectView')+'return farmViewName')();
+assert.equal(view('Materials'),'Materials');assert.equal(view('invalid'),'Equipment');
+assert.match(js,/farmWorkspaceView='Equipment';farmResetView\(\);render/);
+assert.match(js,/Save missing materials to Smart Farming/);
+assert.match(js,/farmMaterialPanel\(true\)/);
+assert.match(js,/farmWorkspaceView==='Blueprints'\)return heading\+recipePanel/);
+}
