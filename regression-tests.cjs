@@ -1857,7 +1857,7 @@ assert.match(js,/calibrationConditionsMarkup\(\)/);
 }
 
 {
-const f=new Function(extract('unifiedSummonScenario','encounterScheduleMarkup')+extract('summonArmyGroups','summonArmyMarkup')+extract('summonRotationActors','summonRotationMarkup')+extract('combatTimingConstraints','combatObservationStats')+extract('assumedSummonLifecycle','lifecyclePreviewMarkup')+extract('creatureEquipmentScenario','creatureEquipmentMarkup')+extract('combatComponentScenario','combatTimedScenario')+extract('combatDefenceScenario','combatBossScenario')+extract('combatExplicitSchedule','combatRotationDamageScenario')+'return unifiedSummonScenario')();
+const f=new Function(extract('unifiedSummonScenario','encounterScheduleMarkup')+extract('summonArmyGroups','summonArmyMarkup')+extract('summonRotationActors','summonRotationMarkup')+extract('combatTimingConstraints','combatObservationStats')+extract('summonAliveAt','lifecyclePreviewMarkup')+extract('creatureEquipmentScenario','creatureEquipmentMarkup')+extract('combatComponentScenario','combatTimedScenario')+extract('combatDefenceScenario','combatBossScenario')+extract('combatExplicitSchedule','combatRotationDamageScenario')+'return unifiedSummonScenario')();
 const source={id:'a',kind:'pet attack',name:'Skeleton',variant:'warrior',record:'strike',reportedLimit:9,rawTiming:[],components:[{type:'Physical',min:100,max:100}]};
 const id=JSON.stringify(['skeleton','warrior']);
 const action={id:'a',cooldown:2,lock:1,first:0,modifiers:[{id:'gear',scope:'global pet',kind:'percent',type:'All',value:50}]};
@@ -1906,4 +1906,23 @@ const x=api.calibrationRepeatability([a,b],'a',c);
 assert.equal(x.sets,2);assert.equal(x.hits,4);assert.deepEqual(x.meanIntervalSpan,{min:1,max:2});assert.deepEqual(x.meanDamageSpan,{min:15,max:35});assert.equal(x.applied,false);assert.equal(x.verified,false);
 assert.equal(api.calibrationRepeatability([a,b],'a',{...c,loadout:'B'}),null);
 assert.match(js,/markSummonPopulationEdited\(this\)/);
+}
+
+{
+const f=new Function(extract('summonAliveAt','lifecyclePreviewMarkup')+'return summonAliveAt')();
+assert.equal(f(.4,.1,.2),false);assert.equal(f(.1,.1,.2),false);assert.equal(f(.3,.1,.2),true);assert.equal(f(.6,.1,.2),true);assert.equal(f(.7,.1,.2),false);assert.equal(f(.399999,.1,.2),true);assert.equal(f(.299999,.1,.2),false);
+const run=new Function(extract('unifiedSummonScenario','encounterScheduleMarkup')+extract('summonArmyGroups','summonArmyMarkup')+extract('summonRotationActors','summonRotationMarkup')+extract('combatTimingConstraints','combatObservationStats')+extract('summonAliveAt','lifecyclePreviewMarkup')+extract('creatureEquipmentScenario','creatureEquipmentMarkup')+extract('combatComponentScenario','combatTimedScenario')+extract('combatDefenceScenario','combatBossScenario')+extract('combatExplicitSchedule','combatRotationDamageScenario')+'return unifiedSummonScenario')();
+const source={id:'a',kind:'pet attack',name:'Skeleton',variant:'warrior',record:'strike',reportedLimit:9,rawTiming:[],components:[{type:'Physical',min:100,max:100}]};
+const id=JSON.stringify(['skeleton','warrior']),inputs=[{id,count:1,actions:[{id:'a',cooldown:.1,lock:.05,first:0,modifiers:[]}]}],life=[{id,health:10,incoming:100,respawn:.2}];
+const x=run({sources:[source]},inputs,life,{horizon:.5,health:10000,defence:{resists:{Physical:0},reduction:{Physical:0},armour:0,absorption:0}});
+assert.equal(x.result.total,200);assert.equal(x.scheduledStarts,2);
+const api=new Function(extract('combatObservationStats','combatCalibrationPanel')+'return {calibrationRepeatability,calibrationEntry,calibrationTrialKey}')();
+const c={character:'Test',loadout:'A',target:'boss.dbr',difficulty:'Veteran',gameVersion:'1.3.1.2',attackRank:'3'};
+const a=api.calibrationEntry('a','first',[{time:0,damage:10},{time:1,damage:20}],null,c),b=api.calibrationEntry('a','second',[{time:100,damage:30},{time:102,damage:40}],null,c);
+assert.equal(api.calibrationRepeatability([a,b,b],'a',c).sets,2);assert.equal(api.calibrationRepeatability([a,b,b],'a',c).hits,4);assert.equal(api.calibrationTrialKey(b),api.calibrationTrialKey({...b,context:'renamed'}));
+assert.match(js,/Identical observation trial already saved/);
+assert.match(js,/currentAttackRank:x\?\.attackRank/);
+assert.match(js,/kind==='farm'\?farmVariants\[n\]/);
+assert.match(js,/farmQuickTitle\(n,x.name/);
+assert.match(js,/farmQuickTitle\(n,r.v.name/);
 }
