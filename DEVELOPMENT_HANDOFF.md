@@ -410,3 +410,7 @@ Branched from validated RC17 5e3a70549a023894be331b31017341c0b6a7c4b5; no change
 
 ## v1.1.0-dev.19-QA — local blueprint evidence library
 2173 adapter assertions. Backend v0.92. Optional local complete-index/blueprint-index.json, recipe-dependency-graph.json and learned-blueprint-evidence.json (Friday's evidence copies, not committed game data). Existing legacy index fallback. Pool-selectable archived positive learning evidence and unknown filter, output references and raw structured recipe inspection. No live formula detection, material solver, craftability or guaranteed random output. Batch 18 v0.91 search fixtures and new backend remain native QA pending. Do not run extraction to load existing evidence. RC17/main untouched.
+
+
+## v1.1.0-dev.20-QA — conditional recursive material planner
+2189 adapter assertions; backend remains v0.92. Actual graph schema inspected: ingredients quantity/alternatives/missing, direct versus forced output, outputQuantity and raw cost. Optional explicit alternative selection, unique direct-output recursion, shared stock allocation and surplus, cycle/depth/visit/quantity guards. Counts only explicit stack-count on bag/stash coordinates; missing counts excluded, pool selection self-declared. Multiple producers and random output withheld. No live learning, crafting eligibility or optimization claim. Native browser/Python and full real graph replay pending. RC17/main untouched.
