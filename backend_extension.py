@@ -441,7 +441,7 @@ def base_item_from_fields(key,fields):
 def parse_batch_records(raw,keys):
     allowed=set(keys)
     records={}
-    for m in re.finditer(r"(?im)^[ \t]*(records/[a-z0-9_./@%-]+\.dbr)[ \t]*\r?\n((?:[ \t]*[A-Za-z][A-Za-z0-9_]*:[^\r\n]*\r?\n?)+)",raw):
+    for m in re.finditer(r"(?im)^[ \t]*(records/[a-z0-9_./@%&-]+\.dbr)[ \t]*\r?\n((?:[ \t]*[A-Za-z][A-Za-z0-9_]*:[^\r\n]*\r?\n?)+)",raw):
         key=m.group(1).lower()
         if key in allowed:
             records[key]=dict(re.findall(r"(?m)^[ \t]*([A-Za-z][A-Za-z0-9_]*):[ \t]*([^\r\n]*)",m.group(2)))
@@ -770,7 +770,7 @@ def enrich_item_links(index,skills):
 def pet_record_key(value):
     if not isinstance(value,str):return None
     key=value.replace("\\","/").lower()
-    return key if re.fullmatch(r"records/[a-z0-9_./@%-]+\.dbr",key) and ".." not in key else None
+    return key if re.fullmatch(r"records/[a-z0-9_./@%&-]+\.dbr",key) and ".." not in key and "//" not in key else None
 
 def pet_record_links(fields):
     """Preserve field identity; references are candidates, never inferred attacks."""
@@ -864,7 +864,7 @@ def boss_candidate_paths(raw):
     paths=set()
     for line in raw.splitlines():
         key=pet_record_key(line.strip())
-        if key and re.fullmatch(r"records/(?:xpack[0-9]+/)?creatures/enemies/[a-z0-9_./@%-]+\.dbr",key):
+        if key and re.fullmatch(r"records/(?:xpack[0-9]+/)?creatures/enemies/[a-z0-9_./@%&-]+\.dbr",key):
             if not any(part in key.split("/") for part in ("anm","bio","animations","bios")):
                 paths.add(key)
     return sorted(paths)
@@ -873,17 +873,27 @@ def boss_record_evidence(key,fields):
     if fields.get("Class")!="Monster":return None
     return {"record":key,"name":fields.get("description") or fields.get("monsterName") or key,"class":"Monster","fields":{k:v for k,v in fields.items() if isinstance(v,str) and len(v)<=16000 and re.match(r"^(character|defensive|monster|difficulty|skillName|skillLevel|controller|charLevel|offensive|racial|templateName)",k)},"effectiveStatsVerified":False}
 
+def boss_alias_records(fragment):
+    # Exact campaign identities established by local index evidence; no inferred expansion aliases.
+    root="records/creatures/enemies/boss&quest/"
+    aliases={"salazar":[root+"cultistdungeon_sectleader.dbr"],
+             "warden":[root+"warden01.dbr",root+"warden02.dbr"],
+             "warden_krieg":[root+"warden01.dbr",root+"warden02.dbr"]}
+    return aliases.get(fragment,[])
+
 def boss_record_query(app,c,query):
     # Restrict query input to simple literal name fragments; no arbitrary gd-edit commands.
     if not isinstance(query,str) or not re.fullmatch(r"[a-zA-Z0-9_ -]{3,48}",query):raise ValueError("Enter a 3–48 character record-name fragment.")
     fragment=query.strip().lower().replace(" ","_")
     if len(fragment)<3:raise ValueError("Search fragment too short.")
-    raw=skill_batch_command(app,c,'q recordname~"'+fragment+'"\n'+"qn\n"*20,360)
-    paths=boss_candidate_paths(raw)
+    paths=boss_alias_records(fragment)
+    if not paths:
+        raw=skill_batch_command(app,c,'q recordname~"'+fragment+'"\n'+"qn\n"*20,360)
+        paths=boss_candidate_paths(raw)
     keys=paths[:20]
     parsed=parse_batch_records(skill_batch_command(app,c,"\n".join("db "+key for key in keys),360),keys) if keys else {}
     models=[row for k in keys if (row:=boss_record_evidence(k,parsed.get(k,{}))) is not None]
-    return {"schema":1,"query":fragment,"candidates":len(paths),"checked":len(keys),"models":models,"limited":True,"note":"Bounded record-name search, not a comprehensive boss catalogue. Monster records are candidates, not verified bosses. Effective level and difficulty statistics are not calculated."}
+    return {"schema":1,"query":fragment,"candidates":len(paths),"checked":len(keys),"models":models,"limited":True,"note":"Exact known campaign aliases or bounded record-name search, not a comprehensive boss catalogue. Monster records are candidates, not verified bosses. Effective level and difficulty statistics are not calculated."}
 
 def pet_combat_models(data):
     """Exact root -> creature -> attack evidence; never assume array index or frequency."""
@@ -1255,6 +1265,16 @@ if __name__=="__main__":
         assert effect["rankExpression"]=="0" and effect["payloadFields"]["offensiveFireModifier"]=="[10 20]"
         assert effect["payloadResolved"]
         assert boss_candidate_paths("records/creatures/enemies/boss/test.dbr\n  description: records/creatures/enemies/other.dbr\nrecords/creatures/enemies/anm/test.dbr\n")==["records/creatures/enemies/boss/test.dbr"]
+        assert boss_alias_records("salazar")==["records/creatures/enemies/boss&quest/cultistdungeon_sectleader.dbr"]
+        assert len(boss_alias_records("warden_krieg"))==2
+        assert boss_alias_records("unknown")==[]
+        for key in boss_alias_records("warden"):
+            assert pet_record_key(key)==key
+            assert boss_candidate_paths(key)==[key]
+            assert parse_batch_records(key+"\n  Class: Monster\n",[key])[key]["Class"]=="Monster"
+        assert pet_record_key("records/../evil.dbr") is None
+        assert pet_record_key("records/foo;exit.dbr") is None
+        assert pet_record_key("records/foo\nexit.dbr") is None
         assert boss_record_evidence("records/test.dbr",{"Class":"Pet"}) is None
         assert boss_record_evidence("records/test.dbr",{"Class":"Monster","characterLife":"charLevel*100","defensiveFire":"50"})["effectiveStatsVerified"] is False
         assert pet_direct_root_paths("records/skills/playerclass03/summon.dbr\n  spawnObjects: records/skills/playerclass08/not_a_header.dbr\nrecords/skills/playerclass08/sub/root.dbr\nrecords/skills/playerclass03/pets/creature.dbr\n")==["records/skills/playerclass03/summon.dbr","records/skills/playerclass08/sub/root.dbr"]
